@@ -14,7 +14,7 @@ import AccessibilityWidget from '@/components/AccessibilityWidget';
 import Analytics from '@/components/Analytics';
 import CookieConsent from '@/components/CookieConsent';
 import Logo from '@/components/Logo';
-import { Heebo } from 'next/font/google';
+import { Frank_Ruhl_Libre, Heebo } from 'next/font/google';
 import './globals.css';
 
 /**
@@ -38,6 +38,20 @@ const heebo = Heebo({
   weight: ['400', '500', '600', '700', '800'],
   display: 'swap',
   variable: '--font-heebo',
+});
+
+/**
+ * The headline face (2026-12-09): Frank Ruhl Libre, the classic Hebrew book and
+ * newspaper serif, for `.display` headings only. The owner asked for the site to
+ * look classier and less like an AI template; a serif on the headlines over
+ * Heebo for everything else is the one change that does most of that, without
+ * touching the layout. Two weights: 500 for large headlines, 700 for small ones.
+ */
+const serif = Frank_Ruhl_Libre({
+  subsets: ['hebrew', 'latin'],
+  weight: ['500', '700'],
+  display: 'swap',
+  variable: '--font-serif',
 });
 
 // Applies the saved accessibility settings before the first paint (no flash).
@@ -156,7 +170,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="he" dir="rtl" className={heebo.variable}>
+    <html lang="he" dir="rtl" className={`${heebo.variable} ${serif.variable}`}>
       <head>
         {/* Applies saved accessibility settings before paint - no flash */}
         <script dangerouslySetInnerHTML={{ __html: A11Y_BOOT }} />

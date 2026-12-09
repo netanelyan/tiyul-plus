@@ -55,7 +55,8 @@ test('every catalog page is submitted', () => {
 
   assert.equal(
     entries.length,
-    destinations.length + countries.length + HUBS.length + live.length + 7,
+    // 8 core pages: /gear joined on 2026-12-09.
+    destinations.length + countries.length + HUBS.length + live.length + 8,
     'the sitemap contains something other than the pages it is supposed to',
   );
   assert.ok(entries.length >= 250, `expected 250+ URLs, got ${entries.length}`);

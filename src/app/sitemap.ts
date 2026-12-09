@@ -107,6 +107,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entry('/kosher', PRIORITY.core),
     entry('/collections', PRIORITY.core),
     entry('/premium', PRIORITY.core),
+    entry('/gear', PRIORITY.informational),
     entry('/about', PRIORITY.informational),
     entry('/contact', 0.3),
   ];

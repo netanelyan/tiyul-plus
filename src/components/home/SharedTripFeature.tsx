@@ -71,20 +71,19 @@ export default function SharedTripFeature({ photo }: { photo?: string }) {
 
         {/* The pitch */}
         <div className="p-6 sm:p-8 lg:p-10">
-          <span className="badge rounded-full bg-sunset/12 px-3 py-1 text-xs font-extrabold text-sunset-deep">
-            בחינם לכולם
-          </span>
+          <span className="eyebrow">בחינם לכולם</span>
           <h2 className="display mt-3 text-3xl text-night sm:text-4xl">טיול משותף</h2>
           <p className="mt-3 text-base leading-relaxed text-night/75 sm:text-lg">
             שולחים קישור אחד וכולם בפנים: החברים רואים את המסלול, מצביעים על כל עצירה, מגיבים
             ומציעים מקומות מהקטלוג. גם התאריכים ומי בכלל מגיע נסגרים שם, במקום בשלושים הודעות
             בוואטסאפ.
           </p>
-          <ul className="mt-5 grid gap-2 text-sm font-semibold text-night/80 sm:grid-cols-2">
-            <li>👍 הצבעה על כל עצירה</li>
-            <li>💬 תגובות לפי עצירה</li>
-            <li>📍 החברים מציעים מקומות</li>
-            <li>📅 סקר תאריכים ומי מגיע</li>
+          {/* Hairline items instead of emoji bullets (2026-12-09, the classier pass). */}
+          <ul className="mt-5 grid gap-x-6 text-sm font-semibold text-night/80 sm:grid-cols-2">
+            <li className="border-b border-night/10 py-2">הצבעה על כל עצירה</li>
+            <li className="border-b border-night/10 py-2">תגובות לפי עצירה</li>
+            <li className="border-b border-night/10 py-2">החברים מציעים מקומות</li>
+            <li className="border-b border-night/10 py-2">סקר תאריכים ומי מגיע</li>
           </ul>
           <p className="mt-5 text-sm font-bold text-night">
             לא משלמים על זה, לא מי שפותח את הקישור ולא החברים שמצטרפים.

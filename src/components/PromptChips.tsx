@@ -64,7 +64,6 @@ export default function PromptChips({
           aria-haspopup="listbox"
           className="badge rounded-full bg-shell px-4 py-2.5 text-sm font-semibold text-night/70 ring-1 ring-night/10 transition hover:bg-sunset/5 hover:text-night hover:ring-sunset/30"
         >
-          <span aria-hidden>💡</span>
           רעיונות לטיול
           <span
             aria-hidden

@@ -19,6 +19,7 @@ import { rememberOwnShare, trackEvent } from '@/lib/events';
 import PlacesMap from '@/components/PlacesMap';
 import type { MapGroup, MapPin } from '@/components/MapInner';
 import BookingPanel from '@/components/BookingPanel';
+import TripGear from '@/components/TripGear';
 import TripCost from '@/components/TripCost';
 import PinsPanel from '@/components/PinsPanel';
 import PublishTripPanel from '@/components/PublishTripPanel';
@@ -1317,6 +1318,9 @@ export default function TripWorkspace({
       {t && t.days.length > 0 && (
         <BookingPanel trip={t} destinations={destinations} onSetPreferences={setPrefs} offline={offline} />
       )}
+
+      {/* ---------- Before you fly: plugs per country and the gear for the trip ---------- */}
+      {t && t.days.length > 0 && <TripGear trip={t} destinations={destinations} />}
 
       {/* ---------- Daily spend: stored figures, the arithmetic in code ---------- */}
       {t && t.days.length > 0 && (

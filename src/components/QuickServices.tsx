@@ -35,13 +35,8 @@ export default function QuickServices() {
               key={s.key}
               className="card-pop flex flex-col rounded-2xl bg-shell p-4 ring-1 ring-night/10 sm:p-5"
             >
-              <span
-                aria-hidden
-                className="badge h-10 w-10 items-center justify-center rounded-xl bg-zest/20 text-xl sm:h-11 sm:w-11 sm:text-2xl"
-              >
-                {s.emoji}
-              </span>
-              <h3 className="mt-2.5 text-sm font-bold leading-snug text-night sm:mt-3 sm:text-base">
+              {/* No emoji tile since 2026-12-09 (the owner: classier, not a template). */}
+              <h3 className="text-sm font-bold leading-snug text-night sm:text-base">
                 {s.title}
               </h3>
               <p className="mt-1 flex-1 text-xs leading-relaxed text-night/70 sm:text-sm">
@@ -56,9 +51,9 @@ export default function QuickServices() {
                 <a
                   href={href}
                   {...outboundAttrs({ affiliate: s.affiliateUrl !== null })}
-                  className="mt-3 inline-flex items-center justify-center rounded-xl bg-sunset px-3 py-2.5 text-sm font-bold text-cream transition hover:bg-sunset-deep sm:mt-4 sm:px-4"
+                  className="mt-3 inline-flex items-center justify-center rounded-xl px-3 py-2.5 text-sm font-bold text-night ring-1 ring-night/20 transition hover:bg-night hover:text-cream sm:mt-4 sm:px-4"
                 >
-                  {s.cta} ↗
+                  {s.cta} ↗︎
                 </a>
               )}
 

@@ -1,0 +1,66 @@
+{
+  "checked": "2026-12-09",
+  "trackingId": "tiyulplus",
+  "items": [
+    {
+      "kind": "adapter-G",
+      "productId": "1005006425597525",
+      "priceIls": 9.69,
+      "rating": "97.3%",
+      "sold": 286,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/He41f9ba8277c40e39b9ea53390035bf7A.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c3C1rbbf",
+      "affiliate": true
+    },
+    {
+      "kind": "adapter-universal",
+      "productId": "1005008660136838",
+      "priceIls": 19.99,
+      "rating": "98.0%",
+      "sold": 8779,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/Se22ddd68393746d2acce6b9886c17bf9z.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c4b6wNdj",
+      "affiliate": true
+    },
+    {
+      "kind": "luggage-scale",
+      "productId": "1005010044045778",
+      "priceIls": 15.39,
+      "rating": "98.0%",
+      "sold": 7432,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S0e1b02b9191543db8fd02e122987106fY.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c2z7wKXj",
+      "affiliate": true
+    },
+    {
+      "kind": "power-bank",
+      "productId": "1005010606760672",
+      "priceIls": 109.39,
+      "rating": "97.5%",
+      "sold": 16266,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/Sa259657e87d4403fb8a0a9de8d3ec0de4.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c2RcNeVB",
+      "affiliate": true
+    },
+    {
+      "kind": "packing-cubes",
+      "productId": "1005013266302236",
+      "priceIls": 38.79,
+      "rating": "98.0%",
+      "sold": 3009,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/Sf6fe1fc74c3b4d6892a9bae04935c421i.png",
+      "url": "https://s.click.aliexpress.com/e/_c3cFtVwd",
+      "affiliate": true
+    },
+    {
+      "kind": "travel-bottles",
+      "productId": "1005008830727207",
+      "priceIls": 24.69,
+      "rating": "98.0%",
+      "sold": 950,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S6da20cebe34e42b2906ac570be19eb82C.png",
+      "url": "https://s.click.aliexpress.com/e/_c4OVDqCz",
+      "affiliate": true
+    }
+  ]
+}

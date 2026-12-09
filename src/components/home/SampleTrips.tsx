@@ -81,9 +81,6 @@ export default function SampleTrips() {
             disabled={busy !== null}
             className="card-pop flex items-center gap-3 rounded-2xl bg-shell px-4 py-3 text-start ring-1 ring-night/10 transition hover:bg-cream disabled:opacity-60 sm:flex-col sm:items-start sm:gap-1"
           >
-            <span aria-hidden className="text-xl leading-none">
-              {s.emoji}
-            </span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-black text-night">
                 {busy === s.key ? 'פותח…' : s.label}

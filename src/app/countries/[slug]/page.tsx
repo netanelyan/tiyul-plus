@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { powerSentence } from '@/data/gear';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { canonical } from '@/lib/seo/site';
@@ -87,6 +88,8 @@ export default async function CountryPage({
     { title: 'מטבע', text: country.practical.currency },
     { title: 'סים וגלישה', text: country.practical.sim },
     { title: 'תשלומים', text: country.practical.payments },
+    // Since 2026-12-09: does an Israeli charger fit here (src/data/plugs.ts).
+    ...(powerSentence(country.slug) ? [{ title: 'חשמל ושקעים', text: powerSentence(country.slug) as string }] : []),
   ];
 
   return (

@@ -32,16 +32,11 @@ export default function HomeHero() {
           WebkitMaskImage: 'linear-gradient(to bottom, black 0%, transparent 100%)',
         }}
       />
-      {/* A subtle warm wash - the sunset/zest tokens at low opacity */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 -top-10 -z-10 mx-auto h-[340px] w-full max-w-4xl rounded-full bg-[radial-gradient(55%_55%_at_50%_35%,rgba(255,89,65,0.08),rgba(255,197,49,0.05)_55%,transparent_78%)]"
-      />
-
-      <span className="badge rise-in rounded-full bg-sunset/10 px-3.5 py-1 text-xs font-bold text-sunset-deep">
-        🧭 סוכן הנסיעות החכם שלכם
-      </span>
-      <h1 className="display rise-in mt-3 text-center text-4xl text-night sm:text-6xl">
+      {/* The warm radial wash and the emoji pill that sat here were removed on
+          2026-12-09, when the owner asked for a classier look: a quiet line of
+          type does the same job without reading as a template. */}
+      <span className="eyebrow rise-in">סוכן נסיעות בעברית</span>
+      <h1 className="display rise-in mt-4 text-center text-4xl text-night sm:text-6xl">
         לאן טסים הפעם?
       </h1>
       <p className="rise-in mt-4 max-w-xl text-center leading-relaxed text-night/70">
@@ -62,7 +57,6 @@ export default function HomeHero() {
             title="מילוי שאלון במקום התכתבות עם ה-AI - עונים על כמה שאלות והטיול נבנה לבד"
             className="badge whitespace-nowrap rounded-full bg-shell px-4 py-2.5 text-sm font-semibold text-night/70 ring-1 ring-night/10 transition hover:bg-sunset/5 hover:text-night hover:ring-sunset/30"
           >
-            <span aria-hidden>📋</span>
             שאלון במקום צ׳אט
           </Link>
         }

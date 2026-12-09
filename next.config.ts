@@ -83,6 +83,8 @@ const CSP = [
     'https://tile.openstreetmap.org',
     'https://*.tile.openstreetmap.org',
     'https://www.paypalobjects.com',
+    // The AliExpress product photos in the travel gear list (src/data/gear.json).
+    'https://ae-pic-a1.aliexpress-media.com',
     /*
       GA falls back to a GET on a 1x1 image when `navigator.sendBeacon` is
       unavailable or a request is made during page unload - which is exactly

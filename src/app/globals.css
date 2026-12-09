@@ -246,12 +246,15 @@ body {
    own ring still wins, because its rule is more specific; what changes is
    that a component which draws nothing is no longer invisible.
 
-   Two colors, not one: `sunset` on the light page, `zest` on the night bands
+   Two colors, not one: `night` on the light page, `zest` on the night bands
    (footer, dark CTA) where coral-on-plum is too close to read. `currentColor`
    would have been the tempting one-liner and is wrong - on a disabled-looking
    muted control it produces a focus ring nobody can see. */
+/* Plum, not coral, since 2026-12-09: a 3px coral ring on the autofocused hero
+   input read as an error state. Night on cream is 13:1, so the ring is more
+   visible than before, not less; 2px keeps it at the WCAG 2.2 minimum. */
 :focus-visible {
-  outline: 3px solid var(--color-sunset);
+  outline: 2px solid var(--color-night);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -368,11 +371,36 @@ html.a11y-no-motion *::after {
   scroll-behavior: auto !important;
 }
 
-/* Display headlines: heavy enough to anchor a section, not shouty */
+/*
+  Display headlines, in the serif since 2026-12-09 (see `serif` in layout.tsx):
+  the owner asked for a classier, less template-like site. A serif headline
+  carries weight through its contrast, so it is set at 700 rather than Heebo's
+  800, with no negative tracking (Hebrew serifs crowd).
+*/
 .display {
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+  font-family: var(--font-serif), 'Frank Ruhl Libre', 'David Libre', Georgia, serif;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+/* A quiet line above a headline: small, spaced, no emoji, no pill. */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--color-night) 70%, transparent);
+}
+.eyebrow::before,
+.eyebrow::after {
+  content: '';
+  width: 1.5rem;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.45;
 }
 
 /* Highlighted word inside a headline - hero only */
