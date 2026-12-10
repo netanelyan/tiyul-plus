@@ -105,6 +105,17 @@ const CSP = [
   */
   [
     "connect-src 'self'",
+    /*
+      The photo hosts public/sw.js caches (its PHOTO_HOSTS). A service worker's
+      own fetch() is governed by connect-src, not img-src, so without these the
+      worker's photo fetches were refused and it answered every photo it
+      intercepted with Response.error(): broken images for any visitor the
+      worker already controlled (found 2026-12-10, 14 of 23 homepage photos at
+      phone width). Keep this list in step with PHOTO_HOSTS.
+    */
+    'https://upload.wikimedia.org',
+    'https://images.unsplash.com',
+    'https://flagcdn.com',
     ...(DB_ORIGIN ? [DB_ORIGIN] : []),
     'https://www.google-analytics.com',
     'https://*.google-analytics.com',
