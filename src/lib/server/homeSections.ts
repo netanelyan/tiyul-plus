@@ -107,6 +107,10 @@ export interface CollectionTile {
   title: string;
   emoji: string;
   count: number;
+  /** A photo from one of the hub's destinations, never the same as another tile's. */
+  photo?: string;
+  /** The first few destination names in the hub, shown under the tile title joined by a middle dot. */
+  sample: string[];
 }
 
 /**
@@ -116,10 +120,21 @@ export interface CollectionTile {
  */
 export function collectionTiles(): CollectionTile[] {
   const members = promotedMembers();
-  return HUBS.map((hub) => ({
-    slug: hub.slug,
-    title: hub.title,
-    emoji: hub.emoji,
-    count: hubMembers(hub, members).length,
-  })).filter((t) => t.count > 0);
+  // Photo tiles since 2026-12-09 (the text list read as plain): each hub takes
+  // the first member photo no earlier hub has used, so no two tiles repeat.
+  const used = new Set<string>();
+  return HUBS.map((hub) => {
+    const mine = hubMembers(hub, members);
+    const photos = mine.map((m) => m.dest.iconicLandmark?.photo ?? m.dest.photo).filter((x): x is string => Boolean(x));
+    const photo = photos.find((x) => !used.has(x)) ?? photos[0];
+    if (photo) used.add(photo);
+    return {
+      slug: hub.slug,
+      title: hub.title,
+      emoji: hub.emoji,
+      count: mine.length,
+      photo,
+      sample: mine.slice(0, 3).map((m) => m.dest.name),
+    };
+  }).filter((t) => t.count > 0);
 }

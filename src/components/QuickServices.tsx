@@ -1,5 +1,7 @@
-import { quickServices } from '@/lib/services';
-import { outboundAttrs } from '@/lib/outbound';
+import { quickServices } from "@/lib/services";
+import Link from "next/link";
+import { outboundAttrs } from "@/lib/outbound";
+import { GEAR_COPY, gearItems, gearPrice } from "@/data/gear";
 
 /**
  * Quick access to travel services - 4 cards (a row on desktop, a column on mobile) in the site's
@@ -19,9 +21,11 @@ export default function QuickServices() {
   return (
     <section className="py-10">
       <div className="mb-5 text-center">
-        <h2 className="display text-2xl text-night sm:text-3xl">הכול לטיול, במקום אחד</h2>
+        <h2 className="display text-2xl text-night sm:text-3xl">
+          הכול לטיול, במקום אחד
+        </h2>
         <p className="mt-1.5 text-sm text-night/70">
-          נשארו הטיסות, הלינה, החוויות והרכב. כאן משלימים אותם.
+          נשארו הטיסות, הלינה, החוויות, הרכב והציוד. כאן משלימים אותם.
         </p>
       </div>
 
@@ -58,12 +62,60 @@ export default function QuickServices() {
               )}
 
               {s.provider && !comingSoon && (
-                <span className="mt-2 text-[11px] font-medium text-night/65">דרך {s.provider}</span>
+                <span className="mt-2 text-[11px] font-medium text-night/65">
+                  דרך {s.provider}
+                </span>
               )}
             </div>
           );
         })}
       </div>
+
+      {/*
+        The travel gear (2026-12-09), on the owner's request to put it in this
+        section: one wide card under the four services, with the products'
+        own photos. It opens /gear, where the affiliate links sit next to
+        their disclosure, rather than linking out from the homepage.
+      */}
+      <Link
+        href="/gear"
+        prefetch={false}
+        className="card-pop mt-3 flex flex-col gap-4 rounded-2xl bg-shell p-4 ring-1 ring-night/10 sm:mt-4 sm:p-5 lg:flex-row lg:items-center lg:gap-8"
+      >
+        <div className="lg:w-72 lg:shrink-0">
+          <h3 className="text-sm font-bold text-night sm:text-base">
+            ציוד לטיול
+          </h3>
+          <p className="mt-1 text-xs leading-relaxed text-night/70 sm:text-sm">
+            מתאם לשקע של היעד, סוללה לתיק היד, משקל מזוודה ועוד כמה דברים שקל
+            לשכוח עד שצריך אותם.
+          </p>
+          <span className="mt-3 inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-bold text-night ring-1 ring-night/20 transition">
+            לכל הציוד ←
+          </span>
+        </div>
+        <ul className="grid flex-1 grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-3">
+          {gearItems.map((g) => (
+            <li key={g.kind} className="min-w-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={g.image}
+                alt=""
+                loading="lazy"
+                width={120}
+                height={120}
+                className="aspect-square w-full rounded-lg bg-cream object-contain ring-1 ring-night/10"
+              />
+              <span className="mt-1.5 line-clamp-2 text-[11px] font-bold leading-snug text-night sm:text-xs">
+                {GEAR_COPY[g.kind].title}
+              </span>
+              <span className="block text-[11px] font-semibold text-night/70">
+                {gearPrice(g)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Link>
     </section>
   );
 }
