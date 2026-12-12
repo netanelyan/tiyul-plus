@@ -208,6 +208,35 @@ just know you are relaxing the bar slightly. The test suite will tell you if you
 relax it too far - `src/lib/seo/selection.test.ts` asserts the floors and will
 fail the build naming any slug that does not clear them.
 
+### The first expansion, 2026-12-12
+
+Checked in Search Console that day: **28 of the 30 guides indexed** (all but
+`rio-de-janeiro` and `reykjavik`), impressions up (12.6k over 90 days, 5.6k of
+them in the last 28), 219 pages indexed in total, 102 "Discovered - currently not
+indexed" (Google's crawl queue for a young domain, not a quality verdict) and
+**one** "Crawled - currently not indexed". All three conditions met.
+
+- **Guides: 30 -> 50.** Not the completeness list above: the 20 destinations that
+  clear every floor AND already earn Google impressions, ranked by them (Batumi
+  359, Tasmania 343, Almaty 286, Cappadocia 218 ... Colca 39). Amsterdam, Munich
+  and the rest of that list had none. The pinned list says so in `selection.ts`.
+- **Itinerary pages: 30 -> 80** (`ITINERARY_ROLLOUT_LIMIT`). 24 of the first 30
+  were indexed, and Sicily 5, Athens 5 and Larnaca 4 were three of the site's five
+  best pages by clicks. The ten named markets have only 32 cities, so 19 more
+  markets were appended to `ROLLOUT_ORDER`, ordered by Google impressions, Israel
+  first. A test pins the first 30 so they can never move.
+
+**Next batch: not before early February 2027**, on the same three conditions,
+checked for the new 20 guides and the new 50 itinerary pages. Then `croatia`,
+`jordan` and `denmark` are the next markets by impressions.
+
+**The biggest page the guides cannot take yet is the Golan**: 575 impressions in
+90 days, more than any destination page, and zero clicks. Haifa-Carmel (278) and
+Mitzpe Ramon (105) are the same. All three miss the floors: no `editorialRating`
+verdict, no `iconicLandmark`, 10-11 places of the 13. That is a data task (three
+more places each, a verdict and a landmark), and it is the highest-value one SEO
+has right now.
+
 ---
 
 ## 7. Two things only you can decide

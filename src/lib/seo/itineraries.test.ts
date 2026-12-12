@@ -49,7 +49,7 @@ test('the first batch is exactly the rollout limit, and every page is distinct',
   assert.equal(new Set(keys).size, keys.length, 'a page is listed twice');
 });
 
-test('**the first batch is 30 DIFFERENT cities** - no near-duplicate pair in it', () => {
+test('**every live page is a DIFFERENT city** - no near-duplicate pair among them', () => {
   /*
     The thin-content guard, and the reason the ordering was rewritten twice. Four
     lengths of one city are the most similar pages the set can produce, and a first
@@ -65,20 +65,55 @@ test('**the first batch is 30 DIFFERENT cities** - no near-duplicate pair in it'
   );
 });
 
-test('the first batch stays inside the named markets, and covers all of them', () => {
+test('the first batch stays inside the first ten markets, and covers all of them', () => {
   /*
     The rollout exists to test demand in the markets Israelis actually fly to. A batch
     that wandered into the alphabetical tail before covering Cyprus and Romania was the
     second rejected ordering - this asserts the outcome rather than the mechanism.
   */
-  const live = rolledOutItineraryPages(input);
-  const countriesCovered = new Set(live.map((p) => bySlug.get(p.slug)!.countrySlug));
+  const first = rolledOutItineraryPages(input, 30);
+  const firstTen = ROLLOUT_ORDER.slice(0, 10);
+  const countriesCovered = new Set(first.map((p) => bySlug.get(p.slug)!.countrySlug));
 
   for (const c of countriesCovered) {
-    assert.ok(ROLLOUT_ORDER.includes(c), `${c} is not a named rollout market but got a page`);
+    assert.ok(firstTen.includes(c), `${c} is not one of the first ten markets but got a page`);
   }
-  const missing = ROLLOUT_ORDER.filter((c) => !countriesCovered.has(c));
-  assert.deepEqual(missing, [], `named markets with no page in the first batch: ${missing.join(', ')}`);
+  const missing = firstTen.filter((c) => !countriesCovered.has(c));
+  assert.deepEqual(missing, [], `first-ten markets with no page in the first batch: ${missing.join(', ')}`);
+});
+
+test('every live page is in a named market - none from the alphabetical tail', () => {
+  /*
+    The second batch (2026-12-12) is ordered by Search Console impressions. Without
+    those markets named, pages 33-80 would have been the catalog's alphabetical
+    tail (Akko, Almaty, Amman...) - the failure the first ordering rewrite fixed.
+  */
+  for (const p of rolledOutItineraryPages(input)) {
+    const c = bySlug.get(p.slug)!.countrySlug;
+    assert.ok(ROLLOUT_ORDER.includes(c), `${p.slug}/${p.days} (${c}) is outside the named markets`);
+  }
+});
+
+test('the 30 pages Google already indexed never move', () => {
+  /*
+    Pinned from the live sitemap on 2026-12-12, before the second batch. Search
+    Console had 24 of them indexed and three among the site's best pages by clicks;
+    a reordering that dropped one would 404 an indexed URL. Raising the limit or
+    appending markets must leave these exactly as they are.
+  */
+  const indexed = [
+    'abu-dhabi/4', 'athens/5', 'ayutthaya-krabi/3', 'balaton/4', 'bangkok/5',
+    'bohemian-switzerland/4', 'bucharest/4', 'bucovina-maramures/4', 'budapest/5',
+    'crete/5', 'dolomites/5', 'dubai/5', 'florence/5', 'gdansk-pomerania/5',
+    'grand-canyon/5', 'larnaca/4', 'meteora-epirus/5', 'new-england/5', 'new-york/5',
+    'nicosia/4', 'northern-thailand/5', 'paphos/3', 'phuket/4', 'prague/5', 'rome/5',
+    'santorini-mykonos/5', 'sicily/5', 'transylvania/3', 'uae-mountains/5', 'venice/5',
+  ];
+  const first = rolledOutItineraryPages(input, 30).map((p) => `${p.slug}/${p.days}`);
+  assert.deepEqual([...first].sort(), indexed);
+  const live = new Set(rolledOutItineraryPages(input).map((p) => `${p.slug}/${p.days}`));
+  const dropped = indexed.filter((k) => !live.has(k));
+  assert.deepEqual(dropped, [], `indexed pages no longer live: ${dropped.join(', ')}`);
 });
 
 test('the rollout is stable - same input, same pages, same order', () => {

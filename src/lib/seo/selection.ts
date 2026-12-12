@@ -31,8 +31,9 @@
  */
 
 /**
- * The 30, in the order the completeness score produced. Order is not meaningful
- * to search engines; it is kept so the list can be compared to docs/seo-plan.md.
+ * The first 30 in the order the completeness score produced, then the second
+ * batch. Order is not meaningful to search engines; it is kept so the list can be
+ * compared to docs/seo-plan.md.
  */
 export const SEO_DESTINATION_SLUGS = [
   'vienna',
@@ -65,6 +66,35 @@ export const SEO_DESTINATION_SLUGS = [
   'kyoto',
   'lisbon',
   'warsaw',
+  /*
+    The second batch, 2026-12-12, after the first passed the gate in
+    docs/seo-next-steps.md section 6: 28 of the 30 indexed, impressions up (the last
+    4 weeks held 44% of the 90-day total), and one page in "Crawled - currently not
+    indexed". Chosen by evidence rather than by the completeness list there: every
+    destination that clears the floors below, ranked by its own Google impressions
+    over the 90 days to 10 Dec 2026 - pages Google already shows, which the guide
+    section and FAQ markup can lift off page three. Batumi 359 down to Colca 39.
+  */
+  'batumi',
+  'tasmania',
+  'almaty',
+  'cappadocia',
+  'mauritius-island',
+  'fergana-valley',
+  'dolomites',
+  'bucharest',
+  'paphos',
+  'vojvodina',
+  'riga',
+  'north-iceland',
+  'mallorca',
+  'amman-north',
+  'jutland',
+  'salzburg',
+  'paro-thimphu-punakha',
+  'tallinn',
+  'plovdiv',
+  'colca-titicaca',
 ] as const;
 
 export type SeoDestinationSlug = (typeof SEO_DESTINATION_SLUGS)[number];

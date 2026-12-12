@@ -128,10 +128,46 @@ export const ROLLOUT_ORDER: readonly string[] = [
   'romania',
   'czechia',
   'poland',
+  /*
+    The second batch (2026-12-12), ordered by evidence rather than by flights: each
+    country's Google impressions over the 90 days to 10 Dec 2026 (its country page
+    plus its destination pages, from Search Console). The first ten have only 32
+    cities between them, so without these the next 48 pages would have gone to the
+    alphabetical tail of the catalog. Israel leads: its domestic pages (the Golan
+    alone at 575) are the most-shown destination pages on the site.
+
+    Appending never moves the live pages - the first ten markets still fill the
+    first 30 - which `itineraries.test.ts` asserts.
+  */
+  'israel',
+  'oman',
+  'mauritius',
+  'georgia',
+  'spain',
+  'australia',
+  'laos',
+  'iceland',
+  'kazakhstan',
+  'bulgaria',
+  'turkey',
+  'austria',
+  'uzbekistan',
+  'india',
+  'brazil',
+  'germany',
+  'cambodia',
+  'serbia',
+  'latvia',
 ];
 
 /**
- * How many pages are live. **30 to start, deliberately.**
+ * How many pages are live. **30 to start, deliberately; 80 since 2026-12-12.**
+ *
+ * The first batch passed its gate in Search Console on 2026-12-12: 24 of the 30
+ * indexed, and three of them (Sicily 5, Athens 5, Larnaca 4) among the site's
+ * five best pages by clicks over 90 days. So the second batch of 50 went out, in
+ * the order of the second half of `ROLLOUT_ORDER`.
+ *
  *
  * The instruction, and the reason it is a constant rather than "ship them all":
  * ship 30, confirm in Search Console that they index AND get impressions, then
@@ -141,7 +177,7 @@ export const ROLLOUT_ORDER: readonly string[] = [
  *
  * Raising this is the whole rollout mechanism - no other change is needed.
  */
-export const ITINERARY_ROLLOUT_LIMIT = 30;
+export const ITINERARY_ROLLOUT_LIMIT = 80;
 
 /**
  * The pages that actually ship: **length-major, then market.** One length swept

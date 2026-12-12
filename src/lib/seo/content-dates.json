@@ -12,60 +12,60 @@
   "date": "2026-10-03"
  },
  "/collections/americas": {
-  "hash": "be8194f9d979e4c7",
-  "date": "2026-10-03"
+  "hash": "e608e6b350185df3",
+  "date": "2026-12-12"
  },
  "/collections/art": {
-  "hash": "c5c34eb5dc21e154",
-  "date": "2026-09-20"
+  "hash": "a519fc095d55dcf7",
+  "date": "2026-12-12"
  },
  "/collections/asia": {
-  "hash": "ea3803dc8da6297f",
-  "date": "2026-10-03"
+  "hash": "ecbec23a0ee23e73",
+  "date": "2026-12-12"
  },
  "/collections/europe": {
-  "hash": "d66219a9aaa13c66",
-  "date": "2026-10-03"
+  "hash": "d134c3300f02d50a",
+  "date": "2026-12-12"
  },
  "/collections/family": {
-  "hash": "06291fbc63905fb2",
-  "date": "2026-10-03"
+  "hash": "d94f2efb1dd61051",
+  "date": "2026-12-12"
  },
  "/collections/food": {
-  "hash": "f708afbf58f158d4",
-  "date": "2026-10-03"
+  "hash": "cbe86b99a47f7ba5",
+  "date": "2026-12-12"
  },
  "/collections/history": {
-  "hash": "8267738a163f29a6",
-  "date": "2026-09-20"
+  "hash": "48fc3926d152fd06",
+  "date": "2026-12-12"
  },
  "/collections/kosher": {
-  "hash": "d6b789a0ee7cabe8",
-  "date": "2026-10-03"
+  "hash": "b04a3602c52b5ff8",
+  "date": "2026-12-12"
  },
  "/collections/long-trips": {
-  "hash": "26814a4e0e188d13",
-  "date": "2026-09-20"
+  "hash": "2be9db9c00b4e65e",
+  "date": "2026-12-12"
  },
  "/collections/nature": {
-  "hash": "86d0b9532773cbb5",
-  "date": "2026-10-03"
+  "hash": "88029ccf5de07f23",
+  "date": "2026-12-12"
  },
  "/collections/pesach": {
-  "hash": "8488a29e177f4d15",
-  "date": "2026-11-23"
+  "hash": "be3fb844e7428a59",
+  "date": "2026-12-12"
  },
  "/collections/romantic": {
-  "hash": "2117aa894e3e95fd",
-  "date": "2026-10-03"
+  "hash": "d3e8e67d651398d0",
+  "date": "2026-12-12"
  },
  "/collections/short-breaks": {
-  "hash": "572984645329467c",
-  "date": "2026-09-20"
+  "hash": "7959c31d0aceea74",
+  "date": "2026-12-12"
  },
  "/collections/winter": {
-  "hash": "632c281eddd4215b",
-  "date": "2026-10-03"
+  "hash": "4708dd57d2958f72",
+  "date": "2026-12-12"
  },
  "/contact": {
   "hash": "7c8909e1467f9274",
@@ -1115,6 +1115,22 @@
   "hash": "b07070f050dc7ca5",
   "date": "2026-10-11"
  },
+ "/itinerary/akko-caesarea/3": {
+  "hash": "fef48f708ec1cc5b",
+  "date": "2026-10-11"
+ },
+ "/itinerary/almaty/4": {
+  "hash": "1334fbf4577f471c",
+  "date": "2026-10-11"
+ },
+ "/itinerary/andalusia/5": {
+  "hash": "0727aa2ad2666c3d",
+  "date": "2026-10-11"
+ },
+ "/itinerary/angkor/4": {
+  "hash": "92c0165d4351a732",
+  "date": "2026-10-11"
+ },
  "/itinerary/athens/5": {
   "hash": "3d8d4c3a2bb454e4",
   "date": "2026-10-11"
@@ -1129,6 +1145,18 @@
  },
  "/itinerary/bangkok/5": {
   "hash": "ae4d02ace198b982",
+  "date": "2026-10-11"
+ },
+ "/itinerary/barcelona/5": {
+  "hash": "3160326b9cb38989",
+  "date": "2026-10-11"
+ },
+ "/itinerary/batumi/4": {
+  "hash": "aed71f2421ea5471",
+  "date": "2026-10-11"
+ },
+ "/itinerary/berlin/5": {
+  "hash": "910e2812a0ae70d0",
   "date": "2026-10-11"
  },
  "/itinerary/bohemian-switzerland/4": {
@@ -1147,8 +1175,16 @@
   "hash": "47e2dbb22746a8ab",
   "date": "2026-09-20"
  },
+ "/itinerary/cappadocia/5": {
+  "hash": "93c35f6f4b72a2dc",
+  "date": "2026-10-11"
+ },
  "/itinerary/crete/5": {
   "hash": "46b128715122ed5d",
+  "date": "2026-10-11"
+ },
+ "/itinerary/dead-sea/3": {
+  "hash": "6bd945ddc691bbbc",
   "date": "2026-10-11"
  },
  "/itinerary/dolomites/5": {
@@ -1159,24 +1195,96 @@
   "hash": "8e747d13082f56e6",
   "date": "2026-10-11"
  },
+ "/itinerary/eilat/3": {
+  "hash": "3762841f7552eced",
+  "date": "2026-10-11"
+ },
+ "/itinerary/fergana-valley/5": {
+  "hash": "539706446e401ce0",
+  "date": "2026-10-11"
+ },
  "/itinerary/florence/5": {
   "hash": "62a812b267bd38d2",
+  "date": "2026-10-11"
+ },
+ "/itinerary/galilee-kinneret/3": {
+  "hash": "fbfa8476c341f682",
   "date": "2026-10-11"
  },
  "/itinerary/gdansk-pomerania/5": {
   "hash": "6c72c36a73edce40",
   "date": "2026-09-20"
  },
+ "/itinerary/golan/3": {
+  "hash": "0806fb570137729f",
+  "date": "2026-10-11"
+ },
  "/itinerary/grand-canyon/5": {
   "hash": "a31bb583385d45bf",
+  "date": "2026-10-11"
+ },
+ "/itinerary/haifa-carmel/3": {
+  "hash": "dc1c08b4600b8154",
+  "date": "2026-10-11"
+ },
+ "/itinerary/himachal-himalaya/5": {
+  "hash": "410f4b8f6db6429b",
+  "date": "2026-10-11"
+ },
+ "/itinerary/jerusalem/3": {
+  "hash": "6177791ca1cce977",
+  "date": "2026-10-11"
+ },
+ "/itinerary/kazbegi-mtskheta/3": {
+  "hash": "5a9bac314154675b",
+  "date": "2026-10-11"
+ },
+ "/itinerary/krakow/5": {
+  "hash": "a4aa1f58af9e70b9",
+  "date": "2026-10-11"
+ },
+ "/itinerary/kurzeme-zemgale/5": {
+  "hash": "6b9b17b2a2ca4ccd",
   "date": "2026-10-11"
  },
  "/itinerary/larnaca/4": {
   "hash": "799839f5b12695b6",
   "date": "2026-10-11"
  },
+ "/itinerary/luang-prabang-mekong/5": {
+  "hash": "b6aa58eb5610c072",
+  "date": "2026-10-11"
+ },
+ "/itinerary/lycian-coast/5": {
+  "hash": "5ae5c1e85cfd4733",
+  "date": "2026-10-11"
+ },
+ "/itinerary/madrid/4": {
+  "hash": "82eefae94c49cd88",
+  "date": "2026-10-11"
+ },
+ "/itinerary/mallorca/5": {
+  "hash": "43776c10c4e426e9",
+  "date": "2026-10-11"
+ },
+ "/itinerary/mauritius-island/5": {
+  "hash": "1b9a0f64c2560728",
+  "date": "2026-10-11"
+ },
  "/itinerary/meteora-epirus/5": {
   "hash": "82006220cc4300a2",
+  "date": "2026-10-11"
+ },
+ "/itinerary/mitzpe-ramon/3": {
+  "hash": "02e629613a843c58",
+  "date": "2026-10-11"
+ },
+ "/itinerary/munich/5": {
+  "hash": "2babf96316186d7e",
+  "date": "2026-10-11"
+ },
+ "/itinerary/muscat-north-oman/5": {
+  "hash": "f0fd2decb41a2545",
   "date": "2026-10-11"
  },
  "/itinerary/new-england/5": {
@@ -1191,6 +1299,14 @@
   "hash": "f46217feaf702925",
   "date": "2026-10-11"
  },
+ "/itinerary/north-iceland/5": {
+  "hash": "3c6072ef2bd4ce00",
+  "date": "2026-10-11"
+ },
+ "/itinerary/northern-bulgaria/5": {
+  "hash": "2874b354df42b54d",
+  "date": "2026-10-11"
+ },
  "/itinerary/northern-thailand/5": {
   "hash": "5d3cc24b16c10773",
   "date": "2026-09-20"
@@ -1199,29 +1315,97 @@
   "hash": "2fab91b3446c4683",
   "date": "2026-09-20"
  },
+ "/itinerary/phnom-penh-coast/5": {
+  "hash": "edf02e6931298290",
+  "date": "2026-10-11"
+ },
  "/itinerary/phuket/4": {
   "hash": "2fe8b7a652af78d4",
+  "date": "2026-10-11"
+ },
+ "/itinerary/plovdiv/4": {
+  "hash": "91efe0395ca4684a",
   "date": "2026-10-11"
  },
  "/itinerary/prague/5": {
   "hash": "6c7e621b3a2bcb9c",
   "date": "2026-09-20"
  },
+ "/itinerary/red-centre/5": {
+  "hash": "aa0457216259e03d",
+  "date": "2026-10-11"
+ },
+ "/itinerary/reykjavik/5": {
+  "hash": "ac8d43cd583a88f1",
+  "date": "2026-10-11"
+ },
+ "/itinerary/rhine-moselle/5": {
+  "hash": "83bd93c8bd6279dc",
+  "date": "2026-10-11"
+ },
+ "/itinerary/riga/3": {
+  "hash": "aa163f061f3971a4",
+  "date": "2026-10-11"
+ },
+ "/itinerary/rila-pirin/5": {
+  "hash": "f4d2e3b929e0b241",
+  "date": "2026-10-11"
+ },
+ "/itinerary/rio-de-janeiro/5": {
+  "hash": "24b786f1ebfeb9d5",
+  "date": "2026-10-11"
+ },
  "/itinerary/rome/5": {
   "hash": "30ccf859fce80e03",
   "date": "2026-09-20"
  },
+ "/itinerary/salzburg/5": {
+  "hash": "dbafe2b90f4f7e1f",
+  "date": "2026-10-11"
+ },
+ "/itinerary/salzkammergut/4": {
+  "hash": "11f8ee03812a8e26",
+  "date": "2026-10-11"
+ },
+ "/itinerary/samarkand/5": {
+  "hash": "4922ef96cc6b7b19",
+  "date": "2026-10-11"
+ },
  "/itinerary/santorini-mykonos/5": {
   "hash": "ed1af45d5c04eeca",
+  "date": "2026-10-11"
+ },
+ "/itinerary/saxon-switzerland/3": {
+  "hash": "97e7267d7f499489",
   "date": "2026-10-11"
  },
  "/itinerary/sicily/5": {
   "hash": "b98765a0b5a436c4",
   "date": "2026-10-11"
  },
+ "/itinerary/sofia/4": {
+  "hash": "656231bbc7656779",
+  "date": "2026-10-11"
+ },
+ "/itinerary/tasmania/5": {
+  "hash": "7b70785f9218b160",
+  "date": "2026-10-11"
+ },
+ "/itinerary/tbilisi/5": {
+  "hash": "d3e16e04d35bf814",
+  "date": "2026-10-11"
+ },
+ "/itinerary/tel-aviv/3": {
+  "hash": "f794fa1df6e1ef26",
+  "date": "2026-10-11"
+ },
  "/itinerary/transylvania/3": {
   "hash": "38bd6f7e8dfde749",
   "date": "2026-09-20"
+ },
+ "/itinerary/turkestan-south-kazakhstan/4": {
+  "hash": "d83547a6017e65a2",
+  "date": "2026-10-11"
  },
  "/itinerary/uae-mountains/5": {
   "hash": "91c67e349748f368",
@@ -1229,6 +1413,22 @@
  },
  "/itinerary/venice/5": {
   "hash": "9e117df36ae381e2",
+  "date": "2026-10-11"
+ },
+ "/itinerary/vienna/5": {
+  "hash": "8b7c86085ca7a959",
+  "date": "2026-10-11"
+ },
+ "/itinerary/vojvodina/4": {
+  "hash": "421f594fb3802451",
+  "date": "2026-10-11"
+ },
+ "/itinerary/warsaw/4": {
+  "hash": "3f7660fa6ac6c3f4",
+  "date": "2026-10-11"
+ },
+ "/itinerary/western-serbia/4": {
+  "hash": "beecd280043400fb",
   "date": "2026-10-11"
  },
  "/kosher": {
