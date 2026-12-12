@@ -1472,6 +1472,20 @@ async function runAgent(
     */
     if (light && toolBuiltSomething) break;
     if (light && iter + 1 >= MAX_LIGHT_ITERATIONS) break;
+
+    /*
+      **Buttons under a finished answer end the turn (2026-12-12).** When the only
+      tool in a round is suggest_quick_replies and the answer is already written,
+      there is nothing left for the model to do - yet the loop asked it again, and
+      Sonnet 5.5 sometimes answered by writing the whole reply a second time, which
+      the traveller saw twice (the first live test after the model switch). Ending
+      here also saves a call that resent the whole prefix. The chips still go out
+      after the loop, like on any other turn.
+    */
+    const onlyChips = turn.blocks.every(
+      (b) => b.type === 'text' || b.name === 'suggest_quick_replies',
+    );
+    if (onlyChips && quickReplies && full.trim().length > 0) break;
   }
   };
 
