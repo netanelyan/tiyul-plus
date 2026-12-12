@@ -10,7 +10,9 @@ import { PLAN_LIMITS, aiUnits, paidPlanOf, periodMsFor } from '@/lib/plans';
 import { budgetFor, maybeAlert, maybeAlertPremium, monthKey, premiumBudgetFor, recordSpend } from '@/lib/server/budget';
 import { sameOriginOk } from '@/lib/server/chatGuards';
 import { anthropicHeaders } from '@/lib/server/anthropicHeaders';
-
+import { fastModel } from '@/lib/server/models';
+
+
 import { hePrefix, inHe } from '@/lib/hebrew';
 /**
  * Building a trip from button preferences + optional free text.
@@ -129,7 +131,7 @@ async function refineWithClaude(
     kosherOnly: prefs.kosherOnly,
     party: party ? PARTY_PROMPT[party] : 'unspecified',
   };
-  const model = process.env.ANTHROPIC_MODEL_FAST ?? 'claude-haiku-4-5';
+  const model = fastModel();
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',

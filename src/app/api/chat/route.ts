@@ -108,6 +108,8 @@ import {
   cachedPrefix,
   type SystemBlock,
 } from '@/lib/server/agentPrefix';
+import { fastModel } from '@/lib/server/models';
+import { reportError } from '@/lib/server/errorAlert';
 import { cityGate, resolveMessage, verdictBlock } from '@/lib/server/placeResolve';
 import { CORRECTION_INSTRUCTION, detectCorrection } from '@/lib/server/correction';
 import { fallbackUncoveredQuickReplies } from '@/lib/server/uncoveredReplies';
@@ -1068,7 +1070,7 @@ async function runAgent(
     const turn = await runClaudeTurn(
       {
         model: light
-          ? (process.env.ANTHROPIC_MODEL_FAST ?? 'claude-haiku-4-5')
+          ? fastModel()
           : agentModel(),
         maxTokens,
         tools: light ? AGENT_TOOLS.filter((t) => isLightTool(t.name)) : AGENT_TOOLS,
@@ -1946,6 +1948,21 @@ export async function POST(request: Request) {
         } catch (err) {
           // Must not be silenced: without this log there is no way to know what failed in production
           console.error('[chat] agent turn failed', err);
+          /*
+            The API refusing the request outright (a retired model id, a bad
+            key) is an outage of the product's front door, and it was caught
+            here and shown only to the traveller for twelve days. Reported, so
+            it reaches Netanel; `reportError` sends one alert an hour per message.
+            Only an API answer counts: a dropped stream or an over-long
+            conversation is one traveller's problem, not an outage.
+          */
+          if (err instanceof AnthropicHttpError && !isTransient(err) && !isContextTooLong(err)) {
+            reportError({
+              kind: 'server',
+              path: '/api/chat',
+              message: `agent turn failed: ${err instanceof Error ? err.message : String(err)}`,
+            });
+          }
 
           // A second attempt, only if no text has streamed yet: most failures here
           // are overload or a transient API error, and the traveller has no way to know that.

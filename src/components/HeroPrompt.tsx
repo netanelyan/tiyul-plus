@@ -74,6 +74,8 @@ export default function HeroPrompt({
         onSubmit={(e) => {
           e.preventDefault();
           if (hasText) onSubmit(text.trim(), kosher);
+          // Empty: the press means "where do I type?", so answer it
+          else inputRef.current?.focus();
         }}
         className="rise-in-late mt-8 w-full max-w-2xl"
       >
@@ -97,12 +99,15 @@ export default function HeroPrompt({
             placeholder={placeholder}
             className="w-full rounded-2xl border border-night/15 bg-shell px-5 py-4 text-base text-night shadow-[inset_0_2px_6px_rgba(36,27,77,0.05)] outline-none transition placeholder:text-night/65 focus:border-sunset/40 focus:ring-4 focus:ring-sunset/15 sm:py-5 sm:pe-28 sm:ps-6 sm:text-lg"
           />
+          {/*
+            Full colour even while the field is empty, as the header says. At 60%
+            it read as a disabled button - on the homepage's first screen, the one
+            control the page exists for looked switched off. An empty press now
+            puts the cursor in the field instead of doing nothing.
+          */}
           <button
             type="submit"
-            disabled={!hasText}
-            className={`mt-2 w-full rounded-xl px-6 py-3 font-bold text-cream transition sm:absolute sm:end-3 sm:top-1/2 sm:mt-0 sm:w-auto sm:-translate-y-1/2 sm:py-2.5 ${
-              hasText ? 'bg-sunset hover:bg-sunset-deep' : 'bg-sunset/60'
-            }`}
+            className="mt-2 w-full rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep sm:absolute sm:end-3 sm:top-1/2 sm:mt-0 sm:w-auto sm:-translate-y-1/2 sm:py-2.5"
           >
             לתכנן
           </button>

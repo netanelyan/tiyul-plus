@@ -55,7 +55,13 @@ export type LoginIntent =
    * tap the person makes while looking at the consent text, not something that
    * happens while they are reading a login code out of their email.
    */
-  | 'publish-trip';
+  | 'publish-trip'
+  /**
+   * Signing in to keep trips in the account - the missing-trip screen and the
+   * note on the trip view. Nothing resumes: the sign-in itself is the action,
+   * and `AccountSync` pushes the device's trips up the moment it lands.
+   */
+  | 'save-trips';
 
 /** Open the login modal, remembering what to resume afterwards. */
 export function requestLogin(intent: LoginIntent) {

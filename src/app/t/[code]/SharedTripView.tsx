@@ -133,9 +133,11 @@ export default function SharedTripView({
     // The owner copying their own link is not the viral loop, and counting it
     // would inflate the one number this feature exists to move.
     if (!isOwner) track('share_duplicate');
-    trip.createTripFrom(tripFromShared(shared));
+    const copy = tripFromShared(shared);
+    trip.createTripFrom(copy);
     setSaved(true);
-    setTimeout(() => router.push('/chat'), 600);
+    // With the id: a bare /chat clears the current trip (see PublicTripView)
+    setTimeout(() => router.push(`/chat?trip=${encodeURIComponent(copy.id)}`), 600);
   }
 
   /** The invitation, for people who are not the trip's author. Rendered twice - see below. */

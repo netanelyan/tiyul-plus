@@ -8,7 +8,15 @@
  */
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { probeDb, statusFrom, runHealth, resetHealthCacheForTest, HEALTH_CACHE_MS } from './health';
+import {
+  probeDb,
+  probeModels,
+  statusFrom,
+  runHealth,
+  resetHealthCacheForTest,
+  HEALTH_CACHE_MS,
+  MODEL_PROBE_MS,
+} from './health';
 
 const SAVED = {
   url: process.env.SUPABASE_URL,
@@ -81,12 +89,15 @@ test('רק בסיס נתונים מת מחזיר down', () => {
   // Everything optional missing, database fine: degraded, and a monitor gets 200.
   assert.equal(statusFrom({ db: 'ok', ai: 'off', mail: 'off', alerts: 'off' }), 'degraded');
   assert.equal(statusFrom({ db: 'ok', ai: 'ok', mail: 'ok', alerts: 'ok' }), 'ok');
+  // A model id the API no longer knows is the other outage
+  assert.equal(statusFrom({ db: 'ok', ai: 'down', mail: 'ok', alerts: 'ok' }), 'down');
 });
 
 test('התוצאה נשמרת במטמון - ניטור כל 30 שניות לא מציף את הבסיס', async () => {
   let calls = 0;
-  const counting = (async () => {
-    calls += 1;
+  const counting = (async (url: string) => {
+    // The database probe only - the model lookup has its own, longer cache
+    if (!String(url).includes('/v1/models/')) calls += 1;
     return new Response('', { status: 200 });
   }) as unknown as typeof fetch;
 
@@ -104,14 +115,65 @@ test('אין ניסיון לקרוא למודל - בדיקת בריאות לא �
   /*
     A monitor polling every minute is 43,200 calls a month. At the measured
     $0.06-$0.45 a call that is a four-figure bill for proving a key exists, so
-    the AI check reads the environment and never leaves the process.
+    the model is never asked anything. Looking its id up (GET /v1/models/<id>)
+    is free, and is the only Anthropic request this check may make.
   */
-  const urls: string[] = [];
-  const recording = (async (url: string) => {
-    urls.push(String(url));
+  const calls: { url: string; method: string }[] = [];
+  const recording = (async (url: string, init?: RequestInit) => {
+    calls.push({ url: String(url), method: init?.method ?? 'GET' });
     return new Response('', { status: 200 });
   }) as unknown as typeof fetch;
   await runHealth(1_700_000_000_000, recording);
-  assert.equal(urls.length, 1);
-  assert.ok(!urls[0].includes('anthropic'), 'the model is never called from here');
+  const anthropic = calls.filter((c) => c.url.includes('anthropic'));
+  assert.ok(anthropic.length > 0, 'the ids are looked up');
+  for (const c of anthropic) {
+    assert.match(c.url, /\/v1\/models\/[^/]+$/, 'only the free model lookup');
+    assert.equal(c.method, 'GET');
+  }
+  assert.ok(!calls.some((c) => c.url.includes('/v1/messages')), 'the model is never called from here');
+});
+
+test('מודל שה-API כבר לא מכיר - down, כי הסוכן לא עונה לאף אחד', async () => {
+  /*
+    Sonnet 4.5 was retired on 2026-11-30 and the agent answered every heavy turn
+    with an error for twelve days while this check said ok. A 404 on an id is the
+    outage itself, and `down` is what fails the deploy's smoke run.
+  */
+  delete process.env.AI_BUDGET_ALERT_WEBHOOK; // no real alert from a test
+  const retired = (async (url: string) =>
+    new Response('', { status: String(url).includes('/v1/models/') ? 404 : 200 })) as unknown as typeof fetch;
+  const result = await runHealth(1_700_000_000_000, retired);
+  assert.equal(result.checks.ai, 'down');
+  assert.equal(result.status, 'down');
+});
+
+test('API שלא עונה על הבדיקה הוא לא פסק דין על המודל', async () => {
+  // A network error or a 5xx says nothing about the id - only an explicit 404 does.
+  const flaky = (async (url: string) => {
+    if (String(url).includes('/v1/models/')) throw new Error('fetch failed');
+    return new Response('', { status: 200 });
+  }) as unknown as typeof fetch;
+  assert.equal(await probeModels(flaky, 1_700_000_000_000), 'ok');
+  resetHealthCacheForTest();
+  assert.equal(await probeModels(respond(529), 1_700_000_000_000), 'ok');
+});
+
+test('בדיקת המודלים נשמרת שעה - לא קריאה לכל דגימה של הניטור', async () => {
+  let lookups = 0;
+  const counting = (async () => {
+    lookups += 1;
+    return new Response('', { status: 200 });
+  }) as unknown as typeof fetch;
+  const base = 1_700_000_000_000;
+  await probeModels(counting, base);
+  const perProbe = lookups;
+  await probeModels(counting, base + MODEL_PROBE_MS - 1);
+  assert.equal(lookups, perProbe, 'inside the hour: no new lookups');
+  await probeModels(counting, base + MODEL_PROBE_MS + 1);
+  assert.equal(lookups, perProbe * 2, 'and it looks again after it');
+});
+
+test('בלי מפתח AI אין בדיקת מודלים', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  assert.equal(await probeModels(respond(404), 1_700_000_000_000), 'off');
 });

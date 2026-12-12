@@ -103,8 +103,9 @@ export default function PublicTripView({
   /** Copy this itinerary into the visitor's own planner, as a new editable trip. */
   function duplicate() {
     track('share_duplicate', { surface: 'public_trip' });
+    const id = newId();
     trip.createTripFrom({
-      id: newId(),
+      id,
       // A generated name, not the publisher's - they never gave us one to copy,
       // and the visitor is about to rename it anyway.
       name: title.replace(/ - .*$/, ''),
@@ -113,7 +114,12 @@ export default function PublicTripView({
       days: days.map((d) => ({ id: newId(), citySlug: d.citySlug, placeIds: [...d.placeIds] })),
     });
     setCopied(true);
-    setTimeout(() => router.push('/chat'), 600);
+    /*
+      With the id in the URL. A bare /chat is a clean entry and clears the current
+      trip (AgentWorkspace), so the copy just made opened on the empty landing
+      screen - the same trap 2026-09's log records for two other flows.
+    */
+    setTimeout(() => router.push(`/chat?trip=${encodeURIComponent(id)}`), 600);
   }
 
   return (

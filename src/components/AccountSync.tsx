@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { getSupabase } from '@/lib/auth/client';
 import { useTrip } from '@/lib/trip/TripContext';
 import { mergeTrips, pullRemoteTrips, pushTrips, writeTombstones } from '@/lib/trip/sync';
+import { setPullStatus } from '@/lib/trip/pullStatus';
 
 /**
  * An invisible component that syncs the trips with the account:
@@ -39,6 +40,7 @@ export default function AccountSync() {
     if (!user) {
       pulledForUser.current = null;
       pullDone.current = false;
+      setPullStatus('idle');
       knownTombstones.current = {};
       /*
         **Signing out clears that account's trips from the device.**
@@ -59,6 +61,7 @@ export default function AccountSync() {
     // still see the previous person's trips and push them into this
     // account.
     const cleared = trip.switchAccount(user.id);
+    setPullStatus('pulling');
 
     (async () => {
       const pulled = await pullRemoteTrips(supabase);
@@ -66,7 +69,10 @@ export default function AccountSync() {
       // written immediately by the second effect, rather than waiting for
       // a pull that will no longer come.
       pullDone.current = true;
-      if (pulled === null) return; // network error - we will retry on the next change
+      if (pulled === null) {
+        setPullStatus('done');
+        return; // network error - we will retry on the next change
+      }
       // **The local tombstones are read through the ref, not from the
       // effect's closure.** That was exactly the bug: the pull takes off,
       // the user deletes a trip while it is in flight, and the merge
@@ -83,6 +89,8 @@ export default function AccountSync() {
       applyingRef.current = applyLocally.length > 0;
       trip.applyRemoteTrips(applyLocally);
       if (Object.keys(applyDeletions).length > 0) trip.applyRemoteDeletions(applyDeletions);
+      // The trips are in state now; whoever waits on the pull may decide.
+      setPullStatus('done');
       if (Object.keys(writeRemotely).length > 0) {
         if (await writeTombstones(supabase, writeRemotely))
           knownTombstones.current = { ...knownTombstones.current, ...writeRemotely };

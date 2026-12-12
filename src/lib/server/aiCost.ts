@@ -44,6 +44,9 @@ export interface ModelPrice {
  * applied to the TTL.
  */
 export const MODEL_PRICES: Record<string, ModelPrice> = {
+  // The agent since 2026-12-12 (Sonnet 4.5 was retired on 2026-11-30)
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheWrite: 2.5, cacheWrite1h: 4, cacheRead: 0.2 },
+  // Kept: the spend ledger still holds its calls, and an env override may name it
   'claude-sonnet-4-5': { input: 3, output: 15, cacheWrite: 3.75, cacheWrite1h: 6, cacheRead: 0.3 },
   'claude-haiku-4-5': { input: 1, output: 5, cacheWrite: 1.25, cacheWrite1h: 2, cacheRead: 0.1 },
 };

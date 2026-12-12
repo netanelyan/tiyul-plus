@@ -58,9 +58,9 @@ import type { ChatMessage } from '@/lib/server/chatMessages';
  * The search tool for a given model.
  *
  * `web_search_20260209` (dynamic filtering) needs a Claude 4.6 or later model;
- * older ones take the basic `web_search_20250305`. The agent's default is Sonnet
- * 4.5, so sending the newer version unconditionally - which is what the inline
- * tool did - was never verified to work on the model actually in use.
+ * older ones take the basic `web_search_20250305`. The agent's default was Sonnet
+ * 4.5 when this was written (Sonnet 5.5 since 2026-12-12), so the version follows
+ * the model in use rather than being sent unconditionally.
  */
 export function webSearchToolFor(model: string) {
   return {

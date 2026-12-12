@@ -227,6 +227,21 @@ function PlacementCatcher({ onPick }: { onPick: (lat: number, lng: number) => vo
  */
 const PHOTO_MIN_GAP_PX = 46;
 
+/**
+ * The mouse wheel zooms the map only after the map was clicked, and stops once the
+ * pointer leaves it. Always on, a page being scrolled stopped dead whenever a map
+ * passed under the cursor and the map zoomed instead - on the trip screen, where
+ * the map is sticky beside the list, that was most of the page. The +/- buttons,
+ * a double click and pinching on a phone are unaffected.
+ */
+function WheelAfterClick() {
+  const map = useMapEvents({
+    click: () => map.scrollWheelZoom.enable(),
+    mouseout: () => map.scrollWheelZoom.disable(),
+  });
+  return null;
+}
+
 function ZoomTracker({
   points,
   onZoom,
@@ -378,9 +393,10 @@ export default function MapInner({
     <MapContainer
       center={[center.lat, center.lng]}
       zoom={zoom}
-      scrollWheelZoom
+      scrollWheelZoom={false}
       className={`h-full w-full ${className}`}
     >
+      <WheelAfterClick />
       {/* OpenStreetMap standard tiles. CARTO Voyager was the basemap from 2026-07
           until 2026-09-18, when CARTO put its free basemaps behind an API key and
           started stamping "API KEY REQUIRED" across the tiles - measured on

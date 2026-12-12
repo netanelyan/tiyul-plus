@@ -23,6 +23,11 @@ export default async function PlannerPage({
   // picker and the templates need only a name, a flag and a day count.
   // The full country list was fetched here and never read on the client at all - removed.
   const summaries = await provider.getDestinations();
-  const initial = summaries.find((d) => d.slug === dest)?.slug ?? summaries[0]?.slug ?? '';
+  /*
+    No city unless the link named one. Falling back to the first catalog entry meant
+    every visitor opened the planner with Vienna already chosen - a choice nobody
+    made, and one that "build my trip" would quietly act on.
+  */
+  const initial = summaries.find((d) => d.slug === dest)?.slug ?? '';
   return <PlannerClient summaries={summaries} initialSlug={initial} />;
 }

@@ -7,6 +7,9 @@ import { NEW_CHAT_EVENT } from '@/components/SiteNav';
 import HeroPrompt from '@/components/HeroPrompt';
 import TripWorkspace from '@/components/TripWorkspace';
 import ResumeTrips from '@/components/ResumeTrips';
+import { useAuth } from '@/lib/auth/AuthContext';
+import { requestLogin } from '@/components/LoginGate';
+import { usePullStatus } from '@/lib/trip/pullStatus';
 
 /**
  * The agent experience - the star of the site.
@@ -52,6 +55,10 @@ function writeTripParam(id: string | null) {
 
 export default function AgentWorkspace() {
   const trip = useTrip();
+  const auth = useAuth();
+  const pull = usePullStatus();
+  /** The trip the URL asked for - kept, so the account's copy can still open it after the pull. */
+  const urlTripId = useRef<string | null>(null);
   const [started, setStarted] = useState(false);
   // The first request waiting to be sent inside the unified view (arriving from the homepage)
   const [pending, setPending] = useState<{ q?: string; kosher?: boolean }>({});
@@ -83,6 +90,7 @@ export default function AgentWorkspace() {
     // ?q= and ?kosher= are dropped from the URL; ?trip= stays, it is what holds the screen
     if (q || kosher) writeTripParam(tripId);
     if (tripId) {
+      urlTripId.current = tripId;
       resuming.current = true;
       setPendingTripId(tripId);
       setStarted(true);
@@ -116,6 +124,19 @@ export default function AgentWorkspace() {
     setEntryResolved(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.hydrated, pendingTripId]);
+
+  /*
+    Signing in as a different account than the one stored on this device clears
+    the device's trips and with them `currentId` (see `switchAccount`) - while the
+    URL still names the trip. Once the account's trips are in, open it if it is
+    one of them.
+  */
+  useEffect(() => {
+    const id = urlTripId.current;
+    if (pull !== 'done' || !id || trip.currentId) return;
+    if (trip.trips.some((x) => x.id === id)) trip.setCurrentId(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pull, trip.trips]);
 
   /*
     A trip created during the conversation goes into the URL. Without this, a refresh
@@ -205,7 +226,27 @@ export default function AgentWorkspace() {
     !!trip.currentId &&
     !trip.trips.some((x) => x.id === trip.currentId);
 
+  /*
+    **Not "missing" while the account may still have it.** A signed-in traveller
+    opening their own link on a new device saw "not found" until the account's
+    trips arrived, and a tap on "new trip" in that window lost the trip. So: wait
+    for the sign-in state, and for a signed-in account, for its pull.
+  */
+  const accountPending = auth.enabled && (!auth.ready || (!!auth.user && pull !== 'done'));
+
+  if (requestedTripMissing && accountPending) {
+    return (
+      <div className="mx-auto max-w-lg py-16 text-center" role="status">
+        <div className="text-4xl" aria-hidden>
+          🧳
+        </div>
+        <p className="mt-3 font-semibold text-night/70">פותחים את הטיול מהחשבון…</p>
+      </div>
+    );
+  }
+
   if (requestedTripMissing) {
+    const signedOut = auth.enabled && !auth.user;
     return (
       <div className="rise-in mx-auto flex max-w-lg flex-col items-center py-10 text-center">
         <div className="text-4xl" aria-hidden>
@@ -216,16 +257,46 @@ export default function AgentWorkspace() {
           הטיולים נשמרים בדפדפן שבו בנו אותם. אם בניתם אותו בטלפון אחר, בדפדפן אחר, או
           שניקיתם את נתוני הגלישה, הוא פשוט לא כאן. לא מחקנו אותו.
         </p>
-        <p className="mt-2 text-sm leading-relaxed text-night/70">
-          עם חשבון זה לא קורה: הטיולים נשמרים אצלנו ונפתחים בכל מכשיר, גם אחרי ניקוי
-          הדפדפן.
-        </p>
-        <button
-          onClick={() => startNewTripRef.current()}
-          className="mt-5 rounded-xl bg-sunset px-5 py-3 font-bold text-cream transition hover:bg-sunset-deep"
-        >
-          בניית טיול חדש
-        </button>
+        {signedOut ? (
+          <>
+            {/*
+              The one thing that can actually bring the trip back, and the screen
+              used to describe it without offering it: someone who built the trip
+              while signed in gets it here by signing in, and AccountSync opens it.
+            */}
+            <p className="mt-2 text-sm leading-relaxed text-night/70">
+              בניתם אותו כשהייתם מחוברים לחשבון? התחברו, והוא ייפתח כאן.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button
+                onClick={() => requestLogin('save-trips')}
+                className="rounded-xl bg-sunset px-5 py-3 font-bold text-cream transition hover:bg-sunset-deep"
+              >
+                התחברות לחשבון
+              </button>
+              <button
+                onClick={() => startNewTripRef.current()}
+                className="rounded-xl bg-shell px-5 py-3 font-bold text-night ring-1 ring-night/15 transition hover:ring-night/30"
+              >
+                בניית טיול חדש
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-sm leading-relaxed text-night/70">
+              {auth.user
+                ? 'הוא גם לא בחשבון שאתם מחוברים אליו. אולי נבנה בחשבון אחר, או לפני שהתחברתם במכשיר שבו נבנה.'
+                : 'עם חשבון זה לא קורה: הטיולים נשמרים אצלנו ונפתחים בכל מכשיר, גם אחרי ניקוי הדפדפן.'}
+            </p>
+            <button
+              onClick={() => startNewTripRef.current()}
+              className="mt-5 rounded-xl bg-sunset px-5 py-3 font-bold text-cream transition hover:bg-sunset-deep"
+            >
+              בניית טיול חדש
+            </button>
+          </>
+        )}
         {/* The trips that ARE on this device - the likeliest thing they wanted */}
         <ResumeTrips className="mt-8" />
         <Link

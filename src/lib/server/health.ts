@@ -9,17 +9,31 @@
  *
  * So: the database is reached for real (one request, no table, no row), and
  * everything else is a configuration question answered from the environment.
- * The AI is deliberately NOT called - a model call costs $0.06-$0.45 and a
- * monitor would spend hundreds of dollars a month proving the key works.
+ * The AI is deliberately NOT asked anything - a model call costs $0.06-$0.45
+ * and a monitor would spend hundreds of dollars a month proving the key works.
+ *
+ * **The model ids ARE checked, for free (since 2026-12-12).** Sonnet 4.5 was
+ * retired on 2026-11-30 and the agent answered every heavy turn with an error
+ * for twelve days while this endpoint said `ok`, because a key that exists says
+ * nothing about a model that does not. `GET /v1/models/<id>` costs nothing and
+ * answers 404 for a retired id, so each id is looked up - once an hour, not per
+ * poll - and a 404 is `down`. That fails the deploy's smoke run (the release is
+ * not put live) and pages through the uptime monitor and the alert webhook.
  *
  * ## Degraded is not down
  *
  * `down` is reserved for the database, because without it nobody can sign in,
- * no trip syncs and no payment records. That is an outage worth waking
- * somebody for. A missing mail key or AI key is `off` - the site still plans
- * trips - and it must not page anyone at three in the morning.
+ * no trip syncs and no payment records, and for a model id the API no longer
+ * knows, because then the agent - the product's front door - answers nobody.
+ * Those are outages worth waking somebody for. A missing mail key or AI key is
+ * `off` - the site still plans trips - and it must not page anyone at three in
+ * the morning. An Anthropic API that does not answer the lookup is not a
+ * verdict either: only an explicit 404 is.
  */
 import { serviceHeaders } from '@/lib/server/supabaseAdmin';
+import { anthropicHeaders } from '@/lib/server/anthropicHeaders';
+import { agentModel, anthropicBase, fastModel } from '@/lib/server/models';
+import { postAlert } from '@/lib/server/alert';
 
 export type CheckState = 'ok' | 'down' | 'off';
 export type HealthStatus = 'ok' | 'degraded' | 'down';
@@ -86,8 +100,41 @@ export function configChecks(): Omit<HealthChecks, 'db'> {
   };
 }
 
+/** How long a model lookup is trusted. A monitor polls every 30 s; ids retire a few times a year. */
+export const MODEL_PROBE_MS = 60 * 60_000;
+
+let modelProbe: { at: number; state: CheckState } | null = null;
+
+/**
+ * Whether the API still knows every model id the site calls. `off` without a
+ * key, `down` when any id answers 404, `ok` otherwise - including when the
+ * lookup itself fails, which says nothing about the ids.
+ */
+export async function probeModels(fetchImpl: typeof fetch = fetch, now = Date.now()): Promise<CheckState> {
+  if (!process.env.ANTHROPIC_API_KEY) return 'off';
+  if (modelProbe && now - modelProbe.at < MODEL_PROBE_MS) return modelProbe.state;
+  const missing: string[] = [];
+  for (const id of new Set([agentModel(), fastModel()])) {
+    try {
+      const res = await fetchImpl(`${anthropicBase()}/v1/models/${encodeURIComponent(id)}`, {
+        headers: anthropicHeaders(),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.status === 404) missing.push(id);
+    } catch {
+      // Unreachable is not a verdict about the id.
+    }
+  }
+  const state: CheckState = missing.length > 0 ? 'down' : 'ok';
+  if (missing.length > 0) {
+    postAlert(`🔴 מודל שה-API כבר לא מכיר: ${missing.join(', ')} - הסוכן לא עונה. להחליף ב-src/lib/server/models.ts`);
+  }
+  modelProbe = { at: now, state };
+  return state;
+}
+
 export function statusFrom(checks: HealthChecks): HealthStatus {
-  if (checks.db === 'down') return 'down';
+  if (checks.db === 'down' || checks.ai === 'down') return 'down';
   /*
     `off` on the database means no key is configured at all. That is a real
     misconfiguration in production and should not read as healthy - but it is
@@ -101,7 +148,8 @@ export function statusFrom(checks: HealthChecks): HealthStatus {
 export async function runHealth(now = Date.now(), fetchImpl?: typeof fetch): Promise<HealthResult> {
   if (cached && now - cached.at < HEALTH_CACHE_MS) return cached.result;
   const db = await probeDb(fetchImpl);
-  const checks: HealthChecks = { db: db.state, ...configChecks() };
+  const ai = await probeModels(fetchImpl, now);
+  const checks: HealthChecks = { db: db.state, ...configChecks(), ai };
   const result: HealthResult = { status: statusFrom(checks), checks, dbMs: db.ms };
   cached = { at: now, result };
   return result;
@@ -110,4 +158,5 @@ export async function runHealth(now = Date.now(), fetchImpl?: typeof fetch): Pro
 /** Test seam. */
 export function resetHealthCacheForTest(): void {
   cached = null;
+  modelProbe = null;
 }

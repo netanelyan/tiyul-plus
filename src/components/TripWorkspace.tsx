@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { hePrefix, inHe } from '@/lib/hebrew';
 import type { Place } from '@/lib/types';
-import type { TripPin, TripPreferences } from '@/lib/trip/types';
+import type { TripDay, TripPin, TripPreferences } from '@/lib/trip/types';
 import { categoryMeta } from '@/lib/categories';
 import { useTrip } from '@/lib/trip/TripContext';
 import { travelLeg } from '@/lib/trip/travel';
@@ -31,7 +31,6 @@ import TripSkeleton from '@/components/TripSkeleton';
 import { shabbatRowsFor } from '@/lib/trip/shabbatRows';
 import TripGroupPanel from '@/components/TripGroupPanel';
 import PreDepartureCheck from '@/components/PreDepartureCheck';
-import PanelSection from '@/components/PanelSection';
 import PaidTools from '@/components/PaidTools';
 import ChatPanel from '@/components/ChatPanel';
 import Flag from '@/components/Flag';
@@ -39,6 +38,8 @@ import Logo from '@/components/Logo';
 import AddDayPicker from '@/components/AddDayPicker';
 import ImportMapModal from '@/components/ImportMapModal';
 import DayNavExport from '@/components/DayNavExport';
+import { ZoomablePhoto } from '@/components/PhotoLightbox';
+import SaveToAccountNote from '@/components/SaveToAccountNote';
 import { OFFLINE_HINT, isoDay, useOnline } from '@/lib/offline/online';
 import { readOnlyIfOffline } from '@/lib/trip/readOnly';
 import { cachedAt, pruneCities } from '@/lib/trip/cityStore';
@@ -60,6 +61,14 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
  * - mobile (~390px): everything stacks - map, day card, stops, all-days overview -
  *   with the conversation in a sticky bottom bar that opens into a full drawer.
  */
+
+/**
+ * Until when the day list's scroll listener keeps its hands off the map's day: a
+ * tab tap scrolls smoothly past other days, and each would otherwise take the map
+ * on the way. Module scope, not a ref - one trip view is on screen at a time, and
+ * the jump is called from controls the React compiler sees rendered during render.
+ */
+let scrollLockUntil = 0;
 
 export default function TripWorkspace({
   onNewTrip,
@@ -86,7 +95,6 @@ export default function TripWorkspace({
   const [chatOpen, setChatOpen] = useState(false);
   const chatSheetRef = useRef<HTMLDivElement>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [allDaysOpen, setAllDaysOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   /** Id of the day whose notes field is open (a day with no note shows only a button) */
   const [noteOpenFor, setNoteOpenFor] = useState<string | null>(null);
@@ -236,10 +244,6 @@ export default function TripWorkspace({
    * ordinary render.
    */
   const day = t ? (t.days.find((d) => d.id === selectedDayId) ?? t.days[0] ?? null) : null;
-  const dayCachedAt = useMemo(
-    () => (offline && day ? cachedAt(day.citySlug) : null),
-    [offline, day],
-  );
   const dayDest = day ? destOf(day.citySlug) : null;
   const dayIndex = t && day ? t.days.findIndex((d) => d.id === day.id) : -1;
 
@@ -322,6 +326,58 @@ export default function TripWorkspace({
     });
   }, [allPins, day?.citySlug, t?.pins]);
 
+  /*
+    **Every day is in one list now, and the map follows the day being read.**
+    Until 2026-12-12 the screen showed one day at a time behind the 1/2/3 tabs,
+    while the public copy of the same trip showed all of them in one readable
+    list - the owner's own view was the worse of the two. On wide screens the
+    map is sticky beside the list, so the day whose heading has passed 40% of
+    the window becomes the map's day. Phones skip this: their map sits above
+    the list and scrolls away, so redrawing it while reading buys nothing.
+    A tap on a day tab scrolls there and holds the listener off for a moment,
+    or the days it scrolls past would each take the map on the way.
+  */
+  const listRef = useRef<HTMLDivElement>(null);
+  const dayIdsKey = t?.days.map((d) => d.id).join(',') ?? '';
+  useEffect(() => {
+    const root = listRef.current;
+    if (!root) return;
+    const wide = window.matchMedia('(min-width: 1024px)');
+    let frame = 0;
+    // The day being read: the last one whose top has passed 40% of the window
+    const pick = () => {
+      frame = 0;
+      if (!wide.matches || Date.now() < scrollLockUntil) return;
+      const sections = root.querySelectorAll<HTMLElement>('[data-day-id]');
+      if (sections.length < 2) return;
+      const line = window.innerHeight * 0.4;
+      let id = sections[0].dataset.dayId;
+      for (const el of sections) {
+        if (el.getBoundingClientRect().top > line) break;
+        id = el.dataset.dayId;
+      }
+      if (id) setSelectedDayId((cur) => (cur === id ? cur : id));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(pick);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [dayIdsKey, trip.hydrated, citiesLoading]);
+
+  /** A day tab, the map legend and the "today" bar all jump to the day in the list. */
+  const goToDay = useCallback((id: string) => {
+    setSelectedDayId(id);
+    scrollLockUntil = Date.now() + 1200;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document
+      .getElementById(`day-${id}`)
+      ?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }, []);
+
   // **Waiting on the cities too, deliberately.** Without this the screen would
   // briefly draw a real trip with empty days and an empty map - because every
   // name, coordinate and description comes from the city data. A loading screen
@@ -342,16 +398,233 @@ export default function TripWorkspace({
    * not qualify - navigating to a guessed point is exactly the kind of mistake
    * this site avoids everywhere else.
    */
-  const dayStart = (() => {
+  const startFor = (citySlug: string) => {
     const stay = (t?.pins ?? []).find(
       (p) =>
         p.kind === 'stay' &&
         typeof p.lat === 'number' &&
         typeof p.lng === 'number' &&
-        (!p.citySlug || p.citySlug === day?.citySlug),
+        (!p.citySlug || p.citySlug === citySlug),
     );
     return stay ? { name: stay.name, lat: stay.lat!, lng: stay.lng! } : null;
-  })();
+  };
+
+
+  /** One day of the list: the travel leg into it, its card, and its stops. */
+  const renderDay = (d: TripDay, i: number) => {
+    const dDest = destOf(d.citySlug);
+    if (!t || !dDest) return null;
+    const dPlaces = dayPlaces(d, dDest);
+    const prev = i > 0 ? t.days[i - 1] : null;
+    const leg = prev && prev.citySlug !== d.citySlug ? legOf(prev.citySlug, d.citySlug) : null;
+    // Read only offline, to avoid touching localStorage on every ordinary render
+    const cachedOn = offline ? cachedAt(d.citySlug) : null;
+    // The day on the map, marked in the list - only meaningful with more than one day
+    const onMap = t.days.length > 1 && d.id === day?.id;
+    const iso = dayDate(t, i);
+    return (
+      <section
+        key={d.id}
+        id={`day-${d.id}`}
+        data-day-id={d.id}
+        aria-label={`יום ${i + 1} · ${dDest.name}`}
+        className="scroll-mt-24 space-y-3"
+      >
+        {/* Inter-city travel */}
+        {leg && prev && (
+          <div className="rounded-xl bg-night/5 px-4 py-3 text-sm font-semibold text-night/80">
+            {leg.emoji} {destOf(prev.citySlug)?.name} ← {dDest.name} · {leg.label}
+          </div>
+        )}
+
+        <div
+          className={`rounded-2xl bg-shell p-5 transition ${
+            onMap ? 'ring-2 ring-sunset/45' : 'ring-1 ring-night/10'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-night">
+                {/* The heading is the way to put this day on the map without scrolling to it */}
+                <button
+                  type="button"
+                  onClick={() => setSelectedDayId(d.id)}
+                  className="text-start transition hover:text-sunset-deep"
+                >
+                  <Flag flag={dDest.flag} label={dDest.name} size="md" className="me-2" />
+                  יום {i + 1} · {dDest.name}
+                </button>
+              </h2>
+              {iso && (
+                <div className="mt-0.5 text-xs font-semibold text-sunset-deep">
+                  {formatHebrewDate(iso, { weekday: true })}
+                </div>
+              )}
+            </div>
+            {t.days.length > 1 && (
+              <Menu
+                compact
+                ariaLabel={`פעולות ליום ${i + 1}`}
+                label="⋯"
+                items={[
+                  {
+                    label: 'מחיקת היום',
+                    danger: true,
+                    icon: ICONS.trash,
+                    onClick: () => {
+                      trip.removeDay(d.id);
+                      setSelectedDayId(null);
+                    },
+                  },
+                ]}
+              />
+            )}
+          </div>
+          {/* The day description - derived only from the real stops in it */}
+          <p className="mt-1 text-sm font-medium leading-relaxed text-night/70">
+            {dayDescription(d, dDest)}
+          </p>
+          {/*
+            An empty notes field reads like a form left unfilled. It opens on
+            click - **and is always open when it has content**, otherwise a
+            traveller who wrote a note would think it had been deleted.
+            `noteOpenFor` is keyed by day.id so an open field is not dragged
+            from one day to another.
+          */}
+          {d.notes || noteOpenFor === d.id ? (
+            <NoteField
+              label={`הערות ליום ${i + 1}`}
+              value={d.notes ?? ''}
+              onChange={(v) => trip.setDayNotes(d.id, v)}
+              readOnly={offline}
+              title={offline ? OFFLINE_HINT : undefined}
+              autoFocus={noteOpenFor === d.id && !d.notes}
+            />
+          ) : (
+            <button
+              onClick={() => setNoteOpenFor(d.id)}
+              className="mt-2 text-xs font-semibold text-night/65 transition hover:text-night"
+            >
+              + הערה ליום
+            </button>
+          )}
+          {/*
+            The day's navigation. This used to be the full coral button - and
+            therefore the loudest thing on the screen; it is an action for the
+            travel day itself rather than for someone planning from the sofa,
+            so it stays where it is and at this weight. The building of it
+            moved to `lib/trip/mapsExport.ts` - see there for why concatenating
+            coordinates was not enough.
+          */}
+          <DayNavExport
+            dayNumber={i + 1}
+            stops={dPlaces.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }))}
+            start={startFor(d.citySlug)}
+            mode={travelModeFor(t.preferences?.booking?.car)}
+          />
+        </div>
+
+        {/* Stops */}
+        {dPlaces.length > 0 ? (
+          <ol className="space-y-2">
+            {dPlaces.map((place, j) => {
+              const meta = categoryMeta[place.category];
+              return (
+                <li key={place.id} className="flex gap-3 rounded-2xl bg-shell p-4 ring-1 ring-night/10">
+                  {/*
+                    The photo, with the stop's number on it in the colour of its pin.
+                    The public copy of a trip always had photos and this view did
+                    not, which is a large part of why it read better.
+                  */}
+                  <div className="relative shrink-0">
+                    <ZoomablePhoto place={place} className="h-12 w-12 sm:h-14 sm:w-14" />
+                    <span
+                      className="pointer-events-none absolute -top-1.5 -start-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold text-white ring-2 ring-shell"
+                      style={{ backgroundColor: meta.color }}
+                    >
+                      {j + 1}
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="font-bold text-night">
+                        {place.name}
+                        <span className="badge ms-2 text-xs font-medium text-night/65">
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: meta.color }}
+                          />
+                          {meta.label}
+                        </span>
+                      </div>
+                      {/*
+                        Four controls per stop (remove, up, down, move to day)
+                        were permanently visible - on a four-stop trip that is
+                        16 tiny controls competing with the place names, which
+                        are the content people came to read. Now there is one
+                        button. Actions that are not relevant (up, on the first
+                        stop) are not shown at all rather than shown disabled.
+                      */}
+                      <Menu
+                        compact
+                        ariaLabel={`פעולות ${hePrefix('ל', place.name)}`}
+                        label="⋯"
+                        items={[
+                          {
+                            label: 'הזזה למעלה',
+                            onClick: () => trip.movePlace(d.id, j, -1),
+                            disabled: offline || j === 0,
+                          },
+                          {
+                            label: 'הזזה למטה',
+                            onClick: () => trip.movePlace(d.id, j, 1),
+                            disabled: offline || j === dPlaces.length - 1,
+                          },
+                          ...t.days
+                            .filter((x) => x.id !== d.id && x.citySlug === d.citySlug)
+                            .map((x) => ({
+                              label: `העברה ליום ${t.days.findIndex((y) => y.id === x.id) + 1}`,
+                              onClick: () => trip.movePlaceToDay(d.id, place.id, x.id),
+                              disabled: offline,
+                            })),
+                          {
+                            label: 'הסרה מהיום',
+                            danger: true,
+                            separated: true,
+                            onClick: () => trip.removePlace(d.id, place.id),
+                            disabled: offline,
+                          },
+                        ]}
+                      />
+                    </div>
+                    {place.description && <ClampedText text={place.description} />}
+                    {/*
+                      Kashrut + offline = the date must be on screen. Shown
+                      only on kosher stops, and only offline: this is not a
+                      general note but a precise warning about the one item
+                      where "stale" can be unsafe and not merely out of date.
+                    */}
+                    {offline && place.category.startsWith('kosher') && cachedOn !== null && (
+                      <p className="mt-1.5 rounded-lg bg-night/5 px-2.5 py-1.5 text-xs font-semibold text-night/70">
+                        <span aria-hidden>✡️ </span>
+                        מידע הכשרות נשמר במכשיר ב־
+                        {formatHebrewDate(isoDay(cachedOn), { year: true })}
+                        <span className="font-medium text-night/65"> · לוודא מול המקום</span>
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="rounded-xl border-2 border-dashed border-night/15 px-4 py-3 text-sm font-medium text-night/65">
+            אין עדיין עצירות ביום הזה. אפשר לבקש מהסוכן, למשל &quot;תמלא לי את יום {i + 1}&quot;.
+          </p>
+        )}
+      </section>
+    );
+  };
 
   const setPrefs = (patch: Partial<TripPreferences>) => {
     if (!t) return;
@@ -702,6 +975,9 @@ export default function TripWorkspace({
         </div>
       )}
 
+      {/* Not signed in: the trip lives in this browser only - say so, once, with the way out */}
+      {totalStops > 0 && <SaveToAccountNote />}
+
       {/*
         Share feedback, outside the menu on purpose: the menu closes on click,
         so anything rendered inside it is feedback the user never sees.
@@ -830,7 +1106,7 @@ export default function TripWorkspace({
             </span>
             {!viewingToday && (
               <button
-                onClick={() => setSelectedDayId(todayDay.id)}
+                onClick={() => goToDay(todayDay.id)}
                 className="rounded-full bg-sunset px-3 py-1 text-xs font-bold text-cream transition hover:bg-sunset-deep"
               >
                 ליום של היום ←
@@ -884,7 +1160,7 @@ export default function TripWorkspace({
                       return (
                         <button
                           key={id}
-                          onClick={() => setSelectedDayId(id)}
+                          onClick={() => goToDay(id)}
                           aria-label={`יום ${index + 1}${dst ? ` ${inHe(dst.name)}` : ''}${iso ? `, ${formatHebrewDate(iso)}` : ''}`}
                           aria-current={active ? 'true' : undefined}
                           className={`flex h-10 min-w-10 items-center justify-center rounded-xl px-1.5 text-sm font-bold transition ${
@@ -962,7 +1238,7 @@ export default function TripWorkspace({
                       <button
                         key={d.id}
                         onClick={() => {
-                          setSelectedDayId(d.id);
+                          goToDay(d.id);
                           setMapMode('day');
                         }}
                         className="flex items-center gap-1.5 rounded-full bg-shell px-2.5 py-1 text-xs font-semibold text-night/70 ring-1 ring-night/10 transition hover:ring-night/25"
@@ -1035,195 +1311,11 @@ export default function TripWorkspace({
           </div>
         </div>
 
-        {/* The day's itinerary */}
-        <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1">
+        {/* The itinerary: every day, one after the other (see `listRef` above) */}
+        <div ref={listRef} className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-1">
           {t && day && dayDest ? (
             <>
-              {/* Inter-city travel */}
-              {(() => {
-                const prev = dayIndex > 0 ? t.days[dayIndex - 1] : null;
-                if (prev && prev.citySlug !== day.citySlug) {
-                  const leg = legOf(prev.citySlug, day.citySlug);
-                  return (
-                    <div className="rounded-xl bg-night/5 px-4 py-3 text-sm font-semibold text-night/80">
-                      {leg.emoji} {destOf(prev.citySlug)?.name} ← {dayDest.name} · {leg.label}
-                    </div>
-                  );
-                }
-                return null;
-              })()}
-
-              <div className="rounded-2xl bg-shell p-5 ring-1 ring-night/10">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-bold text-night">
-                      <Flag flag={dayDest.flag} label={dayDest.name} size="md" className="me-2" />
-                      יום {dayIndex + 1} · {dayDest.name}
-                    </h2>
-                    {(() => {
-                      const iso = dayDate(t, dayIndex);
-                      return iso ? (
-                        <div className="mt-0.5 text-xs font-semibold text-sunset-deep">
-                          {formatHebrewDate(iso, { weekday: true })}
-                        </div>
-                      ) : null;
-                    })()}
-                  </div>
-                  {t.days.length > 1 && (
-                    <Menu
-                      compact
-                      ariaLabel={`פעולות ליום ${dayIndex + 1}`}
-                      label="⋯"
-                      items={[
-                        {
-                          label: 'מחיקת היום',
-                          danger: true,
-                          icon: ICONS.trash,
-                          onClick: () => {
-                            trip.removeDay(day.id);
-                            setSelectedDayId(null);
-                          },
-                        },
-                      ]}
-                    />
-                  )}
-                </div>
-                {/* The day description - derived only from the real stops in it */}
-                <p className="mt-1 text-sm font-medium leading-relaxed text-night/70">
-                  {dayDescription(day, dayDest)}
-                </p>
-                {/*
-                  An empty notes field reads like a form left unfilled. It opens on
-                  click - **and is always open when it has content**, otherwise a
-                  traveller who wrote a note would think it had been deleted.
-                  `noteOpen` is keyed by day.id so an open field is not dragged
-                  from one day to another.
-                */}
-                {day.notes || noteOpenFor === day.id ? (
-                  <textarea
-                    /* One field per day, so a shared id would be a duplicate and a
-                       visible label would repeat the day heading right above it -
-                       this is the case aria-label is actually for. */
-                    aria-label={`הערות ליום ${dayIndex + 1}`}
-                    value={day.notes ?? ''}
-                    onChange={(e) => trip.setDayNotes(day.id, e.target.value)}
-                    readOnly={offline}
-                    title={offline ? OFFLINE_HINT : undefined}
-                    placeholder="הערות ליום הזה…"
-                    rows={2}
-                    autoFocus={noteOpenFor === day.id && !day.notes}
-                    className="mt-3 w-full resize-none rounded-xl bg-night/5 px-4 py-2.5 text-base sm:text-sm text-night outline-none ring-1 ring-night/10 transition placeholder:text-night/65 focus:ring-2 focus:ring-sunset"
-                  />
-                ) : (
-                  <button
-                    onClick={() => setNoteOpenFor(day.id)}
-                    className="mt-2 text-xs font-semibold text-night/65 transition hover:text-night"
-                  >
-                    + הערה ליום
-                  </button>
-                )}
-                {/*
-                  The day's navigation. This used to be the full coral button - and
-                  therefore the loudest thing on the screen; it is an action for the
-                  travel day itself rather than for someone planning from the sofa,
-                  so it stays where it is and at this weight. The building of it
-                  moved to `lib/trip/mapsExport.ts` - see there for why concatenating
-                  coordinates was not enough.
-                */}
-                <DayNavExport
-                  dayNumber={dayIndex + 1}
-                  stops={places.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }))}
-                  start={dayStart}
-                  mode={travelModeFor(t?.preferences?.booking?.car)}
-                />
-              </div>
-
-              {/* Stops */}
-              <ol className="space-y-2">
-                {places.map((place, i) => {
-                  const meta = categoryMeta[place.category];
-                  return (
-                    <li key={place.id} className="flex gap-3 rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-                      <div
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
-                        style={{ backgroundColor: meta.color }}
-                      >
-                        {i + 1}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="font-bold text-night">
-                            {place.name}
-                            <span className="badge ms-2 text-xs font-medium text-night/65">
-                              <span
-                                className="h-2 w-2 rounded-full"
-                                style={{ backgroundColor: meta.color }}
-                              />
-                              {meta.label}
-                            </span>
-                          </div>
-                          {/*
-                            Four controls per stop (remove, up, down, move to day)
-                            were permanently visible - on a four-stop trip that is
-                            16 tiny controls competing with the place names, which
-                            are the content people came to read. Now there is one
-                            button. Actions that are not relevant (up, on the first
-                            stop) are not shown at all rather than shown disabled.
-                          */}
-                          <Menu
-                            compact
-                            ariaLabel={`פעולות ${hePrefix('ל', place.name)}`}
-                            label="⋯"
-                            items={[
-                              {
-                                label: 'הזזה למעלה',
-                                onClick: () => trip.movePlace(day.id, i, -1),
-                                disabled: offline || i === 0,
-                              },
-                              {
-                                label: 'הזזה למטה',
-                                onClick: () => trip.movePlace(day.id, i, 1),
-                                disabled: offline || i === places.length - 1,
-                              },
-                              ...t.days
-                                .filter((d) => d.id !== day.id && d.citySlug === day.citySlug)
-                                .map((d) => ({
-                                  label: `העברה ליום ${t.days.findIndex((x) => x.id === d.id) + 1}`,
-                                  onClick: () => trip.movePlaceToDay(day.id, place.id, d.id),
-                                  disabled: offline,
-                                })),
-                              {
-                                label: 'הסרה מהיום',
-                                danger: true,
-                                separated: true,
-                                onClick: () => trip.removePlace(day.id, place.id),
-                                disabled: offline,
-                              },
-                            ]}
-                          />
-                        </div>
-                        <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-night/70">
-                          {place.description}
-                        </p>
-                        {/*
-                          Kashrut + offline = the date must be on screen. Shown
-                          only on kosher stops, and only offline: this is not a
-                          general note but a precise warning about the one item
-                          where "stale" can be unsafe and not merely out of date.
-                        */}
-                        {offline && place.category.startsWith('kosher') && dayCachedAt !== null && (
-                          <p className="mt-1.5 rounded-lg bg-night/5 px-2.5 py-1.5 text-xs font-semibold text-night/70">
-                            <span aria-hidden>✡️ </span>
-                            מידע הכשרות נשמר במכשיר ב־
-                            {formatHebrewDate(isoDay(dayCachedAt), { year: true })}
-                            <span className="font-medium text-night/65"> · לוודא מול המקום</span>
-                          </p>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+              {t.days.map((d, i) => renderDay(d, i))}
 
               {/* Adding a stop is done in the conversation with the agent (or from
                   the destination page) - not from a raw catalog list. This is just
@@ -1256,7 +1348,12 @@ export default function TripWorkspace({
           chat={chat}
           coach={coach && online}
           onDismissCoach={dismissCoach}
-          className="hidden lg:sticky lg:top-20 lg:col-start-3 lg:row-start-1 lg:flex lg:h-[36rem] lg:self-start"
+          className={`hidden lg:sticky lg:top-20 lg:col-start-3 lg:row-start-1 lg:flex lg:self-start ${
+            /* Empty, the fixed height was a tall white column with a small hint
+               floating in its middle - most trips are built in the planner, so
+               this was the usual state. It is compact until there is a conversation. */
+            chat.messages.length === 0 && !chat.loading ? '' : 'lg:h-[36rem]'
+          }`}
         />
       </div>
 
@@ -1357,58 +1454,6 @@ export default function TripWorkspace({
         with real content - there is nothing to publish from an empty plan.
       */}
       {t && t.days.length > 0 && <PublishTripPanel trip={t} offline={offline} />}
-
-      {/*
-        ---------- All-days overview (with a description per day) ----------
-        This used to be permanently open from lg upwards. It repeats the day tabs
-        and the day card already shown above, so on the first screen it is pure
-        noise - now collapsed at every width, one click away.
-      */}
-      {t && t.days.length > 0 && (
-        <PanelSection
-          panelKey="alldays"
-          icon="📋"
-          title={`כל הימים (${t.days.length})`}
-          className="print:hidden"
-          open={allDaysOpen}
-          onToggle={() => setAllDaysOpen((v) => !v)}
-        >
-            <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {t.days.map((d, i) => {
-                const dst = destOf(d.citySlug);
-                const isCurrent = d.id === day?.id;
-                return (
-                  <li key={d.id}>
-                    <button
-                      onClick={() => setSelectedDayId(d.id)}
-                      className={`w-full rounded-xl p-3 text-start ring-1 transition ${
-                        isCurrent
-                          ? 'bg-sunset/5 ring-sunset/40'
-                          : 'bg-shell ring-night/10 hover:ring-night/25'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-night">יום {i + 1}</span>
-                        <span className="badge truncate text-sm text-night/65">
-                          <Flag flag={dst?.flag} label={dst?.name} size="sm" />
-                          {dst?.name}
-                        </span>
-                        <span className="ms-auto shrink-0 text-xs font-medium text-night/65">
-                          {d.placeIds.length} עצירות
-                        </span>
-                      </div>
-                      {/* The day description - an honest summary of what is actually in it */}
-                      <div className="mt-1 line-clamp-2 text-xs font-medium leading-relaxed text-night/70">
-                        {dayDescription(d, dst)}
-                      </div>
-                      {d.notes && <div className="mt-1 text-xs text-night/65">💡 {d.notes}</div>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-        </PanelSection>
-      )}
 
       {/* ---------- Print / PDF export: branded cover + days + footer ---------- */}
       {t && (
@@ -2006,5 +2051,68 @@ function MapModeSwitch({
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The day's note, as tall as what is written in it. It was a two-row box with its
+ * own scrollbar, so a note longer than a line was cut off mid-sentence on the
+ * very screen meant for reading it.
+ */
+function NoteField({
+  label,
+  value,
+  onChange,
+  readOnly,
+  title,
+  autoFocus,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  readOnly: boolean;
+  title?: string;
+  autoFocus: boolean;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      /* One field per day, so a shared id would be a duplicate and a visible label
+         would repeat the day heading right above it - this is the case aria-label
+         is actually for. */
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      readOnly={readOnly}
+      title={title}
+      placeholder="הערות ליום הזה…"
+      rows={1}
+      autoFocus={autoFocus}
+      className="mt-3 w-full resize-none overflow-hidden rounded-xl bg-night/5 px-4 py-2.5 text-base sm:text-sm text-night outline-none ring-1 ring-night/10 transition placeholder:text-night/65 focus:ring-2 focus:ring-sunset"
+    />
+  );
+}
+
+/** A stop's description: three lines, and the rest on a tap rather than never. */
+function ClampedText({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => setOpen((v) => !v)}
+      aria-expanded={open}
+      className={`mt-1 block w-full text-start text-sm leading-relaxed text-night/70 ${
+        open ? '' : 'line-clamp-3'
+      }`}
+    >
+      {text}
+    </button>
   );
 }

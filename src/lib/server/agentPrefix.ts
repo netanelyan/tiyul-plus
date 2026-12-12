@@ -19,16 +19,9 @@ import { AGENT_TOOLS } from '@/lib/trip/agent';
 /** Cache TTL. `ANTHROPIC_CACHE_TTL=5m` restores the old behavior without a deploy. */
 export const CACHE_TTL: '1h' | null = process.env.ANTHROPIC_CACHE_TTL === '5m' ? null : '1h';
 
-/**
- * The API base. Exists so the harness can run against a mock server -
- * without it there is no way to check *what* is actually sent in the
- * prefix, and that is precisely the expensive claim here. In production it
- * is unset, so the value is the real address.
- */
-export const anthropicBase = () =>
-  process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com';
-
-export const agentModel = () => process.env.ANTHROPIC_MODEL_AGENT ?? 'claude-sonnet-4-5';
+// The model ids and the API base live in `models.ts` (the health check needs them
+// without this file's catalog import); re-exported so the callers are unchanged.
+export { agentModel, anthropicBase } from '@/lib/server/models';
 
 export interface SystemBlock {
   type: 'text';

@@ -95,7 +95,8 @@ export default function AccountClient({ cityNames }: { cityNames: CityNames }) {
             cityNames={cityNames}
             onOpen={(id) => {
               trip.setCurrentId(id);
-              router.push('/chat');
+              // With the id: a bare /chat clears the current trip (AgentWorkspace)
+              router.push(`/chat?trip=${encodeURIComponent(id)}`);
             }}
           />
         </div>

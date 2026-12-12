@@ -20,6 +20,31 @@ import {
  */
 export default function AccessibilityWidget() {
   const [open, setOpen] = useState(false);
+  /*
+    **On a phone the button slides away while the page is read downwards.** It sits
+    in the corner where right-aligned Hebrew lines start, so on a 390px screen it
+    covered the first words of card titles and stop names all the way down every
+    page. Any scroll up brings it back, as does the top of the page and keyboard
+    focus; it never hides while its panel is open, and never from sm up.
+  */
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    const phone = window.matchMedia('(max-width: 639px)');
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (!phone.matches) {
+        setTucked(false);
+        lastY = y;
+        return;
+      }
+      if (Math.abs(y - lastY) < 8) return;
+      setTucked(y > lastY && y > 120);
+      lastY = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const [s, setS] = useState<A11ySettings>(defaultA11y);
   const panelRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -80,6 +105,7 @@ export default function AccessibilityWidget() {
       <button
         ref={btnRef}
         onClick={() => setOpen((v) => !v)}
+        onFocus={() => setTucked(false)}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="הגדרות נגישות"
@@ -87,7 +113,9 @@ export default function AccessibilityWidget() {
         // the button does not sit under the home indicator. The rest of the
         // layout reserves this corner through --a11y-corner (globals.css).
         style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
-        className="fixed start-4 z-[60] flex h-11 w-11 items-center justify-center rounded-full bg-night text-cream shadow-[0_6px_20px_-6px_rgba(36,27,77,0.5)] ring-2 ring-cream transition hover:bg-night-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-sunset sm:h-12 sm:w-12"
+        className={`fixed start-4 z-[60] flex h-11 w-11 items-center justify-center rounded-full bg-night text-cream shadow-[0_6px_20px_-6px_rgba(36,27,77,0.5)] ring-2 ring-cream transition duration-300 hover:bg-night-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-sunset sm:h-12 sm:w-12 ${
+          tucked && !open ? 'pointer-events-none translate-y-24 opacity-0' : ''
+        }`}
       >
         {/* The universal accessibility icon (person-in-circle) */}
         <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden className="sm:h-[26px] sm:w-[26px]">

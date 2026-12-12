@@ -54,8 +54,10 @@ export default function StartClient({ cities }: { cities: CityOption[] }) {
         const data = (await res.json()) as { destination?: Destination; error?: string };
         if (data.destination) {
           saveExplored(data.destination);
-          trip.createTripFrom(buildTripFromImport(data.destination));
-          router.push('/chat');
+          const imported = buildTripFromImport(data.destination);
+          trip.createTripFrom(imported);
+          // With the id: a bare /chat clears the current trip (AgentWorkspace)
+          router.push(`/chat?trip=${encodeURIComponent(imported.id)}`);
           return;
         }
         setLinkMsg(data.error ?? 'משהו השתבש בייבוא. נסו שוב.');
