@@ -6,10 +6,13 @@ import {
   adminRevoke,
   computeStats,
   findForUserTrip,
+  readPurchase,
   recentPurchases,
 } from '@/lib/server/purchases';
+import { finishPass } from '@/lib/server/finishPass';
 import { buildPreDepartureReport } from '@/lib/server/predepartureReport';
 import { findOwnTrip } from '@/lib/server/userTrips';
+import { TRIP_PASS_PRODUCT } from '@/lib/tripPass';
 
 /**
  * Admin for the pre-departure check: a status board (GET with no params), the status of
@@ -62,6 +65,7 @@ export async function GET(req: Request) {
       id: r.id,
       email: emails.get(r.user_id) ?? null,
       tripId: r.trip_id,
+      product: r.product,
       amount: r.amount,
       currency: r.currency,
       status: r.status,
@@ -77,11 +81,30 @@ export async function POST(req: Request) {
   const actor = await requireRole(req, 'admin');
   if (!actor) return denied();
 
-  let body: { email?: unknown; tripId?: unknown; action?: unknown; note?: unknown };
+  let body: { purchaseId?: unknown; email?: unknown; tripId?: unknown; action?: unknown; note?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return badRequest('bad_json');
+  }
+
+  /*
+    A pass that was paid and never reached the account. The same function the webhook runs,
+    so it adds the days once however often it is pressed, and it cannot give days to a pass
+    that was not paid.
+  */
+  if (body.action === 'finish_pass') {
+    const id = typeof body.purchaseId === 'string' ? body.purchaseId : '';
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return badRequest('bad_request');
+    const pass = await readPurchase('id', id);
+    if (pass === 'db-error') return badRequest('db_unavailable');
+    if (!pass || pass.product !== TRIP_PASS_PRODUCT) return badRequest('not_found');
+    const done = await finishPass(pass);
+    if (done === 'retry') return badRequest('db_unavailable');
+    const result = done === 'already' ? 'already' : done.until ? 'granted' : 'nothing-to-add';
+    if (done !== 'already')
+      await audit(actor, 'finish_trip_pass', { userId: pass.user_id, email: null }, { purchaseId: id, result });
+    return ok({ result, until: done === 'already' ? null : done.until });
   }
 
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';

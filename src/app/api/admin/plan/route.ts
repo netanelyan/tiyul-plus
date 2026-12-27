@@ -1,6 +1,6 @@
 import { requireRole, denied, badRequest, ok, audit } from '@/lib/server/admin';
-import { adminInsert, adminUpdate, userByEmail } from '@/lib/server/supabaseAdmin';
-import { eq } from '@/lib/server/pgrest';
+import { ownerGrant, ownerRevoke } from '@/lib/server/planGifts';
+import { userByEmail } from '@/lib/server/supabaseAdmin';
 import type { PaidPlan } from '@/lib/plans';
 
 /**
@@ -13,6 +13,9 @@ import type { PaidPlan } from '@/lib/plans';
  *
  * **plan_source='grant'** distinguishes a gift from a paid subscription. Without it, the Stripe
  * webhook that downgrades a cancelled subscription would have downgraded manual grants too.
+ *
+ * A grant adds to what the account has and never replaces it (`server/planGifts.ts`), so it
+ * cannot shorten a pass or hide a subscription that PayPal still bills.
  *
  * Revoking clears all three fields together - otherwise plan_until is left orphaned on a free
  * account, which is a state that is hard to explain in six months' time.
@@ -45,28 +48,16 @@ export async function POST(req: Request) {
   const user = await userByEmail(email);
   if (!user) return ok({ found: false });
 
-  const until = action === 'grant' && days > 0
-    ? new Date(Date.now() + days * 86_400_000).toISOString()
-    : null;
-
-  const patch =
-    action === 'grant'
-      ? { plan: grantPlan, plan_until: until, plan_source: 'grant', updated_at: new Date().toISOString() }
-      : { plan: 'free', plan_until: null, plan_source: null, updated_at: new Date().toISOString() };
-
-  let rows = await adminUpdate<{ user_id: string }>('profiles', eq('user_id', user.id), patch);
-  // A user who signed up but has not saved a profile yet has no row to update, so we create it
-  if (rows && rows.length === 0) {
-    rows = await adminInsert<{ user_id: string }>('profiles', { user_id: user.id, ...patch }, { upsert: true });
+  if (action === 'revoke') {
+    const done = await ownerRevoke(user.id);
+    if (done === 'retry') return badRequest('db_unavailable');
+    if (done === 'subscription') return ok({ found: true, email: user.email, blocked: 'subscription' });
+    await audit(actor, 'revoke_premium', user, { until: null, note: note || undefined });
+    return ok({ found: true, email: user.email, plan: 'free', until: null });
   }
-  if (!rows) return badRequest('db_unavailable');
 
-  await audit(actor, action === 'grant' ? 'grant_premium' : 'revoke_premium', user, {
-    plan: action === 'grant' ? grantPlan : undefined,
-    days: action === 'grant' ? days : undefined,
-    until,
-    note: note || undefined,
-  });
-
-  return ok({ found: true, email: user.email, plan: action === 'grant' ? grantPlan : 'free', until });
+  const got = await ownerGrant(user.id, { days: days > 0 ? days : null, plan: grantPlan });
+  if (!got) return badRequest('db_unavailable');
+  await audit(actor, 'grant_premium', user, { given: grantPlan, days, ...got, note: note || undefined });
+  return ok({ found: true, email: user.email, ...got });
 }

@@ -1,5 +1,9 @@
 /**
- * The trip pass - one trip, everything, 60 days, ₪49. No subscription.
+ * The trip pass - every trip the buyer has, for 60 days, ₪49. No subscription.
+ *
+ * It is bought from one trip but granted on the profile, so it opens the paid tools
+ * for all of them (the owner confirmed this on 2026-12-27). What still applies is
+ * the premium quotas, the monthly cap, and one check per trip near departure.
  *
  * ## Why this product exists, since it replaces one that was live
  *
@@ -22,7 +26,7 @@
  * inverting, so the honesty paragraph on `/premium` stops being necessary.
  *
  *   check      ₪29.90   one trip, the report only
- *   trip pass  ₪49      one trip, everything, 60 days
+ *   trip pass  ₪49      every trip, 60 days
  *   pro        ₪89.90/mo  for people who plan constantly
  *
  * ## The arithmetic
@@ -54,6 +58,8 @@
  * time-limited premium and none of them needed changing. The pass is, in effect,
  * a grant the customer buys.
  */
+import { OFFER_WINDOW_DAYS, PRICE_ILS as CHECK_PRICE_ILS } from './predeparture';
+import { addDays, countdown } from './trip/dates';
 import { type Plan, type PaidPlan, planAtLeast, effectivePlan, ils } from './plans';
 
 /** ₪49. Above the ₪29.90 check it contains - that is the whole point; see the header. */
@@ -61,6 +67,38 @@ export const TRIP_PASS_PRICE_ILS = 49;
 
 /** 60 days. See "Why 60 days and not 30" in the header - 30 expires before the check unlocks. */
 export const TRIP_PASS_DAYS = 60;
+
+/**
+ * The latest departure, in days from buying, whose check surely opens while the pass is
+ * active. The check opens OFFER_WINDOW_DAYS before departure; the last day of the pass is
+ * a partial one, so it is not promised.
+ */
+export const PASS_CHECK_REACH_DAYS = TRIP_PASS_DAYS + OFFER_WINDOW_DAYS - 1;
+
+export type PassCheckTiming =
+  | { kind: 'no-date' }
+  | { kind: 'open' }
+  | { kind: 'later'; opens: string }
+  /** The pass ends before this trip's check opens. `buyFrom` is the first day that fixes it. */
+  | { kind: 'too-late'; opens: string; ends: string; buyFrom: string }
+  | { kind: 'started' };
+
+/** Will a pass bought today include the check for this trip? Shown before paying. */
+export function passCheckTiming(startDate: string | undefined, endDate: string | undefined, today: string): PassCheckTiming {
+  const cd = countdown(today, startDate, endDate);
+  if (!cd || !startDate) return { kind: 'no-date' };
+  if (cd.kind === 'today') return { kind: 'open' };
+  if (cd.kind !== 'future') return { kind: 'started' };
+  if (cd.days <= OFFER_WINDOW_DAYS) return { kind: 'open' };
+  const opens = addDays(startDate, -OFFER_WINDOW_DAYS)!;
+  if (cd.days <= PASS_CHECK_REACH_DAYS) return { kind: 'later', opens };
+  return {
+    kind: 'too-late',
+    opens,
+    ends: addDays(today, TRIP_PASS_DAYS)!,
+    buyFrom: addDays(startDate, -PASS_CHECK_REACH_DAYS)!,
+  };
+}
 
 /** The `product` value on the `purchases` row. The check uses 'predeparture-check'. */
 export const TRIP_PASS_PRODUCT = 'trip-pass';
@@ -98,6 +136,29 @@ export const TRIP_PASS_PLAN_SOURCE = 'trip_pass';
 export const tripPassPriceLabel = () => `${ils(TRIP_PASS_PRICE_ILS)} ₪`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Plans whose days can come from a pass: a refund may take from these and from nothing else. */
+export const PASS_DAY_SOURCES: readonly string[] = [TRIP_PASS_PLAN_SOURCE, 'promo'];
+
+/** Plans made of days with an end. The days wait while a subscription runs. */
+export const DATED_SOURCES: readonly string[] = [...PASS_DAY_SOURCES, 'grant'];
+
+/** `profiles.pass_hold`: what waits while Pro runs (the days of a pass, a code or a grant), and when Pro ran. */
+export interface PassHold {
+  ms: number;
+  /** What the days continue as. Left out: premium, from a pass. */
+  plan?: PaidPlan;
+  source?: string;
+  /** A grant without an end that comes back when everything before it is over. */
+  unlimited?: PaidPlan;
+  pauses: { from: string; to?: string }[];
+}
+
+/** What happens to a pass when Pro starts, in one sentence. Shown on /premium, on /refunds and next to the button that buys Pro. */
+export const PASS_KEPT_LINE = 'מצטרפים לפרו באמצע כרטיס טיול? הימים שנשארו בכרטיס נשמרים, וממשיכים אחרי שהמנוי נגמר.';
+
+/** Time as whole days, the way a person counts what is left. */
+export const daysIn = (ms: number): number => Math.max(0, Math.ceil(ms / DAY_MS - 0.01));
 
 /** The shape this reads out of `profiles` and writes back into it. */
 export interface PlanRow {
@@ -146,6 +207,12 @@ export function tripPassGrant(row: PlanRow | null | undefined, now: number = Dat
   const unlimited = planAtLeast(current, 'premium') && !row?.plan_until;
   if (unlimited) return null;
 
+  /*
+    A cancelled Pro month still runs to its end. Adding a pass there would be 60 days of
+    Pro for the price of a pass, so it is not sold until that month is over.
+  */
+  if (current === 'pro' && row?.plan_source === 'paypal') return null;
+
   // Rule 1: keep whatever they have if it already outranks premium.
   const plan: PaidPlan = planAtLeast(current, 'pro') ? 'pro' : 'premium';
 
@@ -174,3 +241,11 @@ export function tripPassGrant(row: PlanRow | null | undefined, now: number = Dat
  */
 export const tripPassWorthBuying = (row: PlanRow | null | undefined, now: number = Date.now()): boolean =>
   tripPassGrant(row, now) !== null;
+
+/**
+ * What a cancelled pass returns: its price minus the price of each check taken with it,
+ * never below zero. The owner's rule, 2026-12-27. With two checks the checks cost more
+ * than the pass, so nothing is returned and nothing more is charged.
+ */
+export const passRefund = (checksTaken: number): number =>
+  Math.max(0, Math.round((TRIP_PASS_PRICE_ILS - checksTaken * CHECK_PRICE_ILS) * 100) / 100);

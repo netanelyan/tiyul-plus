@@ -133,6 +133,8 @@ export interface CreateOrderInput {
   /** ILS, two decimal places - **always from the constant in lib/predeparture.ts, never from the client** */
   priceILS: number;
   tripName: string;
+  /** The line the buyer sees at PayPal. Left out, it is the pre-departure check for this trip. */
+  description?: string;
   /** Where PayPal returns the browser - we build it with our own purchaseId, and trust nothing PayPal appends */
   returnUrl: string;
   cancelUrl: string;
@@ -174,7 +176,7 @@ export async function createOrder(mode: PaypalMode, input: CreateOrderInput): Pr
           {
             reference_id: input.purchaseId,
             custom_id: input.purchaseId,
-            description: `בדיקה לפני הנסיעה - ${input.tripName}`.slice(0, 127),
+            description: (input.description ?? `בדיקה לפני הנסיעה - ${input.tripName}`).slice(0, 127),
             amount: { currency_code: 'ILS', value: input.priceILS.toFixed(2) },
           },
         ],
@@ -212,16 +214,33 @@ export async function createOrder(mode: PaypalMode, input: CreateOrderInput): Pr
 
 export type CaptureOutcome =
   | { ok: true; captureId: string; status: string; amountValue: string; currencyCode: string; payerEmail: string | null }
-  | { ok: false; reason: 'not-configured' | 'network' | 'declined' | 'bad-response' };
+  | {
+      ok: false;
+      /** 'not-sent': PayPal was never asked. 'network' and 'bad-response': the money may have moved. */
+      reason: 'not-configured' | 'not-sent' | 'network' | 'declined' | 'bad-response' | 'pending' | 'already-captured';
+    };
+
+/**
+ * The 422 answers that are a clear "no money moved, and this order will not work". Any other
+ * 422 is treated as unclear: PayPal adds issues over time, and closing a purchase that was
+ * charged is worse than asking again. PREVIOUS_REQUEST_IN_PROGRESS is documented as a 409.
+ */
+const REFUSED = new Set([
+  'INSTRUMENT_DECLINED', 'TRANSACTION_REFUSED', 'PAYER_CANNOT_PAY', 'PAYER_ACTION_REQUIRED', 'ORDER_NOT_APPROVED',
+  'ORDER_EXPIRED', 'PAYER_ACCOUNT_RESTRICTED', 'PAYER_ACCOUNT_LOCKED_OR_CLOSED', 'COMPLIANCE_VIOLATION',
+  'CARD_EXPIRED', 'CARD_CLOSED', 'MAX_NUMBER_OF_PAYMENT_ATTEMPTS_EXCEEDED',
+]);
 
 /**
  * Captures a payment already approved on PayPal. **The response here is not
  * used to grant access** - see the file header. Its only role is to make the
  * money move; the webhook that follows is what actually decides.
  */
-export async function captureOrder(mode: PaypalMode, orderId: string): Promise<CaptureOutcome> {
+export async function captureOrder(mode: PaypalMode, orderId: string, notAfter = Infinity): Promise<CaptureOutcome> {
   const token = await accessToken(mode);
   if (!token) return { ok: false, reason: 'not-configured' };
+  // The caller's claim is good only until then. Checked last, right before the request leaves.
+  if (Date.now() > notAfter) return { ok: false, reason: 'not-sent' };
   try {
     const res = await fetch(`${paypalApiBase(mode)}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
       method: 'POST',
@@ -245,14 +264,25 @@ export async function captureOrder(mode: PaypalMode, orderId: string): Promise<C
             };
           }[];
           payer?: { email_address?: string };
+          details?: { issue?: string }[];
         }
       | null;
-    if (!res.ok || !data) return { ok: false, reason: res.status >= 500 ? 'network' : 'declined' };
+    /*
+      'declined' closes the purchase for good, so it is only for a real refusal. An order
+      captured earlier, a busy PayPal or a rejected token say nothing against the payment.
+    */
+    if (data?.details?.some((d) => d.issue === 'ORDER_ALREADY_CAPTURED')) return { ok: false, reason: 'already-captured' };
+    if (!res.ok) {
+      const refused = res.status === 422 && data?.details?.some((d) => REFUSED.has(d.issue ?? ''));
+      return { ok: false, reason: refused ? 'declined' : 'network' };
+    }
+    if (!data) return { ok: false, reason: 'bad-response' };
 
     const capture = data.purchase_units?.[0]?.payments?.captures?.[0];
     if (!capture?.id || !capture.amount?.value || !capture.amount.currency_code) {
       return { ok: false, reason: 'bad-response' };
     }
+    if (capture.status === 'PENDING') return { ok: false, reason: 'pending' }; // may still complete, by webhook
     if (capture.status !== 'COMPLETED') return { ok: false, reason: 'declined' };
     return {
       ok: true,
@@ -264,6 +294,41 @@ export async function captureOrder(mode: PaypalMode, orderId: string): Promise<C
     };
   } catch {
     return { ok: false, reason: 'network' };
+  }
+}
+
+/**
+ * What PayPal says happened to an order.
+ *
+ * 'none': no payment was made. 'gone': none was, and the order can no longer be paid.
+ * 'refunded': it was paid and returned in full. 'unknown': no answer, which proves nothing.
+ */
+export type OrderPayment = 'captured' | 'pending' | 'declined' | 'refunded' | 'none' | 'gone' | 'unknown';
+
+export async function orderPayment(mode: PaypalMode, orderId: string): Promise<OrderPayment> {
+  const token = await accessToken(mode);
+  if (!token) return 'unknown';
+  try {
+    const res = await fetch(`${paypalApiBase(mode)}/v2/checkout/orders/${encodeURIComponent(orderId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.status === 404) return 'gone';
+    if (!res.ok) return 'unknown';
+    const data = (await res.json()) as {
+      status?: string;
+      purchase_units?: { payments?: { captures?: { status?: string }[] } }[];
+    };
+    const found = new Set((data.purchase_units ?? []).flatMap((u) => u.payments?.captures ?? []).map((c) => c.status));
+    if (found.has('COMPLETED') || found.has('PARTIALLY_REFUNDED')) return 'captured';
+    if (found.has('PENDING')) return 'pending';
+    if (found.has('REFUNDED')) return 'refunded';
+    if (found.has('DECLINED') || found.has('FAILED')) return 'declined';
+    if (found.size > 0 || !data.status || data.status === 'COMPLETED') return 'unknown';
+    return data.status === 'VOIDED' ? 'gone' : 'none';
+  } catch {
+    return 'unknown';
   }
 }
 

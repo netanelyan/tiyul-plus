@@ -14,9 +14,10 @@ import {
   planAtLeast,
   type PaidPlan,
 } from '@/lib/plans';
-import { priceLabel } from '@/lib/predeparture';
-import { TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS } from '@/lib/tripPass';
+import { OFFER_WINDOW_DAYS, PRICE_ILS, priceLabel } from '@/lib/predeparture';
+import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, passRefund } from '@/lib/tripPass';
 import InView from '@/components/InView';
+import PassKept from '@/components/PassKept';
 import AgentEnquiryForm from './AgentEnquiryForm';
 
 /* `ils` moved to lib/plans.ts, next to the prices it formats: this page had it
@@ -122,9 +123,8 @@ export default function PremiumClient() {
   */
   const yearOfPro = PRO_PRICE_ILS * 12;
   /*
-    How many passes a month of pro is worth, i.e. where pro starts being the
-    cheaper choice. Computed rather than written down, so neither price can drift
-    away from the sentence that compares them.
+    A pass covers every trip for its 60 days, so passes are not counted per trip and
+    pro is not compared with a number of passes: what pro adds is higher quotas.
 
     `yearOfPremium`, `twoChecks`, `breakEvenTripsPerYear`, `monthBeatsOneCheck` and
     `proPerTrip` all went with the monthly premium plan: every one of them existed
@@ -134,7 +134,6 @@ export default function PremiumClient() {
     ladder was inverted, and meaningless now that the pass costs more than the check
     it contains.
   */
-  const passesMatchingPro = Math.floor(PRO_PRICE_ILS / TRIP_PASS_PRICE_ILS);
 
   /**
    * Bring the notice to the user rather than trusting them to find it. It
@@ -195,6 +194,7 @@ export default function PremiumClient() {
         <p className="mt-2 text-center text-[11px] font-medium text-night/65">
           ביטול בלחיצה, בכל רגע · בלי התחייבות · התשלום דרך PayPal
         </p>
+        {dark && <PassKept />}
       </div>
     );
   };
@@ -233,8 +233,8 @@ export default function PremiumClient() {
           {
             href: '#plan-premium',
             emoji: '🛫',
-            title: 'טיול אחד עם הבדיקה כלולה',
-            price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ לטיול`,
+            title: 'כל הטיולים, עם הבדיקה',
+            price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ ל-${TRIP_PASS_DAYS} יום`,
             who: 'כרטיס טיול, למי שרוצה בדיקה לפני הנסיעה',
             highlight: true,
           },
@@ -299,12 +299,13 @@ export default function PremiumClient() {
           <h2 className="mt-1 text-sm font-bold text-cream/70">כרטיס טיול</h2>
           <p className="mt-1 text-3xl font-black text-cream">
             {ils(TRIP_PASS_PRICE_ILS)} ₪
-            <span className="text-sm font-semibold text-cream/60"> / לטיול</span>
+            <span className="text-sm font-semibold text-cream/60"> / ל-{TRIP_PASS_DAYS} יום</span>
           </p>
           <p className="mt-2 text-sm leading-relaxed text-cream/75">
             כל מה שבחינם, ועוד הבדיקה לפני הנסיעה וסוכן שזמין לכם גם כשהאתר עמוס.
-            תשלום <b className="text-cream">חד-פעמי</b> לטיול אחד, פעיל {TRIP_PASS_DAYS} יום -{' '}
-            <b className="text-cream">בלי מנוי ובלי חיוב חוזר</b>.
+            תשלום <b className="text-cream">חד-פעמי</b> שמכסה את{' '}
+            <b className="text-cream">כל הטיולים שלכם במשך {TRIP_PASS_DAYS} יום</b> מאישור התשלום,
+            בלי מנוי ובלי חיוב חוזר.
           </p>
           {/*
             Plain check-lines, not boxes inside a box. All three plan cards now
@@ -317,15 +318,16 @@ export default function PremiumClient() {
             <li className="flex items-start gap-2">
               <span className="mt-0.5 text-zest">✓</span>
               <span>
-                <b className="text-cream">מכסות יומיות גבוהות בהרבה</b>, כדי לבנות טיול מלא ולערוך
-                אותו כמה שבא לכם.
+                <b className="text-cream">מכסות יומיות גבוהות בהרבה</b> לשיחות ולבניית מסלולים, עם
+                תקרת שימוש חודשית אישית בסוכן.
               </span>
             </li>
             <li className="flex items-start gap-2">
               <span className="mt-0.5 text-zest">✓</span>
               <span>
-                <b className="text-cream">הבדיקה לפני הנסיעה כלולה</b> לכל טיול, בלי הגבלה
-                ({priceLabel()} לטיול בלי מנוי).
+                <b className="text-cream">הבדיקה לפני הנסיעה כלולה</b>, פעם אחת לכל טיול שיוצא
+                עד {PASS_CHECK_REACH_DAYS} יום מהקנייה. היא נפתחת רק {OFFER_WINDOW_DAYS} יום לפני היציאה,
+                ולכן לטיול רחוק יותר כדאי לחכות עם הקנייה ({priceLabel()} לטיול בלי כרטיס).
               </span>
             </li>
             <li className="flex items-start gap-2">
@@ -350,7 +352,7 @@ export default function PremiumClient() {
               לפתוח טיול ולקנות כרטיס
             </Link>
             <p className="mt-1.5 text-center text-[11px] font-medium text-cream/60">
-              נקנה מתוך מסך הטיול · תשלום דרך PayPal · אין מה לבטל, הכרטיס נגמר מעצמו
+              נקנה מתוך מסך הטיול · תשלום דרך PayPal · בלי חיוב חוזר, הכרטיס נגמר מעצמו
             </p>
           </div>
         </section>
@@ -526,9 +528,10 @@ export default function PremiumClient() {
           <li className="flex items-start gap-2">
             <span className="mt-0.5 text-night/65">•</span>
             <span>
-              <b className="text-night">רוצים רק את הבדיקה:</b> קנו בדיקה, {priceLabel()} לטיול,
-              וזה הכול. הכרטיס שווה את ההפרש רק אם אתם צריכים גם מכסות גבוהות וסוכן שלא תלוי
-              בעומס.
+              <b className="text-night">רוצים רק את הבדיקה:</b> לטיול אחד קנו בדיקה, {priceLabel()},
+              וזה הכול. הכרטיס משתלם אם תעשו בדיקה לשני טיולים בתוך {TRIP_PASS_DAYS} הימים (
+              {ils(TRIP_PASS_PRICE_ILS)} ₪ במקום {ils(PRICE_ILS * 2)} ₪), או אם אתם צריכים גם מכסות
+              גבוהות וסוכן שלא תלוי בעומס.
             </span>
           </li>
           <li className="flex items-start gap-2">
@@ -541,25 +544,23 @@ export default function PremiumClient() {
           <li className="flex items-start gap-2">
             <span className="mt-0.5 text-night/65">•</span>
             <span>
-              <b className="text-night">טסים פעם-פעמיים בשנה:</b> שני כרטיסים ={' '}
-              {ils(TRIP_PASS_PRICE_ILS * 2)} ₪ בשנה, ואתם משלמים רק בחודשים שבהם אתם באמת
-              מתכננים. אין מנוי שממשיך לרוץ כשאתם לא נוסעים.
+              <b className="text-night">טסים פעם-פעמיים בשנה:</b> כרטיס אחד מכסה את כל הטיולים
+              ב-{TRIP_PASS_DAYS} הימים שלו. גם אם תקנו שניים, זה {ils(TRIP_PASS_PRICE_ILS * 2)} ₪ בשנה,
+              ואתם משלמים רק כשאתם באמת מתכננים. אין מנוי שממשיך לרוץ כשאתם לא נוסעים.
             </span>
           </li>
           {/*
-            The honest comparison in the direction that costs us money. Pro is
-            monthly, so it only makes sense past a real number of trips - and that
-            number is computed from the two prices rather than asserted, so it
-            cannot go stale when either changes.
+            The honest comparison in the direction that costs us money: both cover
+            every trip, so pro is worth it only to somebody who needs its quotas.
           */}
           <li className="flex items-start gap-2">
             <span className="mt-0.5 text-night/65">•</span>
             <span>
-              <b className="text-night">מתכננים כל הזמן:</b> פרו מתחיל להשתלם מעל{' '}
-              {passesMatchingPro} כרטיסים בחודש ({ilsBig(yearOfPro)} ₪ בשנה).{' '}
+              <b className="text-night">מתכננים כל הזמן:</b> פרו עולה {ils(PRO_PRICE_ILS)} ₪ לחודש (
+              {ilsBig(yearOfPro)} ₪ בשנה), ומה שהוא מוסיף על הכרטיס הוא מכסות גבוהות יותר.{' '}
               <b className="text-night">
-                מתחת לזה, כרטיסים לפי טיול זולים יותר, ואנחנו אומרים את זה למרות שזה פחות כסף
-                בשבילנו.
+                אם המכסות של הכרטיס מספיקות לכם, הכרטיס זול יותר, ואנחנו אומרים את זה למרות שזה
+                פחות כסף בשבילנו.
               </b>
             </span>
           </li>
@@ -652,7 +653,7 @@ export default function PremiumClient() {
                 have meant touching every row in that array for a presentation
                 change.
               */
-              { key: 'premium', title: '★ כרטיס טיול', price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ לטיול` },
+              { key: 'premium', title: 'כרטיס טיול', price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ ל-${TRIP_PASS_DAYS} יום` },
               { key: 'pro', title: 'פרו', price: `${ils(PRO_PRICE_ILS)} ₪ לחודש` },
             ] as const
           ).map((col) => (
@@ -700,10 +701,25 @@ export default function PremiumClient() {
               מה ההבדל האמיתי בין כרטיס טיול לפרו?
             </summary>
             <p className="mt-2 text-sm leading-relaxed text-night/65">
-              כרטיס טיול הוא תשלום חד-פעמי לטיול אחד, וכולל את הבדיקה לפני הנסיעה, מכסות גבוהות
-              וסוכן שלא תלוי בעומס. פרו הוא מנוי חודשי, ובתוכו מקום לתכנן עד {PRO_TRIPS_PER_MONTH} טיולים
-              מלאים בחודש ומכסות יומיות גבוהות. אם אתם מתכננים טיול או שניים בשנה, כרטיס לכל
-              טיול יוצא לכם זול יותר. אנחנו מעדיפים לומר את זה כאן מאשר שתגלו אחרי חודש.
+              כרטיס טיול הוא תשלום חד-פעמי שמכסה את כל הטיולים שלכם במשך {TRIP_PASS_DAYS} יום, וכולל
+              את הבדיקה לפני הנסיעה, מכסות גבוהות וסוכן שלא תלוי בעומס. פרו הוא מנוי חודשי, ובתוכו מקום לתכנן עד {PRO_TRIPS_PER_MONTH} טיולים
+              מלאים בחודש ומכסות יומיות גבוהות יותר. אם אתם מתכננים טיול או שניים בשנה, כרטיס
+              יוצא לכם זול יותר. אנחנו מעדיפים לומר את זה כאן מאשר שתגלו אחרי חודש.
+            </p>
+          </details>
+          <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
+            <summary className="cursor-pointer text-sm font-bold text-night">
+              קניתי כרטיס ואני רוצה לבטל. כמה כסף יחזור אליי?
+            </summary>
+            <p className="mt-2 text-sm leading-relaxed text-night/65">
+              {ils(TRIP_PASS_PRICE_ILS)} ₪, פחות {priceLabel()} על כל בדיקה לפני הנסיעה שלקחתם עם הכרטיס. אם
+              לא לקחתם בדיקה מוחזרים {ils(passRefund(0))} ₪, ואם לקחתם אחת מוחזרים {ils(passRefund(1))} ₪. אם
+              לקחתם שתיים או יותר אין החזר, כי הן עולות יותר מהכרטיס, וגם לא תצטרכו להוסיף תשלום. זכויות
+              הביטול שלכם לפי חוק הגנת הצרכן נשמרות בכל מקרה. הפרטים בעמוד{' '}
+              <Link href="/refunds" className="font-bold text-sunset-deep underline">
+                ביטולים והחזרים
+              </Link>
+              .
             </p>
           </details>
           <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
@@ -729,8 +745,8 @@ export default function PremiumClient() {
               המכסות יספיקו לי?
             </summary>
             <p className="mt-2 text-sm leading-relaxed text-night/65">
-              המכסות של המנויים הן יומיות, כמו בחינם, פשוט גדולות בהרבה ומובטחות לכם בלי תלות
-              בעומס באתר. הן קיימות כדי למנוע שימוש לרעה, לא כדי לעצור מישהו באמצע תכנון, ואם
+              המכסות של הכרטיס ושל פרו הן יומיות, כמו בחינם, פשוט גדולות בהרבה ומובטחות לכם בלי
+              תלות בעומס באתר. בנוסף יש תקרת שימוש חודשית אישית בסוכן, שמתאפסת בתחילת כל חודש. הן קיימות כדי למנוע שימוש לרעה, לא כדי לעצור מישהו באמצע תכנון, ואם
               נתקלתם בקיר בתכנון אמיתי,{' '}
               <Link href="/contact" className="font-bold text-sunset-deep underline">
                 כתבו לנו

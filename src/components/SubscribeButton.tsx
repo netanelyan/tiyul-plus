@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { requestLogin } from '@/components/LoginGate';
+import PassKept from '@/components/PassKept';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useCheckout } from '@/lib/billing/useCheckout';
 import { PREMIUM_PRICE_ILS, PRO_PRICE_ILS, ils, planAtLeast, type PaidPlan } from '@/lib/plans';
@@ -96,6 +97,8 @@ export default function SubscribeButton({
           ביטול בלחיצה, בכל רגע · בלי התחייבות · התשלום דרך PayPal
         </p>
       )}
+
+      {wanted === 'pro' && <PassKept />}
 
       {notice && (
         /*

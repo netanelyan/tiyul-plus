@@ -243,7 +243,8 @@ test('לכידה שלא הושלמה - נדחית, לא מוצגת כהצלחה'
   };
   const r = await captureOrder('sandbox', 'ORDER1');
   assert.equal(r.ok, false);
-  assert.equal((r as { reason: string }).reason, 'declined');
+  // Not 'declined': that closes the purchase, and PayPal may still complete the payment.
+  assert.equal((r as { reason: string }).reason, 'pending');
 });
 
 test('תשובת לכידה מעורערת (בלי capture) - bad-response, לא נופלת', async () => {

@@ -26,7 +26,10 @@
 import type { Instrumentation } from 'next';
 
 export function register(): void {
-  // Nothing to set up. The export is required for Next to load this file at all.
+  // The build also loads this file, and it must not touch payments
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build') {
+    void import('@/lib/server/stuckPayments').then((m) => m.startPaymentSweep());
+  }
 }
 
 export const onRequestError: Instrumentation.onRequestError = (error, request, context) => {

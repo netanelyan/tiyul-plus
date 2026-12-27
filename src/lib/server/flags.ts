@@ -48,6 +48,9 @@ export async function allFlags(): Promise<Record<string, unknown>> {
  * and giving nothing**, because the grant writes `plan_source = 'trip_pass'` and the
  * CHECK constraint rejects that until `sql/supabase-trip-pass.sql` has run.
  *
+ * `plan_change_v2_ready` is the same lock for sql/supabase-plan-change.sql, the function that
+ * writes the days. Both have to be there.
+ *
  * So the flag is set by that migration itself, as its last statement. No migration, no
  * flag, no sale - and the route answers `not-configured`, which the UI already renders
  * as "the purchase opens very soon". A payment that cannot be honoured is refused
@@ -59,7 +62,7 @@ export async function allFlags(): Promise<Record<string, unknown>> {
  */
 export async function tripPassSellable(): Promise<boolean> {
   const flags = await load();
-  return flags.trip_pass_ready === true;
+  return flags.trip_pass_ready === true && flags.plan_change_v2_ready === true;
 }
 
 /** After a write - so the switch does not wait 30 seconds */

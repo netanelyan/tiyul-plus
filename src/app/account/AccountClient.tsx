@@ -20,6 +20,8 @@ import Flag from '@/components/Flag';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import AccountSkeleton from './AccountSkeleton';
 import { daysHe } from '@/lib/duration';
+import { daysIn } from '@/lib/tripPass';
+import { formatHebrewDate } from '@/lib/trip/dates';
 import { PRO_TRIPS_PER_MONTH } from '@/lib/plans';
 
 /**
@@ -490,11 +492,16 @@ function SettingsCard({ onDeletedAll }: { onDeletedAll: () => void }) {
           <p className="text-sm font-bold text-night">התוכנית שלי</p>
           <p className="text-xs text-night/65">
             {profile.plan === 'pro'
-              ? `טיול+ פרו · עד ${PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש, ובדיקה לפני הנסיעה כלולה`
+              ? `טיול+ ${profile.planUntil ? `פרו עד ${formatHebrewDate(profile.planUntil.slice(0, 10), { year: true })}` : 'פרו'} · עד ${PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש, ובדיקה לפני הנסיעה כלולה`
               : profile.plan === 'premium'
-                ? 'טיול+ פרימיום · מסלול אישי מובטח ובדיקה לפני הנסיעה כלולה'
+                ? `טיול+ פרימיום${profile.planUntil ? ` עד ${formatHebrewDate(profile.planUntil.slice(0, 10), { year: true })}` : ''} · מסלול אישי מובטח, והבדיקה לפני הנסיעה כלולה לכל טיול`
                 : 'תוכנית חינם · מספיקה לטיול מלא ועשרות עריכות ביום'}
           </p>
+          {(profile.plan === 'pro' || profile.planSource === 'paypal') && profile.passHeldMs > 0 && (
+            <p className="mt-1 text-xs font-semibold text-night/70">
+              אחרי המנוי ימשיכו הימים ששמרנו לכם: עוד {daysHe(daysIn(profile.passHeldMs))}.
+            </p>
+          )}
         </div>
         {/* Display, so equality is right here - the badge has to name the plan
             they actually hold, not "at least premium". */}
@@ -516,9 +523,10 @@ function SettingsCard({ onDeletedAll }: { onDeletedAll: () => void }) {
         Cancelling, in the same place the plan is shown. The refunds page has
         promised "cancel at any time" since the subscription existed and the
         only route was PayPal's own dashboard, which it never named - so the
-        promise was true and unreachable.
+        promise was true and unreachable. A plan with an end date (a trip pass, a
+        grant, a code) has no recurring charge, so there is nothing to cancel.
       */}
-      {profile.plan !== 'free' && <CancelSubscription />}
+      {profile.plan !== 'free' && !profile.planUntil && <CancelSubscription />}
 
       <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-cream px-4 py-3 ring-1 ring-night/10">
         <div>
@@ -722,17 +730,26 @@ function PromoRedeem() {
       const data = (await res.json()) as {
         ok?: boolean;
         days?: number;
+        plan?: string;
+        waits?: boolean;
         error?: string;
         retryAfterSec?: number;
       };
       if (data.ok) {
-        setMsg({ ok: true, text: `הקוד נפדה. ${data.days} ימי פרימיום נוספו לחשבון.` });
+        const days = daysHe(data.days ?? 0);
+        setMsg({
+          ok: true,
+          text: data.waits
+            ? `הקוד נפדה. קיבלתם ${days}, והם יתחילו אחרי שהמנוי שלכם ייגמר.`
+            : `הקוד נפדה. קיבלתם ${days} של ${data.plan === 'pro' ? 'פרו' : 'פרימיום'}.`,
+        });
         setCode('');
         await auth.reloadProfile();
       } else {
         const minutes = Math.max(1, Math.ceil((data.retryAfterSec ?? 3600) / 60));
         const byError: Record<string, string> = {
           too_many_attempts: `ניסינו כמה קודים ברצף 🙏 אפשר לנסות שוב בעוד ${minutes} דקות. אם הקוד הגיע במייל, כדאי להעתיק אותו משם במקום להקליד.`,
+          already_unlimited: 'לחשבון שלכם כבר יש גישה מלאה בלי תאריך סיום, ולכן הקוד לא נוצל.',
           already_redeemed: 'כבר פדיתם את הקוד הזה.',
           not_signed_in: 'צריך להתחבר כדי לפדות קוד.',
           unavailable: 'הפדיון לא זמין כרגע. כדאי לנסות שוב בהמשך.',
@@ -786,7 +803,7 @@ function PromoRedeem() {
  * Two things it is careful about.
  *
  * **It does not claim the plan has changed.** The route asks PayPal to stop the
- * billing; the downgrade itself happens on the verified
+ * billing; the end date is written by the verified
  * BILLING.SUBSCRIPTION.CANCELLED webhook, which may land seconds later. So the
  * success message says what actually happened - the charge is stopped, and
  * access continues to the end of the paid period, which is what the refunds

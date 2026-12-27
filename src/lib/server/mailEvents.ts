@@ -11,6 +11,7 @@
  */
 import { destinations } from '@/data/destinations';
 import { daysHe } from '@/lib/duration';
+import { daysIn } from '@/lib/tripPass';
 import { PREMIUM_PRICE_ILS, PRO_PRICE_ILS, type PaidPlan } from '@/lib/plans';
 import { formatHebrewDate, todayISO } from '@/lib/trip/dates';
 import type { Trip } from '@/lib/trip/types';
@@ -138,14 +139,24 @@ export function sendSubscriptionActivated(input: {
   })();
 }
 
-export function sendSubscriptionEnded(input: { userId: string; plan: PaidPlan }): void {
+/** The recurring charge stopped. `until`: the plan still runs to the end of the paid month. Null: it is over now. The other two are the days of a pass that waited. */
+export function sendSubscriptionEnded(input: { userId: string; plan: PaidPlan; until: string | null; heldMs: number; passUntil: string | null }): void {
   void (async () => {
     const to = await emailByUserId(input.userId);
     if (!to) return;
     sendMailInBackground({
       to,
       template: 'subscription-ended',
-      vars: { PLAN_NAME: PLAN_NAME_HE[input.plan], END_DATE: today() },
+      vars: {
+        PLAN_NAME: PLAN_NAME_HE[input.plan],
+        ACCESS: input.until
+          ? `המנוי ממשיך לעבוד במלואו עד ${formatHebrewDate(input.until.slice(0, 10), { year: true })}.${
+              input.heldMs > 0 ? ` אחר כך ימשיכו הימים ששמרנו לכם: עוד ${daysHe(daysIn(input.heldMs))}.` : ''
+            }`
+          : `המנוי הסתיים היום, ${today()}.${
+              input.passUntil ? ` הימים ששמרנו לכם ממשיכים עד ${formatHebrewDate(input.passUntil.slice(0, 10), { year: true })}.` : ''
+            }`,
+      },
     });
   })();
 }

@@ -29,3 +29,14 @@ export function postAlert(text: string, extra: Record<string, unknown> = {}): vo
     signal: AbortSignal.timeout(4000),
   }).catch(() => {});
 }
+
+/** On globalThis because Next may load this module more than once, and "once" is the point. */
+const told = ((globalThis as { __tiyulTold?: Set<string> }).__tiyulTold ??= new Set());
+
+/** The same alert once per key, for as long as this server runs. */
+export function alertOnce(key: string, text: string): void {
+  if (told.has(key)) return;
+  if (told.size > 5000) told.clear();
+  told.add(key);
+  postAlert(text);
+}

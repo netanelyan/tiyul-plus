@@ -40,6 +40,8 @@ interface DbPurchase {
 let purchase: DbPurchase;
 let trip: unknown;
 let verifySignature: boolean;
+/** What PayPal says when it is asked about the subscription */
+let subStatus: string;
 /** A profiles row for the mock - the subscription events read from and write to it */
 let profile: {
   user_id: string;
@@ -72,6 +74,7 @@ beforeEach(() => {
   userEmail = null;
 
   verifySignature = true;
+  subStatus = 'ACTIVE';
   profile = null;
   planFlags = {
     paypal_plan_id_sandbox: 'P-PREMIUM',
@@ -118,11 +121,26 @@ beforeEach(() => {
         { status: 200 },
       );
     }
+    if (url.includes('/v1/billing/subscriptions/')) {
+      // Ten days into the paid month
+      const time = new Date(Date.now() - 10 * 86_400_000).toISOString();
+      return Response.json({ status: subStatus, billing_info: { last_payment: { time } } });
+    }
+    if (url.includes('/rest/v1/rpc/commit_plan_change')) {
+      // Nothing else runs here at the same time. The rules themselves are tested in paymentSafety.test.ts
+      const a = JSON.parse(String(init.body));
+      if (a.p_next) {
+        profile ??= { user_id: a.p_user ?? purchase.user_id, plan: 'free', plan_source: null };
+        Object.assign(profile, a.p_next);
+      }
+      if (a.p_purchase) Object.assign(purchase, { note: a.p_note, status: a.p_status });
+      return Response.json('done');
+    }
     if (url.includes('/rest/v1/purchases')) {
       // **Emulates real Postgres**: a PATCH with status=eq.pending in the query fails
       // silently (0 rows) if the row is no longer pending.
       if (init.method === 'PATCH') {
-        const matchesOrder = url.includes(`paypal_order_id=eq.${purchase.paypal_order_id}`);
+        const matchesOrder = url.includes(`paypal_order_id=eq.${purchase.paypal_order_id}`) || url.includes(`id=eq.${purchase.id}`);
         const requiresPending = url.includes('status=eq.pending');
         if (matchesOrder && (!requiresPending || purchase.status === 'pending')) {
           Object.assign(purchase, JSON.parse(String(init.body)));
@@ -154,8 +172,8 @@ beforeEach(() => {
         return new Response('[]', { status: 200 });
       }
       /*
-        The upsert path. `applyTripPass` PATCHes first and falls back to an insert
-        when that matches no row, because a paying customer may genuinely have no
+        The upsert path. The grant updates an existing row, and inserts one
+        when there is none, because a paying customer may genuinely have no
         profiles row yet (the app creates one lazily). Without this branch that
         fallback would look like a database failure and a real purchase would alert
         instead of granting.
@@ -305,8 +323,9 @@ test('SUBSCRIPTION.CANCELLED מוריד רק פרימיום שמקורו PayPal 
   profile = { user_id: SUB_USER, plan: 'premium', plan_source: 'paypal' };
   const { processCheckWebhook: run2 } = await load();
   await run2(subEvent('BILLING.SUBSCRIPTION.CANCELLED'), HEADERS);
-  assert.equal(profile.plan, 'free');
-  assert.equal(profile.plan_source, null);
+  // The paid month runs to its end, and then the plan closes by itself
+  assert.equal(profile.plan, 'premium');
+  assert.ok(Date.parse(String(profile.plan_until)) > Date.now(), 'an end date was set');
 });
 
 test('custom_id שאינו uuid - נבלע בלי לגעת בכלום (הגנת צורה)', async () => {
@@ -415,7 +434,8 @@ test('ביטול אחרי שדרוג עדיין מוריד לחינם - revise �
 
   const { processCheckWebhook: run2 } = await load();
   await run2(subEvent('BILLING.SUBSCRIPTION.CANCELLED'), HEADERS);
-  assert.equal(profile.plan, 'free', 'מנוי פרו שבוטל חוזר לחינם כמו כל מנוי');
+  const { effectivePlan } = await import('../plans.ts');
+  assert.equal(effectivePlan(profile, Date.now() + 32 * 86_400_000), 'free', 'מנוי פרו שבוטל חוזר לחינם כמו כל מנוי');
 });
 
 /* ---------- The emails the webhook triggers ---------- */
@@ -485,9 +505,8 @@ test('**CANCELLED after an upgrade names the plan that actually ended (pro), not
   const { processCheckWebhook } = await load();
   await processCheckWebhook(subEvent('BILLING.SUBSCRIPTION.CANCELLED'), HEADERS);
   await settle();
-  assert.equal(profile.plan, 'free');
   assert.equal(mailSent.length, 1);
-  assert.match(mailSent[0].html, /המנוי <strong>פרו<\/strong> הסתיים/);
+  assert.match(mailSent[0].html, /המנוי <strong>פרו<\/strong>\. המנוי ממשיך לעבוד במלואו עד \d/);
 });
 
 test('CANCELLED on an admin grant downgrades nothing and therefore emails nothing', async () => {

@@ -23,6 +23,14 @@ import { pgIdent, pgLimit, pgOffset, pgUuid } from '@/lib/server/pgrest';
 const url = () => process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY;
 
+/**
+ * No database call may hang: a payment waits on some of these. A call that ran out of
+ * time returns null like any failure, but its write may still have landed, so callers that
+ * move money check what is there instead of assuming.
+ */
+const DB_TIMEOUT_MS = 10_000;
+const limit = () => AbortSignal.timeout(DB_TIMEOUT_MS);
+
 export const adminDbEnabled = () => Boolean(url() && serviceKey());
 
 /**
@@ -59,6 +67,7 @@ export async function adminSelect<T>(table: string, query: string): Promise<T[] 
   if (!adminDbEnabled()) return null;
   try {
     const res = await fetch(`${url()}/rest/v1/${pgIdent(table)}?${query}`, {
+      signal: limit(),
       headers: headers(),
       cache: 'no-store',
     });
@@ -97,6 +106,7 @@ export async function adminDelete<T>(table: string, query: string): Promise<T[] 
   if (!adminDbEnabled()) return null;
   try {
     const res = await fetch(`${url()}/rest/v1/${pgIdent(table)}?${query}`, {
+      signal: limit(),
       method: 'DELETE',
       headers: headers({ Prefer: 'return=representation' }),
     });
@@ -116,6 +126,7 @@ export async function adminUpdate<T>(
   if (!adminDbEnabled()) return null;
   try {
     const res = await fetch(`${url()}/rest/v1/${pgIdent(table)}?${query}`, {
+      signal: limit(),
       method: 'PATCH',
       headers: headers({ Prefer: 'return=representation' }),
       body: JSON.stringify(patch),
@@ -147,6 +158,7 @@ export async function adminInsert<T>(
   if (!adminDbEnabled()) return null;
   try {
     const res = await fetch(`${url()}/rest/v1/${pgIdent(table)}`, {
+      signal: limit(),
       method: 'POST',
       headers: headers({
         Prefer: opts.ignoreDuplicates
@@ -169,6 +181,7 @@ export async function adminRpc<T>(fn: string, args: Record<string, unknown>): Pr
   if (!adminDbEnabled()) return null;
   try {
     const res = await fetch(`${url()}/rest/v1/rpc/${pgIdent(fn)}`, {
+      signal: limit(),
       method: 'POST',
       headers: headers(),
       body: JSON.stringify(args),
@@ -192,7 +205,7 @@ export async function userByEmail(email: string): Promise<{ id: string; email: s
   try {
     const res = await fetch(
       `${url()}/auth/v1/admin/users?filter=${encodeURIComponent(clean)}&per_page=50`,
-      { headers: headers(), cache: 'no-store' },
+      { signal: limit(), headers: headers(), cache: 'no-store' },
     );
     if (!res.ok) return null;
     const data = (await res.json()) as { users?: { id: string; email?: string }[] };
@@ -225,6 +238,7 @@ export async function emailByUserId(userId: string): Promise<string | null> {
   if (hit && Date.now() - hit.at < EMAIL_TTL_MS) return hit.email;
   try {
     const res = await fetch(`${url()}/auth/v1/admin/users/${pgUuid(userId)}`, {
+      signal: limit(),
       headers: headers(),
       cache: 'no-store',
     });
@@ -271,6 +285,7 @@ export async function newAccountsByDay(sinceDay: string): Promise<{ day: string;
   for (let page = 1; page <= 50; page++) {
     try {
       const res = await fetch(`${url()}/auth/v1/admin/users?page=${page}&per_page=${perPage}`, {
+        signal: limit(),
         headers: headers(),
         cache: 'no-store',
       });
@@ -317,6 +332,7 @@ export async function countAuthUsers(): Promise<{ total: number; capped: boolean
   for (let page = 1; page <= 25; page++) {
     try {
       const res = await fetch(`${url()}/auth/v1/admin/users?page=${page}&per_page=${perPage}`, {
+        signal: limit(),
         headers: headers(),
         cache: 'no-store',
       });

@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { resolveCaller } from '@/lib/server/identity';
 import { checkLimit } from '@/lib/server/limits';
 import { createOrder, paypalConfigured, paypalMode, sandboxBlocked } from '@/lib/server/paypal';
+import { buyGate } from '@/lib/server/capturePurchase';
 import { createPendingPurchase, setOrderId } from '@/lib/server/purchases';
 import { findOwnTrip } from '@/lib/server/userTrips';
-import { tripPassWorthBuying, TRIP_PASS_PRICE_ILS, TRIP_PASS_PRODUCT } from '@/lib/tripPass';
+import { tripPassWorthBuying, PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, TRIP_PASS_PRODUCT } from '@/lib/tripPass';
 import { adminSelect } from '@/lib/server/supabaseAdmin';
 import { tripPassSellable } from '@/lib/server/flags';
 import { eq, pgLimit, pgQuery, pgSelect } from '@/lib/server/pgrest';
@@ -13,7 +14,7 @@ import type { PlanRow } from '@/lib/tripPass';
 const CURRENCY = 'ILS';
 
 /**
- * POST -> start a PayPal order for a trip pass (one trip, everything, 60 days).
+ * POST -> start a PayPal order for a trip pass (every trip, 60 days).
  *
  * **This route grants nothing.** It creates a pending `purchases` row and returns
  * PayPal's approval link. Access is written only by the verified webhook, in
@@ -65,8 +66,8 @@ export async function POST(request: Request) {
   /*
     The pass is bought from a trip, and the trip must be the caller's own -
     `findOwnTrip` filters on user_id AND trip id, which is what stops one account
-    attaching a purchase to somebody else's trip. The trip name also goes to PayPal
-    as the line item, so it has to be a trip we can actually read.
+    attaching a purchase to somebody else's trip. It is also where PayPal
+    returns the buyer, and the trip the receipt links to.
   */
   const trip = await findOwnTrip(caller.userId, tripId);
   if (!trip) {
@@ -93,6 +94,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ url: null, error: 'already-covered' });
   }
 
+  // A pass whose payment is still being settled: a second one now would be a second charge
+  const { gate } = await buyGate(caller.userId, TRIP_PASS_PRODUCT, tripId);
+  if (gate === 'db-unavailable') return NextResponse.json({ url: null, error: gate }, { status: 503 });
+  if (gate === 'in-progress') return NextResponse.json({ url: null, error: gate }, { status: 409 });
+
   /*
     **The interlock, before PayPal and before any money moves.**
 
@@ -104,7 +110,7 @@ export async function POST(request: Request) {
     agent kill switch's.
   */
   if (!(await tripPassSellable())) {
-    console.warn('[pass] refused: trip_pass_ready flag is not set (run sql/supabase-trip-pass.sql)');
+    console.warn('[pass] refused: trip_pass_ready or plan_change_v2_ready is not set (run sql/supabase-trip-pass.sql and sql/supabase-plan-change.sql)');
     return NextResponse.json({ url: null, error: 'not-configured' });
   }
 
@@ -138,13 +144,17 @@ export async function POST(request: Request) {
     purchaseId: purchase.id,
     priceILS: TRIP_PASS_PRICE_ILS,
     tripName: trip.name,
+    description: `כרטיס טיול - כל הטיולים שלכם במשך ${TRIP_PASS_DAYS} יום. בדיקה לטיולים שיוצאים עד ${PASS_CHECK_REACH_DAYS} יום מהקנייה`,
     returnUrl,
     cancelUrl,
   });
   if (!created) {
     return NextResponse.json({ url: null, error: 'paypal-failed' });
   }
-  await setOrderId(purchase.id, created.orderId);
+  // Without the order id the payment could not be matched to anybody, so nobody is sent to pay
+  if (!(await setOrderId(purchase.id, created.orderId))) {
+    return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
+  }
 
   return NextResponse.json({ url: created.approveUrl, purchaseId: purchase.id, mode });
 }

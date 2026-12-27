@@ -35,6 +35,7 @@ const NOT_USER_WRITABLE: Record<string, string> = {
   plan: 'billing state - written by the verified PayPal webhook',
   plan_until: 'billing state - the expiry of a grant',
   plan_source: 'billing state - how the plan was obtained',
+  pass_hold: 'billing state - the days of a pass that wait while Pro runs',
   stripe_customer_id: 'billing identity',
   paypal_subscription_id: 'billing identity, kept for support',
 };

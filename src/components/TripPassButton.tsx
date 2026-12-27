@@ -5,16 +5,41 @@ import Link from 'next/link';
 import { requestLogin, takePendingLogin } from '@/components/LoginGate';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { authHeader } from '@/lib/auth/client';
+import { captureApproved } from '@/lib/billing/capture';
 import { track as gaTrack } from '@/lib/analytics';
 import { planAtLeast } from '@/lib/plans';
-import { TRIP_PASS_DAYS, tripPassPriceLabel } from '@/lib/tripPass';
-import { formatHebrewDate } from '@/lib/trip/dates';
+import { OFFER_WINDOW_DAYS } from '@/lib/predeparture';
+import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, passCheckTiming, tripPassPriceLabel } from '@/lib/tripPass';
+import { formatHebrewDate, todayISO } from '@/lib/trip/dates';
 
 /** The pending-login key. One per intent, so two surfaces cannot claim each other's. */
 const LOGIN_INTENT = 'pass';
 
+/** What the buyer must know about the check before paying. Above the button, never after it. */
+function CheckTiming({ startDate, endDate }: { startDate?: string; endDate?: string }) {
+  const t = passCheckTiming(startDate, endDate, todayISO());
+  const d = (iso: string) => formatHebrewDate(iso, { year: true });
+  if (t.kind === 'too-late')
+    return (
+      <p className="mb-2.5 rounded-xl bg-zest/20 px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-night ring-1 ring-zest/60">
+        <b>כרטיס שתקנו היום לא יכלול בדיקה לטיול הזה.</b> הבדיקה נפתחת {OFFER_WINDOW_DAYS} יום לפני
+        היציאה, ב-{d(t.opens)}, והכרטיס ייגמר ב-{d(t.ends)}. אם אתם רוצים את הבדיקה, כדאי לקנות
+        מ-{d(t.buyFrom)} והלאה.
+      </p>
+    );
+  return (
+    <p className="mb-2.5 text-center text-xs font-medium leading-relaxed text-night/75">
+      {t.kind === 'open' && 'הבדיקה לפני הנסיעה לטיול הזה תיפתח מיד אחרי התשלום.'}
+      {t.kind === 'later' && `הבדיקה לפני הנסיעה לטיול הזה תיפתח ב-${d(t.opens)}, כשהכרטיס עוד פעיל.`}
+      {t.kind === 'started' && 'הטיול הזה כבר יצא לדרך, ולכן אין לו בדיקה לפני הנסיעה. הכרטיס יכלול אותה לטיולים אחרים שלכם.'}
+      {t.kind === 'no-date' &&
+        `לטיול הזה עוד אין תאריך. הבדיקה נפתחת ${OFFER_WINDOW_DAYS} יום לפני היציאה, ולכן הכרטיס כולל אותה רק אם תצאו בתוך ${PASS_CHECK_REACH_DAYS} יום מהקנייה.`}
+    </p>
+  );
+}
+
 /**
- * Buy a trip pass from the trip it is for.
+ * Buy a trip pass. Bought from one trip, it covers all of them for 60 days.
  *
  * ## Why this is not `SubscribeButton`
  *
@@ -48,9 +73,13 @@ const LOGIN_INTENT = 'pass';
  */
 export default function TripPassButton({
   tripId,
+  startDate,
+  endDate,
   onResume,
 }: {
   tripId: string;
+  startDate?: string;
+  endDate?: string;
   /** Called before a post-login resume, so a collapsed container can reopen. */
   onResume?: () => void;
 }) {
@@ -115,6 +144,8 @@ export default function TripPassButton({
         setNeedsLogin(true);
       } else if (data.error === 'already-covered') {
         setNotice('יש לכם כבר מנוי פעיל שכולל את הכול, אין צורך בכרטיס.');
+      } else if (data.error === 'in-progress') {
+        setNotice('ניסיון תשלום קודם על כרטיס עוד פתוח, ועל הלחיצה הזאת לא חויבתם. נסו שוב בעוד כמה דקות.');
       } else if (data.error === 'trip-not-found') {
         setNotice('לא מצאנו את הטיול הזה בחשבון שלכם. נסו לרענן את הדף.');
       } else if (data.error === 'sandbox-blocked') {
@@ -180,14 +211,21 @@ export default function TripPassButton({
     onResumeRef.current?.();
     const t0 = setTimeout(() => setVerifying(true), 0);
     void (async () => {
-      try {
-        await fetch('/api/checks/capture', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
-          body: JSON.stringify({ purchaseId }),
-        });
-      } catch {
-        /* Transient - the webhook may already be on its way, so still poll. */
+      const outcome = await captureApproved(purchaseId);
+      // Nothing to wait for: this order was not charged, or PayPal is still deciding.
+      const stop = {
+        'already-purchased': 'כבר קניתם כרטיס, ולכן לא חויבתם שוב.',
+        included: 'כבר יש לכם תוכנית שכוללת את זה, ולכן לא חויבתם.',
+        'in-progress': 'ניסיון תשלום אחר על כרטיס עוד פתוח, כנראה בלשונית אחרת. על הניסיון הזה לא חויבתם. רעננו את הדף בעוד כמה דקות כדי לראות אם השני הושלם.',
+        declined: 'PayPal לא אישר את התשלום. אפשר לנסות שוב.',
+        retry: 'התשלום לא בוצע ולא חויבתם. אפשר לנסות שוב.',
+        pending: 'PayPal עוד בודק את התשלום. כשהוא יאושר הכרטיס ייפתח ותישלח קבלה במייל. אין צורך לשלם שוב.',
+      }[outcome as string];
+      if (stop) {
+        setVerifying(false);
+        setNotice(stop);
+        await auth.reloadProfile();
+        return;
       }
       /*
         Poll the profile, because the webhook is what grants and it is asynchronous.
@@ -218,7 +256,11 @@ export default function TripPassButton({
         }
       }
       setVerifying(false);
-      setNotice('התשלום התקבל. ההרשאה נכנסת לתוקף תוך רגע, רעננו את הדף.');
+      setNotice(
+        outcome === 'captured'
+          ? 'התשלום התקבל. הכרטיס ייפתח בדקות הקרובות, רעננו את הדף.'
+          : 'לא קיבלנו מ-PayPal תשובה ברורה אם התשלום עבר. רעננו את הדף בעוד כמה דקות. אם הכרטיס לא נפתח, בדקו ב-PayPal אם חויבתם לפני שמשלמים שוב.',
+      );
     })();
     return () => clearTimeout(t0);
     // The poll reads planRef rather than auth.profile (see above), so profile is not a dep
@@ -232,10 +274,10 @@ export default function TripPassButton({
     return (
       <div className="rounded-2xl bg-shell px-3.5 py-3 ring-1 ring-night/10 print:hidden">
         <p className="text-center text-sm font-bold text-night">
-          ✓ כרטיס הטיול פעיל{until ? ` עד ${until}` : ''}
+          ✓ {plan === 'pro' ? 'מנוי פרו' : 'כרטיס הטיול'} פעיל{until ? ` עד ${until}` : ''}
         </p>
         <p className="mt-1 text-center text-[11px] font-medium text-night/70">
-          הכול פתוח עד אז, ואין מה לבטל. הכרטיס פשוט נגמר.
+          פתוח לכל הטיולים שלכם עד אז, בלי חיוב חוזר. הוא נגמר מעצמו.
         </p>
       </div>
     );
@@ -255,13 +297,14 @@ export default function TripPassButton({
 
   return (
     <div className="rounded-2xl bg-shell px-3.5 py-3 ring-1 ring-night/10 print:hidden">
+      <CheckTiming startDate={startDate} endDate={endDate} />
       <button
         type="button"
         onClick={() => void buy()}
         disabled={busy}
         className="w-full rounded-xl bg-sunset px-5 py-3 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
       >
-        {busy ? 'רגע…' : `כרטיס לטיול הזה · ${tripPassPriceLabel()}`}
+        {busy ? 'רגע…' : `כרטיס לכל הטיולים · ${tripPassPriceLabel()}`}
       </button>
       {/*
         The price is on the button and the terms are under it, from the constants.
