@@ -179,7 +179,7 @@ export default async function ItineraryPage({
         <OpenInPlanner slug={dest.slug} days={days} label={`בנו את ${openedTitle} לתאריכים שלכם`} />
         {opened < days && (
           <p className="mt-2 text-center text-sm font-medium text-night/70">
-            במתכנן נפתחים {daysHe(opened)} מתוך {daysHe(days)}. ביום שנשאר בחוץ יש רק מקומות כשרים,
+            במתכנן נפתחים {daysHe(opened)} מתוך {days}. ביום שנשאר בחוץ יש רק מקומות כשרים,
             ואנחנו לא מוסיפים אותם לטיול בלי שביקשתם. אפשר להוסיף אותם{' '}
             <Link href={`/destinations/${dest.slug}`} className="font-bold text-sunset-deep underline">
               מדף היעד
