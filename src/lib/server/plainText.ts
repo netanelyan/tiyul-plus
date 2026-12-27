@@ -25,6 +25,7 @@ const KNOWN = new Set(
    קטן קטנה קטנים קטנות גדול גדולים קבוצה אנשים נפשות מבוגרים גיל גילאי גילאים שלי שלנו ירח דבש
    אוכל טוב טובות קולינריה קולינרי מסעדות יין יקבים שוק שווקים היסטוריה מוזיאון מוזיאונים אמנות תרבות
    טבע נוף נופים הרים הליכות טרק טרקים חוף חופים ים שנורקל שופינג קניות ברים מסיבות ספורט אתגרי אקסטרים
+   בים לים הים ועם ואת
    אדריכלות צילום קפה פארקים אטרקציות אוהב אוהבת אוהבים
    רגוע רגועה נינוח נינוחה עמוס עמוסה אינטנסיבי קצב בנחת יותר בינוני
    בזול זול תקציב נמוך מפנק מפנקת כיף כיפי כיפית יפה
@@ -53,8 +54,10 @@ export const tokensOf = (text: string): string[] =>
 function knownWord(token: string, extra?: Set<Entry>): boolean {
   if (/^\d{1,2}$/.test(token)) return true;
   for (let i = 0; i <= 2 && i < token.length; i++) {
-    if (i > 0 && !/^[ולבהש]$/.test(token[i - 1])) return false;
+    if (i > 0 && !/^[ולבה]$/.test(token[i - 1])) return false;
     const form = token.slice(i);
+    // "Without" is spelled like "in" + "me": a short word counts only as it stands in the list
+    if (i > 0 && form.length < 3) return false;
     if (KNOWN.has(form) || extra?.has(form)) return true;
   }
   return false;

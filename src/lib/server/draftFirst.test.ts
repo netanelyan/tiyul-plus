@@ -29,6 +29,7 @@ import { GuardedTextStream, violationOf } from '@/lib/priceGuard';
 import { mentionsSmallChildren, statedPace } from './tripBrief';
 import { resolveMessage } from './placeResolve';
 import { alertIfWarningsAge, resetWarningsAlertForTest } from './warningsAlert';
+import { mergeTrips } from '@/lib/trip/sync';
 import { buildInvitePreview } from './invitePreview';
 import { MAX_WARNING_AGE_DAYS, OUTDATED, exploreRefusal, isLevel4, isoOfFlag, travelNotice, warningsAreStale } from './travelNotice';
 import {
@@ -119,6 +120,8 @@ interface Turn {
   replies: string[];
   /** Event types in the order they reached the browser */
   order: string[];
+  /** More than one id means more than one trip in their list */
+  tripIds: Set<string>;
 }
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -130,13 +133,16 @@ async function chat(messages: Msg[], extra: { trip?: Trip; kosher?: boolean; fre
       body: JSON.stringify({ messages, ...extra }),
     }),
   );
-  const turn: Turn = { text: '', trip: null, replies: [], order: [] };
+  const turn: Turn = { text: '', trip: null, replies: [], order: [], tripIds: new Set() };
   for (const line of (await res.text()).split('\n')) {
     if (!line.startsWith('data:')) continue;
     const e = JSON.parse(line.slice(5));
     turn.order.push(e.type);
     if (e.type === 'text') turn.text += e.text;
-    if (e.type === 'trip') turn.trip = e.trip;
+    if (e.type === 'trip') {
+      turn.trip = e.trip;
+      turn.tripIds.add(e.trip.id);
+    }
     if (e.type === 'quickReplies') turn.replies = e.replies;
   }
   return turn;
@@ -448,6 +454,169 @@ test('an invite and an embedded trip carry the warnings too', () => {
   for (const f of ['JoinClient.tsx', 'InvitePreviewView.tsx']) {
     assert.match(readFileSync(`src/app/join/[code]/${f}`, 'utf8'), /<TravelNotices /, f);
   }
+});
+
+/* ---------- Unsure, stubborn, broken and abandoned turns ---------- */
+
+test('names with a doubt: the model gets the raw message and neutral candidates, and may ask', async () => {
+  script = [[{ text: 'לאן באירופה תרצו?' }, { tool: 'suggest_quick_replies', input: { replies: ['רומא', 'לונדון'] } }]];
+  const turn = await chat([user('טיול לאירופה, לא פריז')]);
+  const context = contextOf(sent[0]) + JSON.stringify(sent[0].messages);
+  assert.match(context, /does not know what these names mean/);
+  assert.match(context, /טיול לאירופה, לא פריז/);
+  assert.equal(sent.length, 1);
+  assert.equal(turn.trip, null);
+  assert.match(turn.text, /לאן באירופה תרצו\?/);
+  assert.deepEqual(turn.replies, ['רומא', 'לונדון']);
+
+  // A word that is only a part of some city's name is not a candidate at all
+  sent = [];
+  script = [[{ text: 'לאן תרצו לטוס?' }]];
+  await chat([user('בא לנו טיול באביב עם הילדים')]);
+  assert.doesNotMatch(contextOf(sent[0]) + JSON.stringify(sent[0].messages), /Catalog names that appear/);
+});
+
+test('an answer in free words is carried out by the model on the same trip, and nothing is stored for it', async () => {
+  const ids = romeOpen.slice(10, 13).map((p) => p.id);
+  script = [[{ tool: 'set_day_places', input: { dayNumber: 1, placeIds: ids } }], [{ text: 'החלפתי את היום הראשון.' }]];
+  const turn = await chat(partyAnswer('זוג בלי ילדים, ותחליפו את היום הראשון'), { trip: draft });
+  assert.equal(turn.trip?.id, 'draft-1');
+  assert.deepEqual(turn.trip?.days[0].placeIds, ids);
+  assert.equal(turn.trip?.preferences?.party, undefined);
+  assert.match(turn.text, /החלפתי את היום הראשון/);
+});
+
+test('30 days: 21 are built, in one call, and the reply says why', async () => {
+  const twoCities = [...stops('rome', 15), ...stops('florence', 15)];
+  script = [[{ tool: 'create_trip_full', input: { name: 'איטליה', dayPlans: twoCities } }]];
+  const turn = await chat([user('30 ימים ברומא ובפירנצה')]);
+  assert.equal(sent.length, 1);
+  assert.equal(turn.trip?.days.length, 21);
+  assert.match(turn.text, /ביקשתם 30 ימים\. טיול אחד אצלי הוא עד 21 ימים/);
+});
+
+test('a stubborn model: few calls, and a valid ending on the first message and later', async () => {
+  const bad: Block = { tool: 'create_trip_full', input: { name: 'x', dayPlans: [{ citySlug: 'nowhere', placeIds: ['a'] }] } };
+  script = Array.from({ length: 16 }, () => [bad]);
+  const first = await chat([user('4 ימים ברומא')]);
+  assert.ok(sent.length <= 5, String(sent.length));
+  assert.equal(first.trip?.days.length, 4, 'our own route for the city they named');
+  assert.ok(first.text.trim().length > 0);
+
+  sent = [];
+  script = Array.from({ length: 16 }, () => [bad]);
+  const unsure = await chat([user('היינו כבר ברומא, רוצים משהו חדש')]);
+  assert.ok(sent.length <= 5);
+  assert.equal(unsure.trip, null);
+  assert.match(unsure.text, /לאן תרצו לטוס\?$/);
+  assert.ok(unsure.replies.length > 1);
+
+  sent = [];
+  script = Array.from({ length: 16 }, () => [{ tool: 'set_day_places', input: { dayNumber: 1, placeIds: ['nope'] } }] as Block[]);
+  const later = await chat([user('אשמח שתבדוק שוב את היום הראשון ותתאים אותו למה שדיברנו עליו, מה דעתך?')], { trip: draft });
+  assert.ok(sent.length <= 8, String(sent.length));
+  assert.match(later.text, /הטיול נשאר כמו שהיה/);
+});
+
+test('a plan with a place used twice is repaired and not sent back', async () => {
+  const days = stops('rome', 3);
+  days[2] = { ...days[2], placeIds: [...days[2].placeIds, days[0].placeIds[0]] };
+  script = [[{ tool: 'create_trip_full', input: { name: 'רומא', dayPlans: days } }]];
+  const turn = await chat([user('3 ימים ברומא')]);
+  assert.equal(sent.length, 1);
+  assert.equal(turn.trip?.days.length, 3);
+});
+
+/** The scripted model, with one call that answers something else */
+const breakCall = (n: number, answer: () => Response | Promise<Response>) => {
+  const inner = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) =>
+    String(url).endsWith('/v1/messages') && ++calls >= n ? answer() : inner(url, init)) as typeof fetch;
+  return () => calls;
+};
+const overloaded = () => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 });
+
+test('an overload after the build: one trip on the screen, never a second one', async () => {
+  script = [[build('rome', 3)]];
+  breakCall(2, overloaded);
+  // The question about the price asks for a second call, and that one fails
+  const turn = await chat([user('3 ימים ברומא, כמה עולה הקולוסיאום?')]);
+  assert.equal(turn.tripIds.size, 1);
+  assert.equal(turn.trip?.days.length, 3);
+  assert.ok(!turn.order.includes('error'), turn.order.join());
+  assert.ok(turn.text.trim().length > 0);
+});
+
+test('a visitor who left: the running call ends, and no other is made', async () => {
+  script = [[build('rome', 3)], [{ text: 'בניתי.' }]];
+  let release = () => {};
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    await new Promise<void>((r) => (release = r));
+    return inner(url, init);
+  }) as typeof fetch;
+  const res = await POST(
+    new Request('http://localhost/api/chat', {
+      method: 'POST',
+      headers: { 'x-forwarded-for': '10.0.0.2' },
+      body: JSON.stringify({ messages: [user('3 ימים ברומא, כמה עולה הקולוסיאום?')] }),
+    }),
+  );
+  const reader = res.body!.getReader();
+  await new Promise((r) => setTimeout(r, 20));
+  await reader.cancel();
+  release();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(sent.length, 1);
+});
+
+test('two messages at the same moment: each turn has its own trip and its own reply', async () => {
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    // Each call answers by the city it was asked about, whatever the order of arrival
+    const about = String(init?.body).includes('ימים בפריז') ? 'paris' : 'rome';
+    await new Promise((r) => setTimeout(r, about === 'rome' ? 30 : 5));
+    script = [[build(about, 3)]];
+    return inner(url, init);
+  }) as typeof fetch;
+  const [a, b] = await Promise.all([chat([user('3 ימים ברומא')]), chat([user('3 ימים בפריז')])]);
+  assert.deepEqual([a.trip?.citySlugs, b.trip?.citySlugs], [['rome'], ['paris']]);
+  assert.notEqual(a.trip?.id, b.trip?.id);
+  assert.equal(sent.length, 2);
+});
+
+test('on: a typed yes builds, a typed no offers other places, and the question is not repeated', () =>
+  withSwitch(async () => {
+    const asked = await chat([user('4 ימים בסיני')]);
+    const before: Msg[] = [user('4 ימים בסיני'), { role: 'assistant', content: asked.text }];
+    for (const yes of ['כן', 'כן, תבנה', 'לבנות בכל זאת.', 'כן בבקשה']) {
+      resetLimitsForTest();
+      script = [[build('sinai', 4)]];
+      assert.equal((await chat([...before, user(yes)])).trip?.days.length, 4, yes);
+    }
+    for (const no of ['לא', 'לא תודה', 'יעד אחר', 'לא, מקום אחר']) {
+      const turn = await chat([...before, user(no)]);
+      assert.equal(turn.trip, null, no);
+      assert.doesNotMatch(turn.text, /בכל זאת\?$/, no);
+    }
+    // Not a yes: it names another place
+    script = [[build('paris', 4)]];
+    const other = await chat([...before, user('כן, אבל לפריז')]);
+    assert.ok(!other.trip || !other.trip.citySlugs.includes('sinai'));
+  }));
+
+test('a settled answer is safe for a group trip: same ids, and the closed-day check still reads it', () => {
+  // Thursday to Saturday
+  const pinned: Trip = { ...draft, startDate: '2027-08-12', endDate: '2027-08-14', updatedAt: 5 };
+  const after = settleAnswer(pinned, null, afterDraft('5 ימים'));
+  assert.equal(after.id, pinned.id);
+  assert.deepEqual(after.days.slice(0, 3).map((d) => d.id), pinned.days.map((d) => d.id));
+  assert.equal(after.endDate, '2027-08-16');
+  // The other traveller's phone takes the new version whole, and pushes nothing back over it
+  const merged = mergeTrips([pinned], [{ ...after, updatedAt: 9 }]);
+  assert.deepEqual([merged.applyLocally.map((t) => t.days.length), merged.pushRemotely.length], [[5], 0]);
+  assert.equal(new Set(after.days.map((d) => d.id)).size, 5);
 });
 
 /* ---------- What they said holds in the plan ---------- */

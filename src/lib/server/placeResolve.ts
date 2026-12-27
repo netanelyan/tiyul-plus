@@ -463,7 +463,7 @@ export function verdictBlock(verdicts: NameVerdict[]): string {
   if (verdicts.length === 0) return '';
   const lines = verdicts.map((v) => {
     if (v.kind === 'one') {
-      return `- המטייל כתב "${v.typed}". ההתאמה היחידה הקרובה בקטלוג היא ${v.options[0].label} (${v.options[0].slug}). השתמש בה, ואמור זאת במשפט קצר - למשל "הבנתי ${v.options[0].label} (כתבת ${v.typed})". אל תשאל. אם זו בכלל מילה רגילה ולא שם של מקום, התעלם מהשורה הזאת ואל תזכיר אותה או את ${v.options[0].label}.`;
+      return `- המטייל כתב "${v.typed}". ההתאמה היחידה הקרובה בקטלוג היא ${v.options[0].label} (${v.options[0].slug}). אם ברור שלשם הוא רוצה לנסוע, השתמש בה, ואמור זאת במשפט קצר - למשל "הבנתי ${v.options[0].label} (כתבת ${v.typed})". אל תשאל. אם הוא כתב שהוא לא רוצה לשם, שכבר היה שם או שהוא גר שם, זה לא היעד. אם זו בכלל מילה רגילה ולא שם של מקום, התעלם מהשורה הזאת ואל תזכיר אותה או את ${v.options[0].label}.`;
     }
     const list = v.options.map((o) => `${o.label} (${o.slug})`).join(' / ');
     return `- המטייל כתב "${v.typed}", וזה קרוב ליותר מיעד אחד: ${list}. **אסור לבחור עבורו.** שאל באיזו התכוון והצע בדיוק את האפשרויות האלה, וקרא ל-suggest_quick_replies עם השמות. אל תיצור ואל תשנה טיול בתור הזה עד שיענה.`;

@@ -667,13 +667,16 @@ export function draftFollowUp(
     return replies.length > 0 ? { assumptions, question, replies } : null;
   };
   const calmer = stated.pace || relaxed ? [] : ['קצב רגוע יותר'];
-  const next =
-    (stated.length
+  // One lonely button under a question looks broken, so the first question with a real choice wins
+  const questions = [
+    stated.length
       ? null
-      : ask(DRAFT_QUESTIONS.length, [days - 1, days + 1, days + 3].filter((n) => n >= 2 && n <= 21).map(daysText))) ??
-    (stated.party ? null : ask(DRAFT_QUESTIONS.party, ['משפחה עם ילדים', 'כמה חברים', 'נוסעים לבד'])) ??
-    (stated.interests ? null : ask(DRAFT_QUESTIONS.interests, ['אוכל טוב', 'היסטוריה ואמנות', ...calmer, 'טבע ונופים'])) ??
-    (stated.pace ? null : ask(DRAFT_QUESTIONS.pace, ['יותר רגוע', 'יותר עמוס']));
+      : ask(DRAFT_QUESTIONS.length, [days - 1, days + 1, days + 3].filter((n) => n >= 2 && n <= 21).map(daysText)),
+    stated.party ? null : ask(DRAFT_QUESTIONS.party, ['משפחה עם ילדים', 'כמה חברים', 'נוסעים לבד']),
+    stated.interests ? null : ask(DRAFT_QUESTIONS.interests, ['אוכל טוב', 'היסטוריה ואמנות', ...calmer, 'טבע ונופים']),
+    stated.pace ? null : ask(DRAFT_QUESTIONS.pace, ['יותר רגוע', 'יותר עמוס']),
+  ].filter((q): q is DraftFollowUp => q !== null);
+  const next = questions.find((q) => q.replies.length > 1) ?? questions[0];
   return next ?? (assumptions ? { assumptions, question: '', replies: [] } : null);
 }
 
