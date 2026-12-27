@@ -214,7 +214,7 @@ export async function createOrder(mode: PaypalMode, input: CreateOrderInput): Pr
 
 export type CaptureOutcome =
   | { ok: true; captureId: string; status: string; amountValue: string; currencyCode: string; payerEmail: string | null }
-  | { ok: false; reason: 'not-configured' | 'network' | 'declined' | 'bad-response' };
+  | { ok: false; reason: 'not-configured' | 'network' | 'declined' | 'bad-response' | 'pending' | 'already-captured' };
 
 /**
  * Captures a payment already approved on PayPal. **The response here is not
@@ -247,14 +247,23 @@ export async function captureOrder(mode: PaypalMode, orderId: string): Promise<C
             };
           }[];
           payer?: { email_address?: string };
+          details?: { issue?: string }[];
         }
       | null;
-    if (!res.ok || !data) return { ok: false, reason: res.status >= 500 ? 'network' : 'declined' };
+    /*
+      'declined' closes the purchase for good, so it is only for a real refusal. An order
+      captured earlier, a busy PayPal or a rejected token say nothing against the payment.
+    */
+    if (data?.details?.some((d) => d.issue === 'ORDER_ALREADY_CAPTURED')) return { ok: false, reason: 'already-captured' };
+    if (res.status >= 500 || [401, 408, 409, 429].includes(res.status)) return { ok: false, reason: 'network' };
+    if (!res.ok) return { ok: false, reason: 'declined' };
+    if (!data) return { ok: false, reason: 'bad-response' };
 
     const capture = data.purchase_units?.[0]?.payments?.captures?.[0];
     if (!capture?.id || !capture.amount?.value || !capture.amount.currency_code) {
       return { ok: false, reason: 'bad-response' };
     }
+    if (capture.status === 'PENDING') return { ok: false, reason: 'pending' }; // may still complete, by webhook
     if (capture.status !== 'COMPLETED') return { ok: false, reason: 'declined' };
     return {
       ok: true,

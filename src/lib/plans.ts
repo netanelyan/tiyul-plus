@@ -603,7 +603,7 @@ export const PLAN_FEATURE_ROWS: { label: string; free: string; premium: string; 
   {
     label: 'בדיקה לפני הנסיעה',
     free: `${predepartureCheckPriceLabel()} לטיול`,
-    premium: 'כלולה לכל טיול',
+    premium: 'כלולה לכל טיול שיוצא עד 80 יום מהקנייה', // PASS_CHECK_REACH_DAYS, tested in passWording.test.ts
     pro: 'כלולה לכל טיול',
   },
   /*

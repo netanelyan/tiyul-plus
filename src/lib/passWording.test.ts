@@ -8,7 +8,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { PLAN_FEATURE_ROWS } from './plans.ts';
-import { tripPassGrant } from './tripPass.ts';
+import { PASS_CHECK_REACH_DAYS, passCheckTiming, tripPassGrant } from './tripPass.ts';
+import { addDays } from './trip/dates.ts';
+import { checkOfferEligibility } from './predeparture.ts';
 
 const flat = (s: string) => s.replace(/<[^>]*>|\{' '\}/g, ' ').replace(/\s+/g, ' ');
 const read = (p: string) => flat(readFileSync(p, 'utf8'));
@@ -71,4 +73,25 @@ test('the grant names no trip, and the table names the limits that still apply',
   assert.deepEqual(Object.keys(tripPassGrant(null, 0)!).sort(), ['plan', 'plan_source', 'plan_until']);
   assert.ok(!PLAN_FEATURE_ROWS.some((r) => /בלי הגבלה/.test(r.premium + r.pro)));
   assert.ok(PLAN_FEATURE_ROWS.some((r) => /תקרת שימוש חודשית/.test(r.premium)));
+});
+
+test('the buyer is told before paying when the pass will not include this trip’s check', () => {
+  const today = '2026-12-27';
+  const at = (n: number) => addDays(today, n)!;
+  const kind = (n: number) => passCheckTiming(at(n), undefined, today).kind;
+  assert.deepEqual([-3, 0, 21, 22, 80, 81, 200].map(kind), ['started', 'open', 'open', 'later', 'later', 'too-late', 'too-late']);
+  assert.equal(passCheckTiming(undefined, undefined, today).kind, 'no-date');
+
+  // The promise and the advice, checked against the rule the check itself uses.
+  assert.ok(checkOfferEligibility({ startDate: at(PASS_CHECK_REACH_DAYS) }, at(59)).eligible);
+  const late = passCheckTiming(at(100), undefined, today);
+  assert.ok(late.kind === 'too-late');
+  assert.equal(passCheckTiming(at(100), undefined, late.buyFrom).kind, 'later');
+  assert.ok(!checkOfferEligibility({ startDate: at(100) }, late.ends).eligible);
+
+  const button = readFileSync('src/components/TripPassButton.tsx', 'utf8');
+  assert.ok(button.indexOf('<CheckTiming') < button.indexOf('tripPassPriceLabel()}`'), 'above the button');
+  for (const f of ['src/app/premium/PremiumClient.tsx', 'src/app/refunds/page.tsx', 'src/app/api/pass/create-order/route.ts'])
+    assert.match(readFileSync(f, 'utf8'), /\{PASS_CHECK_REACH_DAYS\}/, f);
+  assert.ok(PLAN_FEATURE_ROWS.some((r) => r.premium.includes(`עד ${PASS_CHECK_REACH_DAYS} יום`)));
 });

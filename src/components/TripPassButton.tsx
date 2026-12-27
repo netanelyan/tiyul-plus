@@ -7,11 +7,35 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { authHeader } from '@/lib/auth/client';
 import { track as gaTrack } from '@/lib/analytics';
 import { planAtLeast } from '@/lib/plans';
-import { TRIP_PASS_DAYS, tripPassPriceLabel } from '@/lib/tripPass';
-import { formatHebrewDate } from '@/lib/trip/dates';
+import { OFFER_WINDOW_DAYS } from '@/lib/predeparture';
+import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, passCheckTiming, tripPassPriceLabel } from '@/lib/tripPass';
+import { formatHebrewDate, todayISO } from '@/lib/trip/dates';
 
 /** The pending-login key. One per intent, so two surfaces cannot claim each other's. */
 const LOGIN_INTENT = 'pass';
+
+/** What the buyer must know about the check before paying. Above the button, never after it. */
+function CheckTiming({ startDate, endDate }: { startDate?: string; endDate?: string }) {
+  const t = passCheckTiming(startDate, endDate, todayISO());
+  const d = (iso: string) => formatHebrewDate(iso, { year: true });
+  if (t.kind === 'too-late')
+    return (
+      <p className="mb-2.5 rounded-xl bg-zest/20 px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-night ring-1 ring-zest/60">
+        <b>כרטיס שתקנו היום לא יכלול בדיקה לטיול הזה.</b> הבדיקה נפתחת {OFFER_WINDOW_DAYS} יום לפני
+        היציאה, ב-{d(t.opens)}, והכרטיס ייגמר ב-{d(t.ends)}. אם אתם רוצים את הבדיקה, כדאי לקנות
+        מ-{d(t.buyFrom)} והלאה.
+      </p>
+    );
+  return (
+    <p className="mb-2.5 text-center text-xs font-medium leading-relaxed text-night/75">
+      {t.kind === 'open' && 'הבדיקה לפני הנסיעה לטיול הזה תיפתח מיד אחרי התשלום.'}
+      {t.kind === 'later' && `הבדיקה לפני הנסיעה לטיול הזה תיפתח ב-${d(t.opens)}, כשהכרטיס עוד פעיל.`}
+      {t.kind === 'started' && 'הטיול הזה כבר יצא לדרך, ולכן אין לו בדיקה לפני הנסיעה. הכרטיס יכלול אותה לטיולים אחרים שלכם.'}
+      {t.kind === 'no-date' &&
+        `לטיול הזה עוד אין תאריך. הבדיקה נפתחת ${OFFER_WINDOW_DAYS} יום לפני היציאה, ולכן הכרטיס כולל אותה רק אם תצאו בתוך ${PASS_CHECK_REACH_DAYS} יום מהקנייה.`}
+    </p>
+  );
+}
 
 /**
  * Buy a trip pass. Bought from one trip, it covers all of them for 60 days.
@@ -48,9 +72,13 @@ const LOGIN_INTENT = 'pass';
  */
 export default function TripPassButton({
   tripId,
+  startDate,
+  endDate,
   onResume,
 }: {
   tripId: string;
+  startDate?: string;
+  endDate?: string;
   /** Called before a post-login resume, so a collapsed container can reopen. */
   onResume?: () => void;
 }) {
@@ -181,11 +209,27 @@ export default function TripPassButton({
     const t0 = setTimeout(() => setVerifying(true), 0);
     void (async () => {
       try {
-        await fetch('/api/checks/capture', {
+        const res = await fetch('/api/checks/capture', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
           body: JSON.stringify({ purchaseId }),
         });
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        // Each of these means this order was not charged, so there is nothing to wait for.
+        const refused =
+          data?.error === 'already-purchased'
+            ? 'כבר קניתם כרטיס, ולכן לא חויבתם שוב.'
+            : data?.error === 'in-progress'
+              ? 'תשלום קודם על כרטיס עוד מאומת, ולכן לא חויבתם שוב. רעננו את הדף בעוד כמה דקות.'
+              : data?.error === 'declined'
+                ? 'PayPal לא אישר את התשלום. אפשר לנסות שוב.'
+                : null;
+        if (refused) {
+          setVerifying(false);
+          setNotice(refused);
+          await auth.reloadProfile();
+          return;
+        }
       } catch {
         /* Transient - the webhook may already be on its way, so still poll. */
       }
@@ -255,6 +299,7 @@ export default function TripPassButton({
 
   return (
     <div className="rounded-2xl bg-shell px-3.5 py-3 ring-1 ring-night/10 print:hidden">
+      <CheckTiming startDate={startDate} endDate={endDate} />
       <button
         type="button"
         onClick={() => void buy()}

@@ -4,13 +4,14 @@ import { checkLimit } from '@/lib/server/limits';
 import { createOrder, paypalConfigured, paypalMode, sandboxBlocked } from '@/lib/server/paypal';
 import {
   createPendingPurchase,
-  findForUserTrip,
+  claimHeld,
   grantPremiumIncluded,
+  purchasesFor,
   setOrderId,
 } from '@/lib/server/purchases';
 import { findOwnTrip } from '@/lib/server/userTrips';
 import { buildPreDepartureReport } from '@/lib/server/predepartureReport';
-import { checkOfferEligibility, CURRENCY, PRICE_ILS } from '@/lib/predeparture';
+import { checkOfferEligibility, CURRENCY, PRICE_ILS, PRODUCT_ID } from '@/lib/predeparture';
 import { todayISO } from '@/lib/trip/dates';
 import { planAtLeast } from '@/lib/plans';
 
@@ -54,10 +55,13 @@ export async function POST(request: Request) {
   if (!tripId) return NextResponse.json({ url: null, error: 'bad-request' }, { status: 400 });
 
   // ---------- Shared gates, before splitting into premium/PayPal ----------
-  const existing = await findForUserTrip(caller.userId, tripId);
-  if (existing?.status === 'paid') {
+  const existing = await purchasesFor(caller.userId, PRODUCT_ID, tripId);
+  // A failed read must not pass for "nothing bought yet"
+  if (!existing) return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
+  if (existing.some((r) => r.status === 'paid')) {
     return NextResponse.json({ url: null, error: 'already-purchased' });
   }
+  if (existing.some(claimHeld)) return NextResponse.json({ url: null, error: 'in-progress' }, { status: 409 });
 
   const trip = await findOwnTrip(caller.userId, tripId);
   if (!trip) {
@@ -71,7 +75,12 @@ export async function POST(request: Request) {
   // ---------- A paid plan: included, with no PayPal at all ----------
   if (planAtLeast(caller.plan, 'premium')) {
     const report = buildPreDepartureReport(trip);
-    const granted = await grantPremiumIncluded({ userId: caller.userId, tripId, report });
+    const granted = await grantPremiumIncluded({
+      userId: caller.userId,
+      tripId,
+      report,
+      revoked: existing.filter((r) => r.status === 'revoked').length,
+    });
     if (!granted) {
       return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
     }

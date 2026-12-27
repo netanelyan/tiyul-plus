@@ -58,6 +58,8 @@
  * time-limited premium and none of them needed changing. The pass is, in effect,
  * a grant the customer buys.
  */
+import { OFFER_WINDOW_DAYS } from './predeparture';
+import { addDays, countdown } from './trip/dates';
 import { type Plan, type PaidPlan, planAtLeast, effectivePlan, ils } from './plans';
 
 /** ₪49. Above the ₪29.90 check it contains - that is the whole point; see the header. */
@@ -65,6 +67,38 @@ export const TRIP_PASS_PRICE_ILS = 49;
 
 /** 60 days. See "Why 60 days and not 30" in the header - 30 expires before the check unlocks. */
 export const TRIP_PASS_DAYS = 60;
+
+/**
+ * The latest departure, in days from buying, whose check surely opens while the pass is
+ * active. The check opens OFFER_WINDOW_DAYS before departure; the last day of the pass is
+ * a partial one, so it is not promised.
+ */
+export const PASS_CHECK_REACH_DAYS = TRIP_PASS_DAYS + OFFER_WINDOW_DAYS - 1;
+
+export type PassCheckTiming =
+  | { kind: 'no-date' }
+  | { kind: 'open' }
+  | { kind: 'later'; opens: string }
+  /** The pass ends before this trip's check opens. `buyFrom` is the first day that fixes it. */
+  | { kind: 'too-late'; opens: string; ends: string; buyFrom: string }
+  | { kind: 'started' };
+
+/** Will a pass bought today include the check for this trip? Shown before paying. */
+export function passCheckTiming(startDate: string | undefined, endDate: string | undefined, today: string): PassCheckTiming {
+  const cd = countdown(today, startDate, endDate);
+  if (!cd || !startDate) return { kind: 'no-date' };
+  if (cd.kind === 'today') return { kind: 'open' };
+  if (cd.kind !== 'future') return { kind: 'started' };
+  if (cd.days <= OFFER_WINDOW_DAYS) return { kind: 'open' };
+  const opens = addDays(startDate, -OFFER_WINDOW_DAYS)!;
+  if (cd.days <= PASS_CHECK_REACH_DAYS) return { kind: 'later', opens };
+  return {
+    kind: 'too-late',
+    opens,
+    ends: addDays(today, TRIP_PASS_DAYS)!,
+    buyFrom: addDays(startDate, -PASS_CHECK_REACH_DAYS)!,
+  };
+}
 
 /** The `product` value on the `purchases` row. The check uses 'predeparture-check'. */
 export const TRIP_PASS_PRODUCT = 'trip-pass';

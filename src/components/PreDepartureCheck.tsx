@@ -163,6 +163,12 @@ export default function PreDepartureCheck({
               setPhase({ kind: 'notice', message: 'PayPal לא אישר את התשלום. אפשר לנסות שוב בכל רגע.' });
               return;
             }
+            // Both mean this order was not charged: another one already paid for the check.
+            if (data?.error === 'already-purchased' || data?.error === 'in-progress') {
+              setPhase({ kind: 'processing', note: 'כבר יש תשלום או בדיקה לטיול הזה, ולכן לא חויבתם שוב. טוענים…' });
+              pollStatus();
+              return;
+            }
           } catch {
             /* the capture itself failed for a transient reason - still worth polling, the webhook may already be on its way */
           }
@@ -275,6 +281,7 @@ export default function PreDepartureCheck({
       }
       if (data?.error === 'not-configured') setError('התשלום עדיין לא מוגדר באתר. ממש בקרוב.');
       else if (data?.error === 'already-purchased') setError('הבדיקה כבר נרכשה לטיול הזה.');
+      else if (data?.error === 'in-progress') setError('תשלום קודם על הבדיקה הזאת עוד מאומת. רעננו את הדף בעוד כמה דקות.');
       else if (data?.error === 'sandbox-blocked') setError('הרכישה כבויה כרגע באתר החי (מצב בדיקה).');
       else if (data?.error === 'not-eligible') setError('הבדיקה רלוונטית רק בסמוך לתאריך היציאה.');
       else setError('משהו השתבש - נסו שוב עוד רגע.');

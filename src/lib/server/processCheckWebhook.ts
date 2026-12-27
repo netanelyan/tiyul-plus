@@ -193,6 +193,11 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
     console.warn('[checks webhook] no matching purchase', { orderId, customId: resource.custom_id });
     return ok({ received: true, reason: 'no-match' });
   }
+  if (purchase.status === 'failed' && purchase.paypal_capture_id !== captureId) {
+    postAlert(
+      `🚨 טיול+ · PayPal גבה תשלום על רכישה ${purchase.id} שמסומנת אצלנו ככושלת (הזמנה ${purchase.paypal_order_id}). לא ניתנה גישה - לבדוק ולהחזיר את הכסף או להעניק ידנית.`,
+    );
+  }
   if (purchase.status !== 'pending') {
     // Already paid (duplicate webhook) or failed/revoked - a deliberate no-op, not an error
     return ok({ received: true, alreadyProcessed: true });

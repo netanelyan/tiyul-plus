@@ -68,6 +68,8 @@ export function openPaidTools() {
 export default function PaidTools({
   children,
   tripId,
+  startDate,
+  endDate,
 }: {
   children: ReactNode;
   /**
@@ -76,6 +78,9 @@ export default function PaidTools({
    * this component is otherwise trip-agnostic and should stay that way.
    */
   tripId: string;
+  /** The trip's dates: they decide whether a pass bought now includes its check. */
+  startDate?: string;
+  endDate?: string;
 }) {
   const auth = useAuth();
   // Ordinal: every paid plan gets the paid tools, not only the one named 'premium'
@@ -186,7 +191,7 @@ export default function PaidTools({
           would have hidden "your pass is active until X" from the person who
           bought one, which is the one fact a time-limited product must always show.
         */}
-        <TripPassButton tripId={tripId} onResume={() => setOpen(true)} />
+        <TripPassButton tripId={tripId} startDate={startDate} endDate={endDate} onResume={() => setOpen(true)} />
         {children}
       </div>
     </section>

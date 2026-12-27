@@ -5,7 +5,7 @@ import { Gap, Section, Updated } from '@/components/PolicySection';
 import { pageMetadata } from '@/lib/seo/site';
 import { ils } from '@/lib/plans';
 import { OFFER_WINDOW_DAYS, priceLabel as checkPriceLabel } from '@/lib/predeparture';
-import { TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS } from '@/lib/tripPass';
+import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS } from '@/lib/tripPass';
 
 /**
  * Cancellations and refunds.
@@ -67,7 +67,7 @@ export default function Page() {
         <p>
           תשלום <strong>חד-פעמי</strong> של {ils(TRIP_PASS_PRICE_ILS)} ₪, שמכסה את כל הטיולים שלכם
           במשך {TRIP_PASS_DAYS} יום מהרגע שהתשלום מאומת אצלנו. הוא כולל את הבדיקה לפני הנסיעה לכל טיול
-          (היא נפתחת {OFFER_WINDOW_DAYS} יום לפני היציאה), מכסות יומיות גבוהות וסוכן שלא תלוי בעומס.
+          שיוצא עד {PASS_CHECK_REACH_DAYS} יום מהקנייה (היא נפתחת {OFFER_WINDOW_DAYS} יום לפני היציאה), מכסות יומיות גבוהות וסוכן שלא תלוי בעומס.
         </p>
         <p className="rounded-xl bg-shell p-4 ring-1 ring-night/10">
           <strong>אין מה לבטל, וזה לא ניסוח יפה - זאת העובדה.</strong> הכרטיס אינו מנוי: הוא לא

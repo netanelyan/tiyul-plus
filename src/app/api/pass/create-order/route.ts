@@ -4,7 +4,7 @@ import { checkLimit } from '@/lib/server/limits';
 import { createOrder, paypalConfigured, paypalMode, sandboxBlocked } from '@/lib/server/paypal';
 import { createPendingPurchase, setOrderId } from '@/lib/server/purchases';
 import { findOwnTrip } from '@/lib/server/userTrips';
-import { tripPassWorthBuying, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, TRIP_PASS_PRODUCT } from '@/lib/tripPass';
+import { tripPassWorthBuying, PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, TRIP_PASS_PRODUCT } from '@/lib/tripPass';
 import { adminSelect } from '@/lib/server/supabaseAdmin';
 import { tripPassSellable } from '@/lib/server/flags';
 import { eq, pgLimit, pgQuery, pgSelect } from '@/lib/server/pgrest';
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
     purchaseId: purchase.id,
     priceILS: TRIP_PASS_PRICE_ILS,
     tripName: trip.name,
-    description: `כרטיס טיול - כל הטיולים שלכם במשך ${TRIP_PASS_DAYS} יום`,
+    description: `כרטיס טיול - כל הטיולים שלכם במשך ${TRIP_PASS_DAYS} יום. בדיקה לטיולים שיוצאים עד ${PASS_CHECK_REACH_DAYS} יום מהקנייה`,
     returnUrl,
     cancelUrl,
   });

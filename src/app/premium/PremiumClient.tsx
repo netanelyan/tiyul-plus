@@ -15,7 +15,7 @@ import {
   type PaidPlan,
 } from '@/lib/plans';
 import { OFFER_WINDOW_DAYS, PRICE_ILS, priceLabel } from '@/lib/predeparture';
-import { TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS } from '@/lib/tripPass';
+import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS } from '@/lib/tripPass';
 import InView from '@/components/InView';
 import AgentEnquiryForm from './AgentEnquiryForm';
 
@@ -323,8 +323,9 @@ export default function PremiumClient() {
             <li className="flex items-start gap-2">
               <span className="mt-0.5 text-zest">✓</span>
               <span>
-                <b className="text-cream">הבדיקה לפני הנסיעה כלולה</b> לכל טיול, פעם אחת לטיול.
-                היא נפתחת {OFFER_WINDOW_DAYS} יום לפני היציאה ({priceLabel()} לטיול בלי כרטיס).
+                <b className="text-cream">הבדיקה לפני הנסיעה כלולה</b>, פעם אחת לכל טיול שיוצא
+                עד {PASS_CHECK_REACH_DAYS} יום מהקנייה. היא נפתחת רק {OFFER_WINDOW_DAYS} יום לפני היציאה,
+                ולכן לטיול רחוק יותר כדאי לחכות עם הקנייה ({priceLabel()} לטיול בלי כרטיס).
               </span>
             </li>
             <li className="flex items-start gap-2">

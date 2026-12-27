@@ -1540,7 +1540,7 @@ export default function TripWorkspace({
         half size.
       */}
       {t && t.days.length > 0 && (
-        <PaidTools tripId={t.id}>
+        <PaidTools tripId={t.id} startDate={t.startDate} endDate={t.endDate}>
           <PreDepartureCheck trip={t} offline={offline} />
         </PaidTools>
       )}
