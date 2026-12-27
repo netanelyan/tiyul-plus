@@ -36,7 +36,8 @@ import { Skeleton } from '@/components/Skeleton';
  * the nav bar.
  */
 
-const RESEND_SECONDS = 30;
+// Not below GOTRUE_SMTP_MAX_FREQUENCY in deploy/db/compose.yml: the server refuses an earlier resend.
+const RESEND_SECONDS = 60;
 const LAST_EMAIL_KEY = 'tiyul-plus:last-email';
 
 type Step = 'email' | 'code' | 'success';

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { authHeader, getSupabase } from './client';
+import { friendlyAuthError } from './errors';
 import { EMPTY_PROFILE, fetchProfile, recordTermsAcceptance, upsertProfile, type UserProfile } from './profile';
 import { TERMS_VERSION } from '@/lib/legal';
 
@@ -193,16 +194,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Translating the common GoTrue errors into human Hebrew */
+/** The original error is kept in the console for diagnosis; the visitor sees the Hebrew */
 function friendly(message: string): string {
-  const m = message.toLowerCase();
-  // Helps diagnosis: the original error is kept in the console (not shown to the user)
   console.error('[auth]', message);
-  if (m.includes('error sending') || m.includes('smtp'))
-    return 'שליחת המייל נכשלה, כנראה בגלל הגדרות שליחת המיילים (SMTP). בדקו את הגדרות השולח.';
-  if (m.includes('rate limit') || m.includes('too many')) return 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות';
-  if (m.includes('invalid') && m.includes('otp')) return 'הקוד שגוי או שפג תוקפו. בדקו את המייל האחרון';
-  if (m.includes('expired')) return 'הקוד פג תוקף. שלחו קוד חדש';
-  if (m.includes('invalid') && m.includes('email')) return 'כתובת המייל לא תקינה';
-  return 'משהו השתבש. נסו שוב';
+  return friendlyAuthError(message);
 }
