@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clientIdHeader } from '@/lib/clientId';
 import type { DestinationSummary } from '@/lib/types';
 import type { Trip, WizardPrefs } from '@/lib/trip/types';
@@ -17,6 +17,17 @@ import CityCombobox from '@/components/CityCombobox';
 import { buildCityOptionsFromSummaries } from '@/lib/citySearch';
 import { authHeader } from '@/lib/auth/client';
 import { PARTY_LABELS } from '@/lib/trip/label';
+
+/**
+ * Keeps the open trip in the URL, so a refresh returns to it - the same contract
+ * as `writeTripParam` in AgentWorkspace. `replaceState`, so Back still leaves
+ * the planner instead of stepping through its own states.
+ */
+function writeTripParam(id: string | null) {
+  const url = id ? `/planner?trip=${encodeURIComponent(id)}` : '/planner';
+  if (window.location.pathname + window.location.search !== url)
+    window.history.replaceState(null, '', url);
+}
 
 /**
  * The planner: the new-trip screen (buttons as the primary interface) - and the
@@ -56,6 +67,21 @@ export default function PlannerClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.hydrated]);
 
+  // The URL follows the screen: the open trip, or a clean /planner over the "new trip" form
+  useEffect(() => {
+    if (openedHere) writeTripParam(showWizard ? null : trip.currentId);
+  }, [openedHere, showWizard, trip.currentId]);
+
+  /*
+    The build button is at the end of a long form, and the trip replaces the form
+    in place - so without this the visitor lands past the trip's title, dates and
+    share button. Layout effect, so the wrong position is never painted.
+  */
+  const [builds, setBuilds] = useState(0);
+  useLayoutEffect(() => {
+    if (builds > 0) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [builds]);
+
   if (!trip.hydrated) {
     return (
       <div className="rounded-2xl bg-shell p-10 text-center font-semibold text-night/65 ring-1 ring-night/10">
@@ -74,6 +100,7 @@ export default function PlannerClient({
           setShowWizard(false);
           // The trip was built just now, here - this is the explicit choice to open it
           setOpenedHere(true);
+          setBuilds((n) => n + 1);
         }}
         onCancel={openedHere && trip.currentTrip ? () => setShowWizard(false) : undefined}
       />
