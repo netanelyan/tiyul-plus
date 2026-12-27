@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { getProvider } from '@/lib/providers';
+import { destinations } from '@/data/destinations';
+import { openTemplate } from '@/lib/trip/generate';
 import PlannerClient from './PlannerClient';
 import { pageMetadata } from '@/lib/seo/site';
 
@@ -8,6 +10,17 @@ export const metadata: Metadata = pageMetadata({
   title: 'מתכנן מסלולים | טיול+',
   noindex: true,
 });
+
+/**
+ * Ready-made routes that open shorter than the curated one unless kosher is on,
+ * so the card states the number of days the visitor gets.
+ */
+const SHORTER_WITHOUT_KOSHER = Object.fromEntries(
+  destinations
+    .map((d) => [d.slug, openTemplate(d).days.length, d.itinerary.length] as const)
+    .filter(([, opens, curated]) => opens < curated)
+    .map(([slug, opens]) => [slug, opens]),
+);
 
 export default async function PlannerPage({
   searchParams,
@@ -29,5 +42,5 @@ export default async function PlannerPage({
     made, and one that "build my trip" would quietly act on.
   */
   const initial = summaries.find((d) => d.slug === dest)?.slug ?? '';
-  return <PlannerClient summaries={summaries} initialSlug={initial} />;
+  return <PlannerClient summaries={summaries} shorterDays={SHORTER_WITHOUT_KOSHER} initialSlug={initial} />;
 }

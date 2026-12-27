@@ -5,7 +5,7 @@ import { clientIdHeader } from '@/lib/clientId';
 import type { DestinationSummary } from '@/lib/types';
 import type { Trip, WizardPrefs } from '@/lib/trip/types';
 import { useTrip } from '@/lib/trip/TripContext';
-import { tripFromTemplate } from '@/lib/trip/generate';
+import { openTemplate } from '@/lib/trip/generate';
 // The template is based on one city's curated itinerary - loaded on click, so the
 // screen carries the catalog neither as HTML nor as JS.
 import { fetchCities } from '@/lib/trip/cityData';
@@ -36,9 +36,12 @@ function writeTripParam(id: string | null) {
  */
 export default function PlannerClient({
   summaries,
+  shorterDays,
   initialSlug,
 }: {
   summaries: DestinationSummary[];
+  /** Ready-made routes with fewer days when kosher is off, by destination */
+  shorterDays: Record<string, number>;
   initialSlug: string;
 }) {
   const trip = useTrip();
@@ -94,6 +97,7 @@ export default function PlannerClient({
     return (
       <Onboarding
         summaries={summaries}
+        shorterDays={shorterDays}
         initialSlug={initialSlug}
         onDone={(ack) => {
           setAiAck(ack ?? null);
@@ -138,11 +142,14 @@ type Party = 'couple' | 'family' | 'friends' | 'solo';
 
 function Onboarding({
   summaries,
+  shorterDays,
   initialSlug,
   onDone,
   onCancel,
 }: {
   summaries: DestinationSummary[];
+  /** Ready-made routes with fewer days when kosher is off, by destination */
+  shorterDays: Record<string, number>;
   initialSlug: string;
   onDone: (ack?: string | null) => void;
   onCancel?: () => void;
@@ -414,7 +421,7 @@ function Onboarding({
                 // Kashrut comes from the toggle chosen above - with no choice there are no kosher places
                 const [full] = await fetchCities([d.slug]);
                 if (!full) return;
-                trip.createTripFrom(tripFromTemplate(full, { kosher: prefs.kosherOnly }));
+                trip.createTripFrom(openTemplate(full, { kosher: prefs.kosherOnly }));
                 onDone();
               }}
               className={`card-pop w-36 shrink-0 rounded-2xl bg-shell p-4 text-start ring-1 transition ${
@@ -423,7 +430,7 @@ function Onboarding({
             >
               <div><Flag flag={d.flag} label={d.name} size="lg" /></div>
               <div className="mt-1 truncate font-bold text-night">{d.name}</div>
-              <div className="text-xs font-medium text-night/65">{d.days} ימים</div>
+              <div className="text-xs font-medium text-night/65">{(!prefs.kosherOnly && shorterDays[d.slug]) || d.days} ימים</div>
             </button>
           ))}
           <button

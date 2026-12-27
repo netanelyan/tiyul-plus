@@ -244,16 +244,21 @@ export function tripFromTemplate(
 }
 
 /**
+ * The curated route with the days that have no stops left out. Kosher stops are
+ * opt-in, so London's fifth day (Golders Green, all of it kosher) comes out of
+ * the template empty, and an empty day on the map reads as a broken plan.
+ */
+export function openTemplate(dest: Destination, opts?: { kosher?: boolean; days?: number }): Trip {
+  const built = tripFromTemplate(dest, opts);
+  return { ...built, days: built.days.filter((d) => d.placeIds.length > 0) };
+}
+
+/**
  * The destination's curated route as a trip: the whole of it for the destination
  * page's main button, or its first `days` for an itinerary page. The name states
  * the number of days the trip really has.
- *
- * Days left with no stops are dropped. Kosher stops are opt-in, so London's
- * fifth day (Golders Green, all of it kosher) comes out of the template empty,
- * and an empty day on the map reads as a broken plan.
  */
 export function fullRouteTrip(dest: Destination, days?: number): Trip {
-  const built = tripFromTemplate(dest, { days });
-  const kept = built.days.filter((d) => d.placeIds.length > 0);
-  return { ...built, days: kept, name: `מסלול ${daysHe(kept.length)} ${inHe(dest.name)}` };
+  const built = openTemplate(dest, { days });
+  return { ...built, name: `מסלול ${daysHe(built.days.length)} ${inHe(dest.name)}` };
 }

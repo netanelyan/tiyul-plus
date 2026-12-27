@@ -8,7 +8,7 @@ import test from 'node:test';
 import { destinations } from '@/data/destinations';
 import { daysHe } from '@/lib/duration';
 import { allItineraryPages, toDestLike } from '@/lib/seo/itineraries';
-import { fullRouteTrip } from './generate';
+import { fullRouteTrip, openTemplate, tripFromTemplate } from './generate';
 
 const dest = (slug: string) => destinations.find((d) => d.slug === slug)!;
 
@@ -34,6 +34,19 @@ test('no destination opens with an empty day, and the name states the real lengt
 test('London: the all-kosher fifth day is left out rather than opened empty', () => {
   assert.equal(dest('london').itinerary.length, 5);
   assert.equal(fullRouteTrip(dest('london')).days.length, 4);
+});
+
+test('a ready-made planner route never opens an empty day, with kosher on or off', () => {
+  for (const d of destinations)
+    for (const kosher of [false, true]) {
+      const trip = openTemplate(d, { kosher });
+      assert.ok(trip.days.length > 0 && trip.days.every((x) => x.placeIds.length > 0), `${d.slug} ${kosher}`);
+      assert.equal(trip.name, tripFromTemplate(d).name);
+    }
+  assert.equal(openTemplate(dest('london')).days.length, 4);
+  assert.equal(openTemplate(dest('london'), { kosher: true }).days.length, 5);
+  const planner = readFileSync('src/app/planner/PlannerClient.tsx', 'utf8');
+  assert.match(planner, /createTripFrom\(openTemplate\(full/);
 });
 
 test('every length an itinerary page can have opens with no empty day, named by its real length', () => {
