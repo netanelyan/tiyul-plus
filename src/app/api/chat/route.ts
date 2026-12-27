@@ -77,7 +77,7 @@ import { interestsOfConversation } from '@/lib/interests';
 import { exploreDestination, type ExploreScope } from '@/lib/explore/resolver';
 import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
 import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
-import { answerSummary, settleAnswer } from '@/lib/server/draftAnswer';
+import { answerSummary, buttonWorks, settleAnswer } from '@/lib/server/draftAnswer';
 import { BUILD_ANYWAY, severeAmong } from '@/lib/severeWarnings';
 import {
   confirmedInstruction,
@@ -1836,7 +1836,11 @@ async function runAgent(
     and the buttons go out only when they answer the question that is on screen.
   */
   const followUp =
-    draftBuilt && working ? draftFollowUp(statedBrief(messages, working), working.days.length, wantsRelaxed(messages, working)) : null;
+    draftBuilt && working
+      ? draftFollowUp(statedBrief(messages, working), working.days.length, wantsRelaxed(messages, working), (reply) =>
+          buttonWorks(working!, messages, reply, explored),
+        )
+      : null;
   if (followUp) {
     const asked = full.includes('?');
     const text = [followUp.assumptions, asked ? '' : followUp.question].filter(Boolean).join(' ');

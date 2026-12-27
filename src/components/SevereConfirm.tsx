@@ -30,10 +30,10 @@ export default function SevereConfirm() {
 
   useEffect(() => {
     if (!confirmLevel4On()) return;
-    registerSevereAsk(async (slugs) => {
-      let texts: string[] = [];
+    registerSevereAsk(async (slugs, given) => {
+      let texts: string[] = given;
       try {
-        texts = (await fetchCities(slugs)).flatMap((c) => c.travelNotice ?? []);
+        if (slugs.length > 0) texts = [...given, ...(await fetchCities(slugs)).flatMap((c) => c.travelNotice ?? [])];
       } catch {
         /* without the warning there is nothing to agree to */
       }

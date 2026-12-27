@@ -70,101 +70,223 @@ const sameStops = (a: Trip, b: Trip): boolean =>
   JSON.stringify(a.days.map((d) => [d.citySlug, d.placeIds])) ===
   JSON.stringify(b.days.map((d) => [d.citySlug, d.placeIds]));
 
+/* ---------- What a button is about ---------- */
+
+/** Which places answer this message. Null when it is not about a kind of place. */
+function kindWanted(text: string): ((p: Place) => boolean) | null {
+  const tests: ((p: Place) => boolean)[] = [];
+  const tagged = (p: Place, ...tags: string[]) => (p.tags ?? []).some((t) => tags.includes(t));
+  if (/אוכל|קולינר|מסעד/.test(text)) {
+    tests.push((p) => (isEating(p.category) || p.category === 'market' || tagged(p, 'foodie')) && (p.rating ?? 4) >= 4);
+  }
+  if (/היסטור|עתיק|מורשת|אמנות|מוזיאו|תרבות/.test(text)) {
+    tests.push((p) => p.category === 'historic' || p.category === 'museum' || tagged(p, 'history', 'art'));
+  }
+  if (/טבע|נוף|נופים|פארק|הליכ/.test(text)) {
+    tests.push((p) => p.category === 'nature' || p.category === 'viewpoint' || tagged(p, 'outdoors'));
+  }
+  if (/משפח|ילד|תינוק/.test(text)) tests.push((p) => tagged(p, 'families'));
+  if (/חבר/.test(text)) tests.push((p) => tagged(p, 'nightlife', 'foodie'));
+  const rest = targetTagsFromPreferences({ interests: [text] });
+  if (tests.length === 0 && rest.size > 0) tests.push((p) => tagged(p, ...rest));
+  return tests.length > 0 ? (p) => tests.some((t) => t(p)) : null;
+}
+
+const RELAXED = 3;
+const NORMAL = 4;
+const PACKED = 6;
+/** How far from the day's other stops a place may be to join it */
+const NEARBY_KM = 5;
+
+/** Did the trip change the way this answer asks? Any change will do for an answer about nothing we know. */
+function answered(before: Trip, after: Trip, text: string, placeOf: (id: string) => Place | undefined): boolean {
+  const days = requestedDays(text);
+  if (days !== null) return after.days.length === days;
+  const had = before.days.flatMap((d) => d.placeIds);
+  const has = after.days.flatMap((d) => d.placeIds);
+  const pace = statedPace(text);
+  if (pace) return pace === 'relaxed' ? has.length < had.length : has.length > had.length;
+  const kind = kindWanted(text);
+  if (kind) {
+    if (/משפח|ילד|תינוק/.test(text) && has.length < had.length && has.every((id) => had.includes(id))) return true;
+    return has.some((id) => {
+      const p = had.includes(id) ? undefined : placeOf(id);
+      return p !== undefined && kind(p);
+    });
+  }
+  if (/לבד|סולו/.test(text)) return had.some((id) => !has.includes(id) && placeOf(id)?.tags?.includes('romantic'));
+  return !sameStops(before, after);
+}
+
+const cityIn = (explored: Destination[]) => (slug: string) =>
+  destinations.find((d) => d.slug === slug) ?? explored.find((d) => d.slug === slug);
+
 export function settleAnswer(before: Trip, got: Trip | null, messages: Message[], explored: Destination[] = []): Trip {
   const text = lastText(messages);
-  const cityOf = (slug: string) => destinations.find((d) => d.slug === slug) ?? explored.find((d) => d.slug === slug);
+  const cityOf = cityIn(explored);
+  const all = new Map([...before.days, ...(got?.days ?? [])].flatMap((d) => cityOf(d.citySlug)?.places ?? []).map((p) => [p.id, p]));
+  const placeOf = (id: string) => all.get(id);
   const kinds = refusedKinds(messages);
-  const start = got && got.days.length > 0 ? got : before;
-  const preferences = preferencesFrom(text, start.preferences);
+  const preferences = preferencesFrom(text, (got ?? before).preferences);
   const kosher = preferences.kosher === true;
-  const perDay = wantsRelaxed(messages, start) ? 3 : 4;
-
-  let days: TripDay[] = start.days;
-  const placesOf = (d: { citySlug: string }) => cityOf(d.citySlug)?.places ?? [];
-  const stopsOf = (d: TripDay) => d.placeIds.flatMap((id) => placesOf(d).find((p) => p.id === id) ?? []);
-  const spare = (slug: string): Place[] => {
-    const used = new Set(days.flatMap((d) => d.placeIds));
-    return placesOf({ citySlug: slug })
-      .filter(
-        (p) =>
-          !used.has(p.id) &&
-          !isKosher(p.category) &&
-          !isRefused(p, kinds) &&
-          !(kosher && isEating(p.category) && kosherStatusOf(p) !== 'kosher'),
-      )
-      .sort((a, b) => Number(Boolean(b.mustSee)) - Number(Boolean(a.mustSee)));
-  };
-  /** A day around the best unused place of the city and what is near it; empty when too little is left */
-  const freshStops = (slug: string): string[] => {
-    const [seed, ...rest] = spare(slug);
-    if (!seed || rest.length === 0) return [];
-    const near = rest.sort((a, b) => km(seed, a) - km(seed, b)).slice(0, Math.min(perDay, 3) - 1);
-    const meal = kosher
-      ? placesOf({ citySlug: slug })
-          .filter((p) => p.category === 'kosher-food' && !days.some((d) => d.placeIds.includes(p.id)))
-          .sort((a, b) => km(seed, a) - km(seed, b))[0]
-      : undefined;
-    return [seed, ...near, ...(meal ? [meal] : [])].map((p) => p.id);
-  };
-
-  /* ---------- The length: the one asked for, or the one there was ---------- */
+  const relaxed = wantsRelaxed(messages, got ?? before);
   const target = requestedDays(text) ?? before.days.length;
-  const count = (slug: string) => days.filter((d) => d.citySlug === slug).length;
-  days = days.map((d) => (d.placeIds.length > 0 ? d : { ...d, placeIds: freshStops(d.citySlug) }));
-  days = days.filter((d) => d.placeIds.length > 0);
-  while (days.length > target) {
-    // From the end, and from the city with the most days, so a city is dropped only when it must be
-    const most = Math.max(...days.map((d) => count(d.citySlug)));
-    const at = days.findLastIndex((d) => count(d.citySlug) === most);
-    days = days.filter((_, i) => i !== at);
-  }
-  while (days.length < target) {
-    const slug = [...new Set(days.map((d) => d.citySlug))].sort((a, b) => spare(b).length - spare(a).length)[0];
-    const placeIds = slug ? freshStops(slug) : [];
-    if (placeIds.length === 0) break;
-    const at = days.findLastIndex((d) => d.citySlug === slug);
-    days = [...days.slice(0, at + 1), { id: newId(), citySlug: slug, placeIds }, ...days.slice(at + 1)];
-  }
-  if (days.length === 0) return { ...before, preferences };
+  const counted = (ids: string[]) => ids.filter((id) => !isKosher(placeOf(id)?.category ?? 'attraction')).length;
 
-  const finish = (): Trip => {
-    const same = days === start.days;
-    const next = { ...start, id: before.id, createdAt: before.createdAt, days, preferences };
-    return tidyDraft(same ? next : { ...next, citySlugs: [...new Set(days.map((d) => d.citySlug))] }, messages, explored);
+  const spare = (days: TripDay[], slug: string): Place[] => {
+    const used = new Set(days.flatMap((d) => d.placeIds));
+    return (cityOf(slug)?.places ?? []).filter(
+      (p) =>
+        !used.has(p.id) &&
+        !isRefused(p, kinds) &&
+        !(preferences.party === 'family' && p.tags?.includes('nightlife') && !p.tags.includes('families')) &&
+        (kosher ? !isEating(p.category) || kosherStatusOf(p) === 'kosher' : !isKosher(p.category)) &&
+        p.category !== 'kosher-market',
+    );
   };
-  let after = finish();
-  if (requestedDays(text) !== null || !sameStops(before, after)) return after;
+  const mustFirst = (a: Place, b: Place) => Number(Boolean(b.mustSee)) - Number(Boolean(a.mustSee));
 
-  /* ---------- The model changed nothing: a small change of our own ---------- */
-  days = after.days;
-  const pace = statedPace(text);
-  const wanted = targetTagsFromPreferences({ party: preferences.party, interests: [text] });
-  const fits = (p: Place) => (p.tags ?? []).some((t) => wanted.has(t));
-  for (let i = 0; i < days.length; i++) {
-    const day = days[i];
-    const stops = stopsOf(day);
-    const near = (list: Place[]) =>
-      list
-        .map((p) => ({ p, far: Math.min(...stops.map((s) => km(s, p))) }))
-        .filter((x) => x.far <= 8)
-        .sort((a, b) => a.far - b.far)[0]?.p;
-    let ids = day.placeIds;
-    if (pace === 'relaxed' && stops.length > 2) {
-      const out = [...stops].reverse().find((p) => !p.mustSee && !isKosher(p.category));
-      if (out) ids = ids.filter((id) => id !== out.id);
-    } else if (pace === 'packed' && stops.length < 6) {
-      const add = near(spare(day.citySlug));
-      if (add) ids = [...ids, add.id];
-    } else if (!pace && wanted.size > 0) {
-      const add = near(spare(day.citySlug).filter(fits));
-      const out = [...stops].reverse().find((p) => !p.mustSee && !fits(p) && !isKosher(p.category));
-      if (add && out) ids = ids.map((id) => (id === out.id ? add.id : id));
-      else if (add && stops.length < perDay) ids = [...ids, add.id];
+  /** A day around the best unused place of the city and what is near it; empty when too little is left */
+  const freshStops = (days: TripDay[], slug: string): string[] => {
+    const left = spare(days, slug);
+    const [seed, ...rest] = left.filter((p) => !isKosher(p.category)).sort(mustFirst);
+    if (!seed || rest.length === 0) return [];
+    const byDistance = (a: Place, b: Place) => km(seed, a) - km(seed, b);
+    const meal = left.filter((p) => p.category === 'kosher-food').sort(byDistance)[0];
+    return [seed, ...rest.sort(byDistance).slice(0, RELAXED - 1), ...(meal ? [meal] : [])].map((p) => p.id);
+  };
+
+  /**
+   * One more day when the city has nothing left to add: the last stops of its fullest days
+   * move to a day of their own, and each of those days keeps at least two.
+   */
+  const spreadOut = (days: TripDay[]): TripDay[] => {
+    for (const slug of new Set(days.map((d) => d.citySlug))) {
+      const next = days.map((d) => ({ ...d, placeIds: [...d.placeIds] }));
+      const moved: string[] = [];
+      while (moved.length < 2) {
+        const from = next
+          .filter((d) => d.citySlug === slug && counted(d.placeIds) > 2)
+          .sort((a, b) => counted(b.placeIds) - counted(a.placeIds))[0];
+        const id = from?.placeIds.findLast((x) => !isKosher(placeOf(x)?.category ?? 'attraction'));
+        if (!from || !id) break;
+        from.placeIds = from.placeIds.filter((x) => x !== id);
+        moved.push(id);
+      }
+      if (moved.length < 2) continue;
+      const at = next.findLastIndex((d) => d.citySlug === slug);
+      return [...next.slice(0, at + 1), { id: newId(), citySlug: slug, placeIds: moved }, ...next.slice(at + 1)];
     }
-    if (ids !== day.placeIds) days = days.map((d, k) => (k === i ? { ...d, placeIds: ids } : d));
+    return days;
+  };
+
+  /** The length: the one asked for, or the one there was */
+  const fitLength = (from: TripDay[]): TripDay[] => {
+    let days = from;
+    const count = (slug: string) => days.filter((d) => d.citySlug === slug).length;
+    days = days.map((d) => (d.placeIds.length > 0 ? d : { ...d, placeIds: freshStops(days, d.citySlug) }));
+    days = days.filter((d) => d.placeIds.length > 0);
+    while (days.length > target) {
+      // From the end, and from the city with the most days, so a city is dropped only when it must be
+      const most = Math.max(...days.map((d) => count(d.citySlug)));
+      const at = days.findLastIndex((d) => count(d.citySlug) === most);
+      days = days.filter((_, i) => i !== at);
+    }
+    while (days.length < target) {
+      const slug = [...new Set(days.map((d) => d.citySlug))].sort((a, b) => spare(days, b).length - spare(days, a).length)[0];
+      const placeIds = slug ? freshStops(days, slug) : [];
+      if (placeIds.length === 0) {
+        const spread = spreadOut(days);
+        if (spread === days) break;
+        days = spread;
+        continue;
+      }
+      const at = days.findLastIndex((d) => d.citySlug === slug);
+      days = [...days.slice(0, at + 1), { id: newId(), citySlug: slug, placeIds }, ...days.slice(at + 1)];
+    }
+    return days;
+  };
+
+  /** The nearest thing to what was asked, one place a day, on the way and within the pace */
+  const adjust = (from: TripDay[]): TripDay[] => {
+    const days = [...from];
+    const pace = statedPace(text);
+    const kind = kindWanted(text);
+    const solo = !kind && /לבד|סולו/.test(text);
+    const limit = pace === 'packed' ? PACKED : relaxed ? RELAXED : NORMAL;
+    days.forEach((day, i) => {
+      const stops = day.placeIds.flatMap((id) => placeOf(id) ?? []);
+      const last = (test: (p: Place) => boolean) => [...stops].reverse().find((p) => !p.mustSee && !isKosher(p.category) && test(p));
+      if (pace === 'relaxed') {
+        const out = counted(day.placeIds) > 2 ? (last(() => true) ?? undefined) : undefined;
+        if (out) days[i] = { ...day, placeIds: day.placeIds.filter((id) => id !== out.id) };
+        return;
+      }
+      if (!pace && !kind && !solo) return;
+      const best = spare(days, day.citySlug)
+        .filter((p) => (kind ? kind(p) : !p.tags?.includes('romantic') && !isKosher(p.category)))
+        // A second kosher meal in one day is not what "good food" means
+        .filter((p) => !isKosher(p.category) || !stops.some((s) => isKosher(s.category)))
+        .map((p) => ({ p, far: Math.min(...stops.map((s) => km(s, p))) }))
+        .filter((x) => x.far <= NEARBY_KM)
+        .sort((a, b) => (b.p.rating ?? 4) - b.far * 0.3 - ((a.p.rating ?? 4) - a.far * 0.3))[0]?.p;
+      if (!best) {
+        // Nothing for children to add here, but a full day can be made lighter for them
+        const out = /משפח|ילד|תינוק/.test(text) && counted(day.placeIds) > RELAXED ? last((p) => !kind?.(p)) : undefined;
+        if (out) days[i] = { ...day, placeIds: day.placeIds.filter((id) => id !== out.id) };
+        return;
+      }
+      const romantic = (p: Place) => p.tags?.includes('romantic') === true;
+      const out = pace ? undefined : solo ? last(romantic) : last((p) => !kind?.(p));
+      if (solo && !out) return;
+      const room = isKosher(best.category) || counted(day.placeIds) < limit;
+      if (!out && !room) return;
+      const rest = stops.filter((p) => p.id !== (isKosher(best.category) ? undefined : out?.id));
+      // Where it adds the least walking
+      const cost = (at: number) =>
+        (rest[at - 1] ? km(rest[at - 1], best) : 0) +
+        (rest[at] ? km(best, rest[at]) : 0) -
+        (rest[at - 1] && rest[at] ? km(rest[at - 1], rest[at]) : 0);
+      const at = [...rest.keys(), rest.length].sort((a, b) => cost(a) - cost(b))[0];
+      const ids = rest.map((p) => p.id);
+      days[i] = { ...day, placeIds: [...ids.slice(0, at), best.id, ...ids.slice(at)] };
+    });
+    return days;
+  };
+
+  const finish = (from: Trip, days: TripDay[]): Trip => {
+    const next = { ...from, id: before.id, createdAt: before.createdAt, days, preferences };
+    const cities = [...new Set(days.map((d) => d.citySlug))];
+    return tidyDraft(cities.join() === from.citySlugs.join() ? next : { ...next, citySlugs: cities }, messages, explored);
+  };
+
+  /*
+    The model's plan when it does what was asked; the same plan with our own change when it
+    does not; and the plan that was on the screen with that change when even this fails. The
+    last one is what the button was tried on before it was offered.
+  */
+  const starts = got && got.days.length > 0 && got !== before ? [got, before] : [before];
+  let best: Trip | null = null;
+  for (const start of starts) {
+    const days = fitLength(start.days);
+    if (days.length === 0) continue;
+    const plain = finish(start, days);
+    if (answered(before, plain, text, placeOf)) return plain;
+    const changed = finish(start, adjust(plain.days));
+    if (answered(before, changed, text, placeOf)) return changed;
+    best ??= plain;
   }
-  after = finish();
-  return after;
+  return best ?? { ...before, preferences };
+}
+
+/**
+ * Would this button do anything? It is tried on the draft before it is offered, with no
+ * help from the model, so what is promised holds even when the model does nothing.
+ */
+export function buttonWorks(trip: Trip, messages: Message[], reply: string, explored: Destination[] = []): boolean {
+  const said = [...messages, { role: 'user', content: reply }];
+  const places = new Map(trip.days.flatMap((d) => cityIn(explored)(d.citySlug)?.places ?? []).map((p) => [p.id, p]));
+  return answered(trip, settleAnswer(trip, null, said, explored), reply, (id) => places.get(id));
 }
 
 /** What changed, from the two trips. When nothing did, it says that. */
@@ -186,11 +308,16 @@ export function answerSummary(before: Trip, after: Trip, messages: Message[], ex
       ? `ביקשתם ${daysText(asked)}, אבל אין לי במאגר מספיק מקומות ליותר מזה.`
       : '',
     added.length > 0 ? `הוספתי את ${some(added)}.` : '',
-    removed.length > 0 ? `הורדתי את ${some(removed)}.` : '',
+    removed.length > 0
+      ? `הורדתי את ${some(removed)}${added.length === 0 && /משפח|ילד|תינוק/.test(lastText(messages)) ? ', כדי שהימים יהיו קלים יותר עם ילדים' : ''}.`
+      : '',
   ].filter(Boolean);
   if (added.length === 0 && removed.length === 0 && !sameStops(before, after) && lines.length === 0) {
     lines.push('סידרתי מחדש את העצירות בין הימים. המקומות עצמם נשארו.');
   }
+  // The same line the first draft carries when a kosher restaurant is in it
+  const meal = all.some((p) => isKosher(p.category) && has.includes(p.id) && !had.includes(p.id));
+  if (meal) lines.push('לפני שהולכים למסעדה כשרה, ודאו מולה שהתעודה בתוקף.');
   if (lines.length > 0) return lines.join(' ');
   return JSON.stringify(before.preferences ?? {}) !== JSON.stringify(after.preferences ?? {})
     ? 'רשמתי את זה, והמסלול נשאר כמו שהיה. אם יש יום שתרצו לשנות, כתבו לי איזה.'

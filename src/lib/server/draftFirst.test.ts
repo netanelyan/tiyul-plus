@@ -12,7 +12,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { POST as generate } from '@/app/api/generate-trip/route';
 import { BUILD_ANYWAY, CONFIRM_LEVEL_4, OTHER_PLACE, SEVERE_SLUGS, setConfirmLevel4ForTest, severeAmong } from '@/lib/severeWarnings';
-import { answerSummary, requestedDays, settleAnswer } from './draftAnswer';
+import { answerSummary, buttonWorks, requestedDays, settleAnswer } from './draftAnswer';
+import { importWarnings, severeCountriesOf } from './severeMap';
+import outlines from '@/data/severeOutlines.json' with { type: 'json' };
 import { POST } from '@/app/api/chat/route';
 import { countries } from '@/data/countries';
 import { GET as getCities } from '@/app/api/cities/route';
@@ -37,6 +39,7 @@ import {
   destinationGiven,
   draftFollowUp,
   firstDraftBlock,
+  statedBrief,
   namedPlaces,
   wantsDraft,
 } from './firstDraft';
@@ -161,7 +164,8 @@ test('"3 days in Rome" becomes a trip in one call, with the assumptions and one 
   assert.match(turn.text, /^הנה טיוטה: 3 ימים ברומא, 3 עצירות\. פותחים עם .+ ומסיימים עם .+\./);
   assert.ok(turn.text.endsWith('בינתיים הלכתי על זוג וקצב בינוני. מי נוסע?'), turn.text);
   assert.equal(turn.text.split('?').length - 1, 1, 'one question');
-  assert.deepEqual(turn.replies, ['משפחה עם ילדים', 'כמה חברים', 'נוסעים לבד']);
+  // "Travelling alone" would change nothing in this trip, so it is not offered
+  assert.deepEqual(turn.replies, ['משפחה עם ילדים', 'כמה חברים']);
   assert.equal(turn.trip?.preferences?.party, undefined, 'an assumption is not stored as a preference');
 });
 
@@ -669,15 +673,128 @@ test('on: the quick planner refuses on the server until the warning was confirme
     assert.equal((await post({})).status, 200);
   }));
 
+test('an imported map: each point is placed in its country, and near a border it is not guessed', () => {
+  const at = (lat: number, lng: number) => severeCountriesOf([{ lat, lng }]);
+  assert.deepEqual(at(30.3285, 35.4444), ['JO'], 'Petra');
+  assert.deepEqual(at(29.527, 35.007), ['JO'], 'Aqaba');
+  assert.deepEqual(at(28.5091, 34.5136), ['EG'], 'the beach in Dahab');
+  assert.deepEqual(at(41.0086, 28.9802), ['TR'], 'Istanbul');
+  assert.deepEqual(at(3.1579, 101.7116), ['MY'], 'Kuala Lumpur');
+  for (const [lat, lng, name] of [
+    [29.5581, 34.9482, 'Eilat'], [29.5038, 34.9177, 'the Coral Beach in Eilat'], [33.2796, 35.5786, 'Metula'], [33.093, 35.105, 'Rosh HaNikra'],
+    [32.9925, 35.6906, 'Katzrin'], [31.7767, 35.2345, 'Jerusalem'], [1.4437, 103.7858, 'north Singapore'],
+    [36.4412, 28.2225, 'Rhodes'], [41.9028, 12.4964, 'Rome'], [35.1856, 33.3823, 'Nicosia'], [13.7563, 100.5018, 'Bangkok'],
+  ] as const) {
+    assert.deepEqual(at(lat, lng), [], name);
+  }
+  assert.deepEqual(severeCountriesOf([{ lat: 41.9, lng: 12.5 }, { lat: 30.3285, lng: 35.4444 }]), ['JO']);
+  // A country that joins level 4 needs an outline: scripts/build-severe-outlines.mjs
+  const level4 = Object.entries(official.nsc.countries).filter(([, v]) => v.level.includes(4)).map(([iso]) => iso);
+  assert.deepEqual(level4.filter((iso) => !(iso in outlines)), []);
+});
+
+test('the import answers with the warnings only when the switch is on', () => {
+  const points = [{ lat: 30.3285, lng: 35.4444 }];
+  assert.deepEqual(importWarnings(points), []);
+  setConfirmLevel4ForTest(true);
+  try {
+    assert.match(importWarnings(points)[0], /^ירדן: .*ברמה 4/);
+    assert.deepEqual(importWarnings([{ lat: 41.9, lng: 12.5 }]), []);
+  } finally {
+    setConfirmLevel4ForTest(null);
+  }
+});
+
 test('every button that puts a place into a trip asks first', () => {
   const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && !f.endsWith('TripContext.tsx'));
   const opens = files.filter((f) => /createTripFrom\(|\.addDay\(slug\)|addPlace\(citySlug/.test(readFileSync(`src/${f}`, 'utf8')));
   assert.ok(opens.length >= 9);
+  opens.push('components/ImportMapModal.tsx');
   for (const f of opens) {
-    // An imported Google map is the visitor's own list of points, not one of our destinations
-    if (f.endsWith('StartClient.tsx')) continue;
     assert.match(readFileSync(`src/${f}`, 'utf8'), /await confirmSevere\(/, f);
   }
+});
+
+test('every button offered, on every catalog destination, changes the trip and keeps it valid', () => {
+  const contexts: [string, boolean][] = [
+    ['מסלול ב', false],
+    ['4 ימים ב', false],
+    ['4 ימים, זוג, ב', false],
+    ['4 ימים עם תינוק ב', false],
+    ['4 ימים, זוג, ב', true],
+    ['4 ימים, זוג, אוהבים אוכל, בלי מוזיאונים, ב', false],
+  ];
+  const wrong: string[] = [];
+  let offered = 0;
+  for (const d of destinations) {
+    const sights = d.places
+      .filter((p) => !p.category.startsWith('kosher'))
+      .sort((a, z) => Number(Boolean(z.mustSee)) - Number(Boolean(a.mustSee)));
+    // Shaped like a model draft: the best known places first, four a day
+    const days = [0, 1, 2, 3]
+      .map((i) => ({ id: `d${i}`, citySlug: d.slug, placeIds: sights.slice(i * 4, i * 4 + 4).map((p) => p.id) }))
+      .filter((x) => x.placeIds.length > 0);
+    const placeOf = (id: string) => d.places.find((p) => p.id === id);
+    const busiest = (t: Trip) =>
+      Math.max(...t.days.map((x) => x.placeIds.filter((id) => !placeOf(id)?.category.startsWith('kosher')).length));
+    for (const [say, kosher] of contexts) {
+      const asked: Msg[] = [user(`${say}${d.name}`)];
+      const before = tidyDraft(
+        { id: 't', name: d.name, citySlugs: [d.slug], days, createdAt: 1, ...(kosher ? { preferences: { kosher } } : {}) },
+        asked,
+      );
+      const next = draftFollowUp(statedBrief(asked, before), before.days.length, wantsRelaxed(asked, before), (r) =>
+        buttonWorks(before, asked, r),
+      );
+      for (const reply of next?.replies ?? []) {
+        offered++;
+        const said: Msg[] = [...asked, { role: 'assistant', content: next!.question }, user(reply)];
+        // What the model may send back: nothing, the same trip shuffled, or most of it lost
+        for (const got of [null, { ...before, days: [...before.days].reverse() }, { ...before, days: before.days.slice(0, 1) }]) {
+          const after = settleAnswer(before, got, said);
+          const ids = after.days.flatMap((x) => x.placeIds);
+          const relaxed = wantsRelaxed(said, after);
+          const limit = /עמוס/.test(reply) ? 6 : relaxed ? 3 : 4;
+          const faults = [
+            after.days.length !== (requestedDays(reply) ?? before.days.length) && 'days',
+            after.days.some((x) => x.placeIds.length === 0) && 'empty day',
+            new Set(ids).size !== ids.length && 'a place twice',
+            ids.some((id) => !placeOf(id)) && 'unknown place',
+            busiest(after) > limit && 'pace',
+            !answersDraft(said, before) && 'not recognised',
+            /נשאר כמו שהיה/.test(answerSummary(before, after, said)) && 'nothing changed',
+            kosher &&
+              ids.some((id) => !before.days.some((x) => x.placeIds.includes(id)) && ['cafe', 'food'].includes(placeOf(id)!.category) && placeOf(id)!.kosherStatus !== 'kosher') &&
+              'not kosher',
+          ].filter(Boolean);
+          if (faults.length > 0) wrong.push(`${d.slug} "${reply}": ${faults.join(', ')}`);
+        }
+      }
+    }
+  }
+  assert.ok(offered > destinations.length * 6, `${offered} buttons`);
+  assert.deepEqual(wrong, []);
+});
+
+test('good food for a trip with a baby brings food in, within three stops a day', () => {
+  const lisbon = destinations.find((d) => d.slug === 'lisbon')!;
+  const food = (id: string) => {
+    const p = lisbon.places.find((x) => x.id === id)!;
+    return ['cafe', 'food', 'market'].includes(p.category) || p.tags?.includes('foodie');
+  };
+  const sights = lisbon.places.filter((p) => !p.category.startsWith('kosher') && !food(p.id));
+  const before: Trip = {
+    ...draft,
+    citySlugs: ['lisbon'],
+    days: [0, 1].map((i) => ({ id: `l${i}`, citySlug: 'lisbon', placeIds: sights.slice(i * 3, i * 3 + 3).map((p) => p.id) })),
+  };
+  const asked: Msg[] = [user('יומיים בליסבון, זוג עם תינוק')];
+  assert.ok(buttonWorks(before, asked, 'אוכל טוב'));
+  const said: Msg[] = [...asked, { role: 'assistant', content: DRAFT_QUESTIONS.interests }, user('אוכל טוב')];
+  const after = settleAnswer(before, null, said);
+  assert.ok(after.days.some((d) => d.placeIds.some(food)));
+  assert.ok(after.days.every((d) => d.placeIds.length <= 3));
+  assert.match(answerSummary(before, after, said), /^הוספתי את /);
 });
 
 test('every button we offer is recognised as an answer', () => {

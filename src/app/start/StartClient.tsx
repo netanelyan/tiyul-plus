@@ -7,6 +7,7 @@ import { useTrip } from '@/lib/trip/TripContext';
 import { buildTripFromImport, looksLikeMyMaps } from '@/lib/trip/importedTrip';
 import { saveExplored } from '@/lib/explore/storage';
 import { authHeader } from '@/lib/auth/client';
+import { confirmSevere } from '@/lib/severeWarnings';
 import type { Destination } from '@/lib/types';
 import QuizWizard from './QuizWizard';
 
@@ -51,8 +52,12 @@ export default function StartClient({ cities }: { cities: CityOption[] }) {
           headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
           body: JSON.stringify({ url }),
         });
-        const data = (await res.json()) as { destination?: Destination; error?: string };
+        const data = (await res.json()) as { destination?: Destination; warnings?: string[]; error?: string };
         if (data.destination) {
+          if (data.warnings && !(await confirmSevere([], data.warnings))) {
+            setLinkMsg(null);
+            return;
+          }
           saveExplored(data.destination);
           const imported = buildTripFromImport(data.destination);
           trip.createTripFrom(imported);

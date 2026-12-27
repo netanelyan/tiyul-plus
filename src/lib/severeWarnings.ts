@@ -7,7 +7,8 @@
  *
  * When it is on, nothing puts such a place into a trip before the visitor has read the
  * warning and tapped "build anyway": the chat and `/api/generate-trip` refuse on the server,
- * and every button that opens a ready-made trip asks first (`SevereConfirm`).
+ * and every button that opens a ready-made trip asks first (`SevereConfirm`). A map imported
+ * from Google comes back from the server with the warnings of the countries it is in.
  *
  * Safe to import in the browser: it holds slugs only, never the catalog or the texts.
  */
@@ -43,7 +44,7 @@ export const severeAmong = (slugs: readonly string[], already: readonly string[]
 
 /* ---------- Asking, in the browser ---------- */
 
-type Ask = (slugs: string[]) => Promise<boolean>;
+type Ask = (slugs: string[], notices: string[]) => Promise<boolean>;
 let ask: Ask | null = null;
 /** The dialog in the layout registers itself here */
 export const registerSevereAsk = (fn: Ask | null) => {
@@ -51,5 +52,5 @@ export const registerSevereAsk = (fn: Ask | null) => {
 };
 
 /** True when the trip may open. With no dialog on the page the answer is no. */
-export const confirmSevere = async (slugs: string[]): Promise<boolean> =>
-  slugs.length === 0 || (ask ? ask(slugs) : false);
+export const confirmSevere = async (slugs: string[], notices: string[] = []): Promise<boolean> =>
+  (slugs.length === 0 && notices.length === 0) || (ask ? ask(slugs, notices) : false);

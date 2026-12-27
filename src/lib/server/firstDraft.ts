@@ -544,7 +544,12 @@ export interface DraftFollowUp {
  * changes the plan: how long, who, then taste. The buttons are only answers that
  * change something - "yes, a couple" would pay for a turn that does nothing.
  */
-export function draftFollowUp(stated: StatedBrief, days: number, relaxed = false): DraftFollowUp | null {
+export function draftFollowUp(
+  stated: StatedBrief,
+  days: number,
+  relaxed = false,
+  works: (reply: string) => boolean = () => true,
+): DraftFollowUp | null {
   const parts = [
     stated.length ? '' : daysText(days),
     stated.party ? '' : 'זוג',
@@ -553,28 +558,20 @@ export function draftFollowUp(stated: StatedBrief, days: number, relaxed = false
   const list = parts.length > 0 ? listHe(parts) : '';
   const assumptions = list ? `בינתיים הלכתי על ${list}.` : '';
 
-  if (!stated.length) {
-    const options = [days - 1, days + 1, days + 3].filter((n) => n >= 2 && n <= 21);
-    return { assumptions, question: DRAFT_QUESTIONS.length, replies: options.map(daysText) };
-  }
-  if (!stated.party) {
-    return {
-      assumptions,
-      question: DRAFT_QUESTIONS.party,
-      replies: ['משפחה עם ילדים', 'כמה חברים', 'נוסעים לבד'],
-    };
-  }
-  if (!stated.interests) {
-    return {
-      assumptions,
-      question: DRAFT_QUESTIONS.interests,
-      replies: ['אוכל טוב', 'היסטוריה ואמנות', stated.pace || relaxed ? 'טבע ונופים' : 'קצב רגוע יותר'],
-    };
-  }
-  if (!stated.pace) {
-    return { assumptions, question: DRAFT_QUESTIONS.pace, replies: ['יותר רגוע', 'יותר עמוס'] };
-  }
-  return null;
+  // Every button was tried on this trip first; one that would change nothing is not shown
+  const ask = (question: string, options: string[]): DraftFollowUp | null => {
+    const replies = options.filter(works).slice(0, 3);
+    return replies.length > 0 ? { assumptions, question, replies } : null;
+  };
+  const calmer = stated.pace || relaxed ? [] : ['קצב רגוע יותר'];
+  const next =
+    (stated.length
+      ? null
+      : ask(DRAFT_QUESTIONS.length, [days - 1, days + 1, days + 3].filter((n) => n >= 2 && n <= 21).map(daysText))) ??
+    (stated.party ? null : ask(DRAFT_QUESTIONS.party, ['משפחה עם ילדים', 'כמה חברים', 'נוסעים לבד'])) ??
+    (stated.interests ? null : ask(DRAFT_QUESTIONS.interests, ['אוכל טוב', 'היסטוריה ואמנות', ...calmer, 'טבע ונופים'])) ??
+    (stated.pace ? null : ask(DRAFT_QUESTIONS.pace, ['יותר רגוע', 'יותר עמוס']));
+  return next ?? (assumptions ? { assumptions, question: '', replies: [] } : null);
 }
 
 /** Appended to the result of the build when the model does get a second round */

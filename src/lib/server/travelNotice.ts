@@ -145,6 +145,10 @@ export const tripNotices = (slugs: string[]): string[] => [
   ...new Set(slugs.flatMap((s) => travelNotice(s) ?? [])),
 ];
 
+/** The level 4 warning of a country that is known only by its code (an imported map) */
+export const level4Notice = (iso: string): string =>
+  `${NSC[iso].name}: לפי המטה לביטחון לאומי יש כאן אזהרת מסע ברמה 4, הרמה הגבוהה ביותר: ${quote(NSC[iso].text)}. ${CHECKED}. ${CHECK_WARNINGS}`;
+
 /* ---------- Which places may not be explored into a trip ---------- */
 
 /** Israeli law, which is not a warning level: entry without a permit is an offence */
