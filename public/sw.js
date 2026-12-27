@@ -34,6 +34,17 @@ const ASSETS = `tiyul-assets-${VERSION}`; // _next/static, fonts, icons
 const PHOTOS = `tiyul-photos-${VERSION}`; // photos already seen
 const DATA = `tiyul-data-${VERSION}`; // /api/cities only
 
+/*
+ * connect-src fingerprint: 1314b5227076
+ *
+ * An installed worker keeps the Content-Security-Policy it was installed with,
+ * and the browser replaces it only when the bytes of this file change. A policy
+ * fix alone never reaches it: photos were allowed in next.config.ts on
+ * 2026-12-10, and on 2026-12-27 a worker installed before that was still
+ * answering every photo with an error. So every connect-src change must change
+ * this line; swCsp.test.ts fails until it does and prints the new value.
+ */
+
 /** Photo ceiling: ~300 card-sized photos are tens of MB, and that is the limit */
 const MAX_PHOTOS = 300;
 
