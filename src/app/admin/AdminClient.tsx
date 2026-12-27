@@ -266,9 +266,10 @@ function UserCard({
   const [grantPlan, setGrantPlan] = useState<PaidPlan>('premium');
   const [note, setNote] = useState('');
 
-  const lookup = async () => {
+  /** `keepMsg`: after an action, so that reading the account again does not wipe what the action said. */
+  const lookup = async (keepMsg = false) => {
     setBusy(true);
-    setMsg(null);
+    if (!keepMsg) setMsg(null);
     const { ok, data } = await api('/api/admin/user', {
       method: 'POST',
       body: JSON.stringify({ email }),
@@ -305,7 +306,7 @@ function UserCard({
           ? `${granted} עד ${hebrewDate(d.until)}.`
           : `${granted} ללא תאריך סיום.`,
     );
-    void lookup();
+    void lookup(true);
   };
 
   const setRole = async (next: Role) => {
@@ -328,7 +329,7 @@ function UserCard({
       return;
     }
     setMsg(next === 'admin' ? 'התפקיד עודכן לאדמין.' : 'התפקיד הוחזר למשתמש רגיל.');
-    void lookup();
+    void lookup(true);
   };
 
   return (
