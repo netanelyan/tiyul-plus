@@ -75,7 +75,7 @@ function authorized(req: Request): boolean {
 
 async function handle(req: Request): Promise<Response> {
   if (!authorized(req)) return notFound();
-  alertIfWarningsAge();
+  void alertIfWarningsAge();
   if (!process.env.ANTHROPIC_API_KEY) return skip('no_key');
 
   /*

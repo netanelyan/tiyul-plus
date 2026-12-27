@@ -14,7 +14,7 @@ import {
   statesParty,
   statesTripLength,
 } from '@/lib/server/tripBrief';
-import { MAX_TRIP_DAYS, allKnown, isKnownWord, lengthOf, requestedDays, tokensOf } from '@/lib/server/plainText';
+import { MAX_TRIP_DAYS, allKnown, isKnownWord, lengthOf, rangeNote, rawTokensOf, requestedDays, tokensOf } from '@/lib/server/plainText';
 import type { Trip } from '@/lib/trip/types';
 
 /**
@@ -234,6 +234,47 @@ const PERSONAL = new Set(
   'אני אנחנו רוצה רוצים רוצות בא לי לנו אשמח נשמח שלי שלנו היי הי שלום אהלן תודה חבר חברה'.split(' ').map(normalizeName),
 );
 
+const wordSet = (list: string) => new Set(list.split(' ').map(normalizeName));
+/** Words that make a message a request for a trip, and not news about somebody */
+const REQUEST = wordSet(
+  'טיול טיולים מסלול חופשה חופש נופש רוצה רוצים רוצות בא תבנה תבני תבנו בנה בני בנו לבנות תכנן תכנני תכננו לתכנן תכין תכיני תכינו מחפש מחפשת מחפשים מתכנן מתכננת מתכננים לטוס לנסוע לטייל לצאת אפשר בבקשה אשמח נשמח סופש',
+);
+const SPEAKER = wordSet('אני אנחנו');
+const PEOPLE = wordSet('אשתי בעלי אמא אבא הורים סבא סבתא חבר חברה חברים חברות ילד ילדה ילדים ילדות משפחה בן בת שלי שלנו שנינו שלושתנו כולנו');
+const LIKES = wordSet('אוהב אוהבת אוהבים');
+/** "Greece is beautiful" is an opinion */
+const OPINION = wordSet('יפה טוב טובות רומנטי רומנטית כיף כיפי כיפית זול גדול גדולים קטן קטנה');
+const bare = (w: string) => w.replace(/^ו?ה?/, '');
+const isOne = (set: Set<string>, w: string | undefined) => w !== undefined && (set.has(w) || set.has(bare(w)));
+
+/**
+ * Does the sentence tell where somebody is, or what they like, more than ask for a trip?
+ * "We are in London" and "she loves Greece" are made only of words the server knows.
+ */
+function tellsAboutSomeone(text: string): boolean {
+  const { hits, words, used } = readPlaces(text);
+  const others = words.filter((_, i) => !used.has(i));
+  const asks = others.some((w) => isOne(REQUEST, w));
+  const raw = rawTokensOf(text);
+  return hits.some(({ at, prefix }) => {
+    const before = words.slice(0, at);
+    const last = before[before.length - 1];
+    if (last === normalizeName('את') || last === normalizeName('של')) return true;
+    if (!/[לב]/.test(prefix)) {
+      if (before.slice(-2).some((w) => isOne(LIKES, w))) return true;
+      const rest = others.filter((w) => !/^\d+$/.test(w));
+      return !asks && lengthOf(text) === null && rest.length > 0 && rest.every((w) => isOne(OPINION, w));
+    }
+    if (!prefix.includes('ב')) return false;
+    // "My wife in London", unless she is who they travel with
+    if (isOne(PEOPLE, last) && !before.some((w) => w === normalizeName('עם') || w === normalizeName('ועם'))) return true;
+    const speaker = before.findLastIndex((w) => isOne(SPEAKER, w));
+    if (speaker < 0) return false;
+    const between = before.slice(speaker + 1);
+    return !between.some((w) => isOne(REQUEST, w)) && lengthOf(raw.slice(speaker + 1, at).join(' ')) === null;
+  });
+}
+
 /**
  * Is it beyond doubt that this message asks for a trip to the places in it?
  *
@@ -253,11 +294,13 @@ export function unmistakable(text: string): boolean {
   if (!allKnown(others)) return false;
   const first = hits[0];
   const direction = /^ו?[לב]$/.test(first.prefix) || ['to', 'in'].includes(words[first.at - 1]);
-  if (hits.some((h) => !/^ו?[לבה]?$/.test(h.prefix))) return false;
+  if (hits.some((h) => !/^ו?[לבה]?$/.test(h.prefix)) || tellsAboutSomeone(text)) return false;
   if (direction) return true;
   const latin = /^[a-z]/.test(words[first.at]);
   return !others.some((w) => PERSONAL.has(w) || (latin && !/^\d+$/.test(w)));
 }
+
+const statesLength = (text: string): boolean => statesTripLength(text) || lengthOf(text) !== null;
 
 /** What the server does with a conversation that has no trip yet */
 export type DraftDecision = 'order' | 'model' | 'none';
@@ -386,7 +429,7 @@ export function wantsDraft(messages: Message[]): boolean {
     !isEmpty(namedPlaces(last)) ||
     BUILD_WORDS.test(last) ||
     ACCEPTS.test(last) ||
-    [statesTripLength, statesParty, statesPace, statesInterests].some((states) => states(last))
+    [statesLength, statesParty, statesPace, statesInterests].some((states) => states(last))
   );
 }
 
@@ -416,7 +459,7 @@ export interface StatedBrief {
 export function statedBrief(messages: Message[], trip: Trip | null): StatedBrief {
   const p = trip?.preferences;
   return {
-    length: Boolean(trip?.startDate && trip?.endDate) || conversationStates(messages, statesTripLength),
+    length: Boolean(trip?.startDate && trip?.endDate) || conversationStates(messages, statesLength),
     party: Boolean(p?.party) || conversationStates(messages, statesParty),
     pace: Boolean(p?.pace) || conversationStates(messages, statesPace),
     interests: (p?.interests?.length ?? 0) > 0 || conversationStates(messages, statesInterests),
@@ -558,7 +601,9 @@ export function firstDraftBlock(messages: Message[], trip: Trip | null): string 
     stated.length
       ? asked !== null && asked > MAX_TRIP_DAYS
         ? `- Length: they asked for ${asked} days. One trip holds ${MAX_TRIP_DAYS} at most, so build ${MAX_TRIP_DAYS}, or as many full days as the places allow. The app tells them.`
-        : '- Length: the traveller stated it. Use exactly that.'
+        : asked !== null
+          ? `- Length: the traveller stated it. Build exactly ${asked} days.`
+          : '- Length: the traveller stated it. Use exactly that.'
       : `- Length: not stated. Build ${defaultTripDays(named)} days.`,
     assumed.length > 0
       ? `- Not stated, so plan for ${assumed.join(' and ')}. These are working assumptions: do not store them with set_preferences.`
@@ -716,8 +761,13 @@ function namesFromMessages(raw: unknown, messages: Message[]): string[] {
 
 /** Fewer days than they asked for is said, with the reason. Empty when the length is right. */
 export function lengthNote(trip: Trip, messages: Message[]): string {
-  const asked = messages.filter((m) => m.role === 'user').map((m) => requestedDays(m.content)).findLast((n) => n !== null);
-  if (!asked || asked <= trip.days.length) return '';
+  const from = messages.filter((m) => m.role === 'user').findLast((m) => requestedDays(m.content) !== null);
+  const asked = from ? requestedDays(from.content) : null;
+  if (!from || !asked) return '';
+  // They gave two numbers, so it says which one this is
+  const range = lengthOf(from.content)?.range;
+  if (range && trip.days.length >= range[0] && trip.days.length <= range[1]) return rangeNote(from.content, trip.days.length);
+  if (asked <= trip.days.length) return '';
   return trip.days.length >= MAX_TRIP_DAYS
     ? `ביקשתם ${daysText(asked)}. טיול אחד אצלי הוא עד ${MAX_TRIP_DAYS} ימים, אז בניתי ${MAX_TRIP_DAYS}.`
     : `ביקשתם ${daysText(asked)}, אבל אין לי במאגר מספיק מקומות ליותר מ-${trip.days.length}.`;

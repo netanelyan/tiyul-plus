@@ -82,7 +82,7 @@ import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } f
 import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
 import { isPlainAnswer } from '@/lib/server/plainText';
 import { statesTripLength } from '@/lib/server/tripBrief';
-import { answerSummary, buttonWorks, draftFromCatalog, salvagePlan, settleAnswer } from '@/lib/server/draftAnswer';
+import { answerSummary, buttonWorks, datesFollow, draftFromCatalog, freeAnswerReply, salvagePlan, settleAnswer } from '@/lib/server/draftAnswer';
 import { severeAmong } from '@/lib/severeWarnings';
 import {
   confirmedInstruction,
@@ -1095,6 +1095,11 @@ async function runAgent(
    * two calls, three with a place to explore, and an edit is two; a model that kept repeating a
    * refused call used to get sixteen.
    */
+  /** What the model wrote under a free-word answer; what is shown is decided from the trip */
+  const freeAnswer = draftAnswer && !plainAnswer;
+  let freeText = '';
+  /** The reply of this turn was written here and is complete */
+  let answeredHere = false;
   const maxCalls = firstBuild ? 5 : draftAnswer ? 4 : 8;
   /** The calls ran out, or the model stopped answering, before the turn was finished */
   let cutShort = false;
@@ -1175,7 +1180,7 @@ async function runAgent(
       serverContext,
       legacy: legacyLayout,
     });
-    holding = !light && ((draftExpected && iter === 0) || (plainAnswer && iter === 0));
+    holding = !light && ((draftExpected && iter === 0) || (plainAnswer && iter === 0) || freeAnswer);
     let turn: Awaited<ReturnType<typeof runClaudeTurn>>;
     let streamed = false;
     const callModel = () => runClaudeTurn(
@@ -1251,6 +1256,11 @@ async function runAgent(
     if (!holding) full += turn.text;
     holding = false;
     const releaseHeld = () => {
+      if (freeAnswer) {
+        for (const e of held.splice(0)) if (e.type !== 'text') send(e);
+        freeText += `${heldText}\n`;
+        return;
+      }
       for (const e of held.splice(0)) send(e);
       full += heldText;
     };
@@ -1643,6 +1653,7 @@ async function runAgent(
     if (unconfirmed.length > 0) {
       held.length = 0;
       const question = severeQuestion([...new Set(unconfirmed)]);
+      answeredHere = true;
       const text = `${full.trim() ? '\n\n' : ''}${question.text}`;
       send({ type: 'text', text });
       full += text;
@@ -1748,7 +1759,7 @@ async function runAgent(
     const onlyChips = turn.blocks.every(
       (b) => b.type === 'text' || b.name === 'suggest_quick_replies',
     );
-    if (onlyChips && quickReplies && full.trim().length > 0) break;
+    if (onlyChips && quickReplies && (full + freeText).trim().length > 0) break;
     if (iter + 1 >= maxCalls) cutShort = true;
   }
   };
@@ -1826,6 +1837,23 @@ async function runAgent(
         }
       }
     }
+  }
+
+  /* An answer in free words: what is said about the trip is read off the trip */
+  if (freeAnswer && clientTrip && !answeredHere) {
+    const after = datesFollow(clientTrip, working ?? clientTrip);
+    if (after !== working) {
+      working = after;
+      touched = true;
+    }
+    const reply = freeAnswerReply(clientTrip, after, freeText, messages, explored, actions);
+    const text = `${full.trim() ? '\n\n' : ''}${reply}`;
+    send({ type: 'text', text });
+    full += text;
+    suppressActions = true;
+    cutShort = false;
+    // Buttons belong to a question, and only a question that is still on the screen
+    if (!reply.includes('?')) quickReplies = null;
   }
 
   /*

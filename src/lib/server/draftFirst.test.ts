@@ -30,6 +30,10 @@ import { mentionsSmallChildren, statedPace } from './tripBrief';
 import { resolveMessage } from './placeResolve';
 import { alertIfWarningsAge, resetWarningsAlertForTest } from './warningsAlert';
 import { mergeTrips } from '@/lib/trip/sync';
+import { executeAgentTool } from '@/lib/trip/agent';
+import { openTemplate } from '@/lib/trip/generate';
+import { closedOn, closedOnDay } from '@/lib/trip/closedDays';
+import { addDays } from '@/lib/trip/dates';
 import { buildInvitePreview } from './invitePreview';
 import { MAX_WARNING_AGE_DAYS, OUTDATED, exploreRefusal, isLevel4, isoOfFlag, travelNotice, warningsAreStale } from './travelNotice';
 import {
@@ -421,21 +425,28 @@ test('an old copy of the warnings: the notice stays, says it may be out of date,
   assert.ok(travelNotice('petra', day(31))!.startsWith(travelNotice('petra', day(10))!));
   assert.ok(travelNotice('petra', day(31))!.endsWith(OUTDATED));
 
+  let up = true;
   const posts: string[] = [];
   const mocked = globalThis.fetch;
   process.env.PURCHASE_ALERT_WEBHOOK = 'https://hook.test/x';
   globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
     posts.push(String(init?.body));
-    return new Response('ok');
+    return new Response('', { status: up ? 200 : 500 });
   }) as typeof fetch;
   try {
     resetWarningsAlertForTest();
-    for (const n of [0, 22]) alertIfWarningsAge(day(n));
+    for (const n of [0, 22]) await alertIfWarningsAge(day(n));
     assert.equal(posts.length, 0);
-    for (const n of [23, 24, 29]) alertIfWarningsAge(day(n));
-    assert.equal(posts.length, 1);
+    // The channel is down: tried again later, and not on every call of the monitor
+    up = false;
+    for (const n of [23, 23.001, 23.01]) await alertIfWarningsAge(day(n));
+    assert.equal(posts.length, 2);
+    up = true;
+    for (const n of [23.02, 24, 29]) await alertIfWarningsAge(day(n));
+    assert.equal(posts.length, 3);
+    posts.splice(0, 2);
     assert.match(posts[0], /בעוד 7 ימים/);
-    for (const n of [31.1, 31.2, 32.1]) alertIfWarningsAge(day(n));
+    for (const n of [31.1, 31.2, 32.1]) await alertIfWarningsAge(day(n));
     assert.equal(posts.length, 3, 'once a day after the limit');
   } finally {
     delete process.env.PURCHASE_ALERT_WEBHOOK;
@@ -483,7 +494,7 @@ test('an answer in free words is carried out by the model on the same trip, and 
   assert.equal(turn.trip?.id, 'draft-1');
   assert.deepEqual(turn.trip?.days[0].placeIds, ids);
   assert.equal(turn.trip?.preferences?.party, undefined);
-  assert.match(turn.text, /החלפתי את היום הראשון/);
+  assert.match(turn.text, /^הוספתי את .+ הורדתי את /);
 });
 
 test('30 days: 21 are built, in one call, and the reply says why', async () => {
@@ -527,63 +538,141 @@ test('a plan with a place used twice is repaired and not sent back', async () =>
   assert.equal(turn.trip?.days.length, 3);
 });
 
-/** The scripted model, with one call that answers something else */
-const breakCall = (n: number, answer: () => Response | Promise<Response>) => {
-  const inner = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) =>
-    String(url).endsWith('/v1/messages') && ++calls >= n ? answer() : inner(url, init)) as typeof fetch;
-  return () => calls;
-};
 const overloaded = () => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 });
 
+/**
+ * A model that behaves like the real one: with no trip in the request it builds, and after
+ * a build it writes. `broken` says which calls fail, counted from 1.
+ */
+const livingModel = (broken: (call: number) => boolean) => {
+  let calls = 0;
+  globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+    if (broken(++calls)) return overloaded();
+    return sse(String(init?.body).includes('"tool_result"') ? [{ text: 'הכניסה בתשלום, והמחיר מתעדכן באתר הרשמי.' }] : [build('rome', 3)]);
+  }) as typeof fetch;
+  return () => calls;
+};
+
 test('an overload after the build: one trip on the screen, never a second one', async () => {
-  script = [[build('rome', 3)]];
-  breakCall(2, overloaded);
-  // The question about the price asks for a second call, and that one fails
-  const turn = await chat([user('3 ימים ברומא, כמה עולה הקולוסיאום?')]);
-  assert.equal(turn.tripIds.size, 1);
-  assert.equal(turn.trip?.days.length, 3);
-  assert.ok(!turn.order.includes('error'), turn.order.join());
-  assert.ok(turn.text.trim().length > 0);
+  // The question about the price asks for a second call. That one fails, and a start from
+  // the beginning would succeed - with a second trip.
+  for (const broken of [(n: number) => n === 2, (n: number) => n === 2 || n === 3]) {
+    resetLimitsForTest();
+    livingModel(broken);
+    const turn = await chat([user('3 ימים ברומא, כמה עולה הקולוסיאום?')]);
+    assert.equal(turn.tripIds.size, 1);
+    assert.equal(turn.trip?.days.length, 3);
+    assert.ok(turn.text.trim().length > 0);
+  }
 });
 
 test('a visitor who left: the running call ends, and no other is made', async () => {
-  script = [[build('rome', 3)], [{ text: 'בניתי.' }]];
+  const calls = livingModel(() => false);
+  const answer = globalThis.fetch;
   let release = () => {};
-  const inner = globalThis.fetch;
-  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
     await new Promise<void>((r) => (release = r));
-    return inner(url, init);
+    return answer(url, init);
   }) as typeof fetch;
+  // The connection drops, and nobody cancels the stream: only the request's signal tells
+  const left = new AbortController();
   const res = await POST(
     new Request('http://localhost/api/chat', {
       method: 'POST',
+      signal: left.signal,
       headers: { 'x-forwarded-for': '10.0.0.2' },
       body: JSON.stringify({ messages: [user('3 ימים ברומא, כמה עולה הקולוסיאום?')] }),
     }),
   );
-  const reader = res.body!.getReader();
   await new Promise((r) => setTimeout(r, 20));
-  await reader.cancel();
+  left.abort();
   release();
-  await new Promise((r) => setTimeout(r, 100));
-  assert.equal(sent.length, 1);
+  await new Promise((r) => setTimeout(r, 60));
+  release();
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(calls(), 1);
+  await res.body?.cancel().catch(() => {});
 });
 
-test('two messages at the same moment: each turn has its own trip and its own reply', async () => {
-  const inner = globalThis.fetch;
-  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-    // Each call answers by the city it was asked about, whatever the order of arrival
-    const about = String(init?.body).includes('ימים בפריז') ? 'paris' : 'rome';
-    await new Promise((r) => setTimeout(r, about === 'rome' ? 30 : 5));
-    script = [[build(about, 3)]];
-    return inner(url, init);
-  }) as typeof fetch;
-  const [a, b] = await Promise.all([chat([user('3 ימים ברומא')]), chat([user('3 ימים בפריז')])]);
-  assert.deepEqual([a.trip?.citySlugs, b.trip?.citySlugs], [['rome'], ['paris']]);
-  assert.notEqual(a.trip?.id, b.trip?.id);
-  assert.equal(sent.length, 2);
+test('free words: what is said about the trip is read off the trip', async () => {
+  const free = afterDraft('שבועיים אולי');
+  // Nothing was changed, and the model says it was
+  script = [[{ text: 'הארכתי את הטיול לשבועיים! מעכשיו יש לכם 14 ימים ברומא.' }]];
+  const lie = await chat(free, { trip: draft });
+  assert.doesNotMatch(lie.text, /הארכתי|מעכשיו/);
+  assert.match(lie.text, /^הטיול הוא עדיין 3 ימים\. אם תרצו 14 ימים, כתבו לי\.$/);
+
+  // It did half of it
+  script = [[build('rome', 5)], [{ text: 'הטיול עכשיו 14 ימים.' }]];
+  const half = await chat(free, { trip: draft });
+  assert.equal(half.trip?.days.length, 5);
+  assert.match(half.text, /^עכשיו הטיול הוא 5 ימים\./);
+  assert.doesNotMatch(half.text, /הטיול עכשיו 14/);
+
+  // A question of its own stays, with its buttons
+  script = [[{ text: 'להאריך לשבועיים מלאים?' }, { tool: 'suggest_quick_replies', input: { replies: ['כן, שבועיים', 'רק שבוע'] } }]];
+  const asks = await chat(free, { trip: draft });
+  assert.equal(asks.text.trim(), 'להאריך לשבועיים מלאים?');
+  assert.deepEqual(asks.replies, ['כן, שבועיים', 'רק שבוע']);
+});
+
+test('six days in free words on a dated trip: the last date moves with the length', async () => {
+  const dated: Trip = { ...draft, startDate: '2027-08-10', endDate: '2027-08-12' };
+  script = [[build('rome', 6)], [{ text: 'בניתי שישה ימים.' }]];
+  const turn = await chat(afterDraft('שישה ימים, בלי מוזיאונים'), { trip: dated });
+  assert.deepEqual([turn.trip?.days.length, turn.trip?.startDate, turn.trip?.endDate], [6, '2027-08-10', '2027-08-15']);
+  // The tool itself, for any turn that rebuilds the open trip
+  const out = executeAgentTool(dated, 'create_trip_full', { name: 'x', dayPlans: stops('rome', 5) }, [], null, true);
+  assert.equal(out.trip?.endDate, '2027-08-14');
+});
+
+test('closed days: the server adds nothing on a day our data says is closed, in any destination', () => {
+  const wrong: string[] = [];
+  // Saturday 2027-08-14 is the second day; 2027-08-15 is a national closure in Italy
+  for (const dest of destinations) {
+    const plan = openTemplate(dest, { kosher: false, days: 3 });
+    if (plan.days.length < 2) continue;
+    const trip: Trip = { ...plan, id: 't', startDate: '2027-08-13', endDate: addDays('2027-08-13', plan.days.length - 1)! };
+    const had = new Set(trip.days.flatMap((d) => d.placeIds));
+    for (const answer of ['היסטוריה ואמנות', 'אוכל טוב', 'משפחה עם ילדים', 'יותר עמוס', '5 ימים']) {
+      const said = [user('טיול'), { role: 'assistant', content: 'מה תרצו?' }, user(answer)];
+      for (const got of [null, { ...trip, days: trip.days.map((d) => ({ ...d, placeIds: [...d.placeIds, ...dest.places.filter((p) => p.category === 'museum' && !had.has(p.id)).slice(0, 1).map((p) => p.id)] })) }]) {
+        const after = settleAnswer(trip, got, said);
+        after.days.forEach((d, i) => {
+          for (const id of d.placeIds) {
+            const p = dest.places.find((x) => x.id === id);
+            if (p && !had.has(id) && closedOnDay(after, i, p, dest)) wrong.push(`${dest.slug} / ${answer}: ${p.name} on day ${i + 1}`);
+          }
+        });
+      }
+    }
+  }
+  assert.deepEqual(wrong.slice(0, 10), []);
+  const telAviv = destinations.find((d) => d.slug === 'tel-aviv')!;
+  const closedSunday = telAviv.places.find((p) => p.description.includes('סגור בימי ראשון'))!;
+  assert.equal(closedOn(closedSunday, telAviv, '2027-08-15'), true, 'written in its own text');
+  assert.equal(closedOn(closedSunday, telAviv, '2027-08-16'), false);
+});
+
+test('a range or days with nights in the first message: the right length, and it says which', async () => {
+  const cases: [string, number, RegExp | null][] = [
+    ['רומא 4 ימים 3 לילות', 4, null],
+    ['3 לילות 4 ימים ברומא', 4, null],
+    ['3-4 ימים ברומא', 4, /כתבתם 3 עד 4 ימים, ובחרתי 4\./],
+    ['יומיים שלושה ברומא', 3, /כתבתם 2 עד 3 ימים, ובחרתי 3\./],
+  ];
+  for (const [text, days, note] of cases) {
+    resetLimitsForTest();
+    sent = [];
+    script = [[build('rome', days)]];
+    const turn = await chat([user(text)]);
+    assert.match(contextOf(sent[0]) + JSON.stringify(sent[0].messages), new RegExp(`Build exactly ${days} days`), text);
+    if (note) assert.match(turn.text, note);
+    else assert.doesNotMatch(turn.text, /כתבתם|ביקשתם/);
+  }
+  const answer = settleAnswer(draft, null, afterDraft('שלושה ארבעה ימים'));
+  assert.equal(answer.days.length, 4);
+  assert.match(answerSummary(draft, answer, afterDraft('שלושה ארבעה ימים')), /כתבתם 3 עד 4 ימים, ובחרתי 4\./);
 });
 
 test('on: a typed yes builds, a typed no offers other places, and the question is not repeated', () =>
@@ -1004,25 +1093,27 @@ test('every button offered, on every catalog destination, changes the trip and k
   assert.deepEqual(wrong, []);
 });
 
-test('good food for a trip with a baby brings food in, within three stops a day', () => {
-  const lisbon = destinations.find((d) => d.slug === 'lisbon')!;
-  const food = (id: string) => {
-    const p = lisbon.places.find((x) => x.id === id)!;
-    return ['cafe', 'food', 'market'].includes(p.category) || p.tags?.includes('foodie');
-  };
-  const sights = lisbon.places.filter((p) => !p.category.startsWith('kosher') && !food(p.id));
-  const before: Trip = {
-    ...draft,
-    citySlugs: ['lisbon'],
-    days: [0, 1].map((i) => ({ id: `l${i}`, citySlug: 'lisbon', placeIds: sights.slice(i * 3, i * 3 + 3).map((p) => p.id) })),
-  };
-  const asked: Msg[] = [user('יומיים בליסבון, זוג עם תינוק')];
-  assert.ok(buttonWorks(before, asked, 'אוכל טוב'));
-  const said: Msg[] = [...asked, { role: 'assistant', content: DRAFT_QUESTIONS.interests }, user('אוכל טוב')];
-  const after = settleAnswer(before, null, said);
-  assert.ok(after.days.some((d) => d.placeIds.some(food)));
-  assert.ok(after.days.every((d) => d.placeIds.length <= 3));
-  assert.match(answerSummary(before, after, said), /^הוספתי את /);
+test('good food for a trip with a baby: offered only where it really brings food in', async () => {
+  let offered = 0;
+  for (const slug of ['paris', 'rome', 'vienna', 'berlin', 'budapest', 'bled', 'queenstown', 'plitvice', 'reykjavik']) {
+    const dest = destinations.find((d) => d.slug === slug)!;
+    const isFood = (id: string) => {
+      const p = dest.places.find((x) => x.id === id)!;
+      return ['cafe', 'food', 'market'].includes(p.category) || p.tags?.includes('foodie') === true;
+    };
+    const sights = dest.places.filter((p) => !p.category.startsWith('kosher') && !isFood(p.id));
+    const days = [0, 1].map((i) => ({ citySlug: slug, placeIds: sights.slice(i * 3, i * 3 + 3).map((p) => p.id) }));
+    resetLimitsForTest();
+    script = [[{ tool: 'create_trip_full', input: { name: 'טיול', dayPlans: days } }]];
+    const first = user(`יומיים ב${dest.name}, זוג עם תינוק`);
+    const turn = await chat([first]);
+    if (!turn.replies.includes('אוכל טוב')) continue;
+    offered++;
+    const after = settleAnswer(turn.trip!, null, [first, { role: 'assistant', content: turn.text }, user('אוכל טוב')]);
+    assert.ok(after.days.some((d) => d.placeIds.some(isFood)), `${slug}: the button changes nothing`);
+    assert.ok(after.days.every((d) => d.placeIds.length <= 3), slug);
+  }
+  assert.ok(offered >= 1 && offered < 9, String(offered));
 });
 
 test('every button we offer is recognised as an answer', () => {

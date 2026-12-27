@@ -45,7 +45,7 @@ export async function GET(request: Request) {
     });
   }
 
-  alertIfWarningsAge();
+  void alertIfWarningsAge();
   const health = await runHealth();
   const body = detailed(request) ? health : { status: health.status };
 

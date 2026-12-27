@@ -1,10 +1,11 @@
 import { destinations } from '@/data/destinations';
 import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
-import { defaultTripDays, daysText, listHe, refusedKinds, isRefused, tidyDraft, wantsRelaxed } from '@/lib/server/firstDraft';
+import { asksForMore, defaultTripDays, daysText, listHe, refusedKinds, isRefused, tidyDraft, wantsRelaxed } from '@/lib/server/firstDraft';
 import type { NamedPlaces } from '@/lib/server/firstDraft';
 import { statedPace, statesTripLength } from '@/lib/server/tripBrief';
-import { MAX_TRIP_DAYS, isPlainAnswer, requestedDays } from '@/lib/server/plainText';
-import { addDays } from '@/lib/trip/dates';
+import { MAX_TRIP_DAYS, isPlainAnswer, rangeNote, requestedDays } from '@/lib/server/plainText';
+import { closedOnDay } from '@/lib/trip/closedDays';
+import { addDays, formatHebrewRange } from '@/lib/trip/dates';
 import { openTemplate, targetTagsFromPreferences } from '@/lib/trip/generate';
 import { newId } from '@/lib/trip/types';
 import type { Trip, TripDay, TripPreferences } from '@/lib/trip/types';
@@ -115,6 +116,9 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
   const kosher = preferences.kosher === true;
   const relaxed = wantsRelaxed(messages, got ?? before);
   const target = Math.min(requestedDays(text, before.days.length) ?? before.days.length, MAX_TRIP_DAYS);
+  /** Set per plan below: the model may have moved the dates in the same answer */
+  let dated: Pick<Trip, 'startDate'> = before;
+  const open = (p: Place, slug: string, at: number) => !closedOnDay(dated, at, p, cityOf(slug));
   const counted = (ids: string[]) => ids.filter((id) => !isKosher(placeOf(id)?.category ?? 'attraction')).length;
 
   const spare = (days: TripDay[], slug: string): Place[] => {
@@ -131,8 +135,8 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
   const mustFirst = (a: Place, b: Place) => Number(Boolean(b.mustSee)) - Number(Boolean(a.mustSee));
 
   /** A day around the best unused place of the city and what is near it; empty when too little is left */
-  const freshStops = (days: TripDay[], slug: string): string[] => {
-    const left = spare(days, slug);
+  const freshStops = (days: TripDay[], slug: string, at: number): string[] => {
+    const left = spare(days, slug).filter((p) => open(p, slug, at));
     const [seed, ...rest] = left.filter((p) => !isKosher(p.category)).sort(mustFirst);
     if (!seed || rest.length === 0) return [];
     const byDistance = (a: Place, b: Place) => km(seed, a) - km(seed, b);
@@ -168,7 +172,7 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
   const fitLength = (from: TripDay[]): TripDay[] => {
     let days = from;
     const count = (slug: string) => days.filter((d) => d.citySlug === slug).length;
-    days = days.map((d) => (d.placeIds.length > 0 ? d : { ...d, placeIds: freshStops(days, d.citySlug) }));
+    days = days.map((d, i) => (d.placeIds.length > 0 ? d : { ...d, placeIds: freshStops(days, d.citySlug, i) }));
     days = days.filter((d) => d.placeIds.length > 0);
     while (days.length > target) {
       // From the end, and from the city with the most days, so a city is dropped only when it must be
@@ -178,14 +182,14 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
     }
     while (days.length < target) {
       const slug = [...new Set(days.map((d) => d.citySlug))].sort((a, b) => spare(days, b).length - spare(days, a).length)[0];
-      const placeIds = slug ? freshStops(days, slug) : [];
+      const at = days.findLastIndex((d) => d.citySlug === slug);
+      const placeIds = slug ? freshStops(days, slug, at + 1) : [];
       if (placeIds.length === 0) {
         const spread = spreadOut(days);
         if (spread === days) break;
         days = spread;
         continue;
       }
-      const at = days.findLastIndex((d) => d.citySlug === slug);
       days = [...days.slice(0, at + 1), { id: newId(), citySlug: slug, placeIds }, ...days.slice(at + 1)];
     }
     return days;
@@ -208,6 +212,7 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
       }
       if (!pace && !kind && !solo) return;
       const best = spare(days, day.citySlug)
+        .filter((p) => open(p, day.citySlug, i))
         .filter((p) => (kind ? kind(p) : !p.tags?.includes('romantic') && !isKosher(p.category)))
         // A second kosher meal in one day is not what "good food" means
         .filter((p) => !isKosher(p.category) || !stops.some((s) => isKosher(s.category)))
@@ -238,6 +243,22 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
     return days;
   };
 
+  /** The model's own additions go through the same check, and a day left with nothing gets other stops */
+  const had = new Set(before.days.flatMap((d) => d.placeIds));
+  const openOnly = (days: TripDay[]): TripDay[] => {
+    const next = days.map((d, i) => {
+      const ids = d.placeIds.filter((id) => {
+        const p = placeOf(id);
+        return !p || had.has(id) || open(p, d.citySlug, i);
+      });
+      return ids.length === d.placeIds.length ? d : { ...d, placeIds: ids };
+    });
+    next.forEach((d, i) => {
+      if (d.placeIds.length === 0) next[i] = { ...d, placeIds: freshStops(next, d.citySlug, i) };
+    });
+    return next.some((d) => d.placeIds.length === 0) ? days : next;
+  };
+
   const finish = (from: Trip, days: TripDay[]): Trip => {
     // Dates follow the length, or the trip would end on a day it does not have
     const endDate = from.startDate && days.length !== before.days.length ? addDays(from.startDate, days.length - 1) : null;
@@ -254,7 +275,8 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
   const starts = got && got.days.length > 0 && got !== before ? [got, before] : [before];
   let best: Trip | null = null;
   for (const start of starts) {
-    const days = fitLength(start.days);
+    dated = start;
+    const days = openOnly(fitLength(start.days));
     if (days.length === 0) continue;
     const plain = finish(start, days);
     if (answered(before, plain, text, placeOf)) return plain;
@@ -314,8 +336,41 @@ export function draftFromCatalog(named: NamedPlaces, messages: Message[], kosher
   return tidyDraft(fitted, messages);
 }
 
+/** The trip's last day follows its length, unless the same answer set the dates itself */
+export function datesFollow(before: Trip, after: Trip): Trip {
+  if (!after.startDate || after.days.length === before.days.length) return after;
+  if (after.startDate !== before.startDate || after.endDate !== before.endDate) return after;
+  const endDate = addDays(after.startDate, after.days.length - 1);
+  return endDate && endDate !== after.endDate ? { ...after, endDate } : after;
+}
+
+/**
+ * What the visitor reads after an answer in free words. The model says "I extended it to
+ * two weeks" also when it did not, so whatever is said about the trip comes from the two
+ * trips. Of its own words only a question, a "cannot", and the answer to something they
+ * asked are kept.
+ */
+export function freeAnswerReply(before: Trip, after: Trip, said: string, messages: Message[], explored: Destination[], actions: string[]): string {
+  const asked = asksForMore(lastText(messages));
+  const kept = said
+    .split(/(?<=[.!?:\n])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s && !CLAIMS_CHANGE.test(s) && (s.endsWith('?') || CANNOT.test(s) || asked));
+  const strip = (t: Trip) => JSON.stringify({ ...t, preferences: undefined, updatedAt: undefined });
+  const changed = strip(before) !== strip(after);
+  const real = answerSummary(before, after, messages, explored, true);
+  // A pin or a note is not in the summary; the action line was written by the edit itself
+  const facts = changed && /נשאר/.test(real) ? (actions.length > 0 ? `${actions.join('. ')}.` : 'עדכנתי את פרטי הטיול.') : real;
+  if (!changed && kept.some((s) => s.endsWith('?'))) return kept.join(' ');
+  return [facts, ...kept].join(' ');
+}
+/** First person past, or a statement about how the trip is now */
+const CLAIMS_CHANGE =
+  /(?<![א-ת])ו?(?:הארכתי|האריך|הוארך|הוספתי|הורדתי|הסרתי|החלפתי|שיניתי|עדכנתי|קיצרתי|סידרתי|התאמתי|בניתי|יצרתי|הזזתי|העברתי|שיבצתי|הכנסתי|הוצאתי|הפכתי|פרסתי|פיזרתי|הגדלתי|ביטלתי|עשיתי|תיקנתי|שמרתי|רשמתי|הרחבתי|מחקתי|עודכן|עודכנו|נוסף|נוספו|מעכשיו|עכשיו)(?![א-ת])|(?:הטיול|המסלול)[^.!?]{0,20}(?:ימים|שבוע|ארוך|קצר|יומיים)/;
+const CANNOT = /לא (?:הצלחתי|מצאתי|אוכל|יכול|יכולה)|אי אפשר|אין (?:לי|לנו|במאגר)/;
+
 /** What changed, from the two trips. When nothing did, it says that. */
-export function answerSummary(before: Trip, after: Trip, messages: Message[], explored: Destination[] = []): string {
+export function answerSummary(before: Trip, after: Trip, messages: Message[], explored: Destination[] = [], byModel = false): string {
   const all = [...before.citySlugs, ...after.citySlugs, ...before.days.map((d) => d.citySlug)].flatMap(
     (s) => (destinations.find((d) => d.slug === s) ?? explored.find((d) => d.slug === s))?.places ?? [],
   );
@@ -327,12 +382,17 @@ export function answerSummary(before: Trip, after: Trip, messages: Message[], ex
   const some = (list: string[]) =>
     list.length > 4 ? `${list.slice(0, 3).join(', ')} ועוד ${list.length - 3}` : listHe(list);
   const asked = requestedDays(lastText(messages), before.days.length);
+  const chosen = after.days.length === asked ? rangeNote(lastText(messages), after.days.length) : '';
   const lines = [
-    after.days.length !== before.days.length ? `עכשיו הטיול הוא ${daysText(after.days.length)}.` : '',
+    chosen,
+    !chosen.includes('עכשיו') && after.days.length !== before.days.length ? `עכשיו הטיול הוא ${daysText(after.days.length)}.` : '',
     asked !== null && asked > after.days.length
       ? after.days.length >= MAX_TRIP_DAYS
         ? `ביקשתם ${daysText(asked)}, וטיול אחד אצלי הוא עד ${MAX_TRIP_DAYS} ימים.`
-        : `ביקשתם ${daysText(asked)}, אבל אין לי במאגר מספיק מקומות ליותר מזה.`
+        : byModel
+          ? // The model did not do it, and why is not known here
+            `${after.days.length === before.days.length ? `הטיול הוא עדיין ${daysText(after.days.length)}. ` : ''}אם תרצו ${daysText(asked)}, כתבו לי.`
+          : `ביקשתם ${daysText(asked)}, אבל אין לי במאגר מספיק מקומות ליותר מזה.`
       : '',
     added.length > 0 ? `הוספתי את ${some(added)}.` : '',
     removed.length > 0
@@ -345,6 +405,10 @@ export function answerSummary(before: Trip, after: Trip, messages: Message[], ex
   // The same line the first draft carries when a kosher restaurant is in it
   const meal = all.some((p) => isKosher(p.category) && has.includes(p.id) && !had.includes(p.id));
   if (meal) lines.push('לפני שהולכים למסעדה כשרה, ודאו מולה שהתעודה בתוקף.');
+  if (after.startDate && (after.startDate !== before.startDate || (after.endDate !== before.endDate && after.days.length === before.days.length))) {
+    lines.push(`תאריכי הטיול: ${formatHebrewRange(after.startDate, after.endDate)}.`);
+  }
+  if (after.name !== before.name) lines.push(`שם הטיול עכשיו: ${after.name}.`);
   if (lines.length > 0) return lines.join(' ');
   return JSON.stringify(before.preferences ?? {}) !== JSON.stringify(after.preferences ?? {})
     ? 'רשמתי את זה, והמסלול נשאר כמו שהיה. אם יש יום שתרצו לשנות, כתבו לי איזה.'

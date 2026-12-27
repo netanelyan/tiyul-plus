@@ -110,6 +110,25 @@ export function currentFailure(
  * - `answered` - the agent answered and nothing is running
  * - `failed` - the last message has no answer
  */
+/**
+ * One turn at a time. `take` answers and locks in the same step, so of two taps in one
+ * frame only the first gets a turn; checking first and locking later let both through.
+ */
+export class TurnLock {
+  private held = false;
+  get busy(): boolean {
+    return this.held;
+  }
+  take(): boolean {
+    if (this.held) return false;
+    this.held = true;
+    return true;
+  }
+  release(): void {
+    this.held = false;
+  }
+}
+
 export type TurnPhase = 'idle' | 'working' | 'question' | 'answered' | 'failed';
 
 export function turnPhase(messages: StoredChatMessage[], busy: boolean): TurnPhase {

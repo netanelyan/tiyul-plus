@@ -43,12 +43,14 @@ const YES = new Set(
     .map(normalizeName),
 );
 
-export const tokensOf = (text: string): string[] =>
+/** The words as they were written, one for each of `tokensOf` */
+export const rawTokensOf = (text: string): string[] =>
   (text ?? '')
     .replace(/[-–—,/().:;!?\n]/g, ' ')
     .split(/\s+/)
-    .map(normalizeName)
-    .filter(Boolean);
+    .filter((w) => normalizeName(w));
+
+export const tokensOf = (text: string): string[] => rawTokensOf(text).map(normalizeName);
 
 /** The word, and the word without one or two prepositions. "From" is never taken off. */
 function knownWord(token: string, extra?: Set<Entry>): boolean {
@@ -83,51 +85,127 @@ const NUMBER_WORDS: [string, number][] = [
   ['תשעה עשר', 19], ['עשרים ואחד', 21], ['עשרים', 20], ['שלושים', 30],
   ['שלושה', 3], ['שלשה', 3], ['שלושת', 3], ['שלוש', 3], ['ארבעה', 4], ['ארבעת', 4], ['ארבע', 4], ['חמישה', 5], ['חמשה', 5], ['חמש', 5],
   ['שישה', 6], ['ששה', 6], ['שש', 6], ['שבעה', 7], ['שבע', 7], ['שמונה', 8], ['תשעה', 9], ['תשע', 9], ['עשרה', 10], ['עשר', 10],
-  ['שני', 2], ['שתי', 2], ['two', 2], ['three', 3], ['four', 4], ['five', 5],
+  ['שניים', 2], ['שתיים', 2], ['שני', 2], ['שתי', 2], ['two', 2], ['three', 3], ['four', 4], ['five', 5],
 ];
 const VALUE = new Map(NUMBER_WORDS);
-const NUM = `(?<![א-ת\\d])(?:\\d{1,3}|${NUMBER_WORDS.map(([w]) => w).join('|')})`;
+const valueOf = (n: string) => VALUE.get(n.toLowerCase()) ?? Number(n);
+const WORDS = NUMBER_WORDS.map(([w]) => w).join('|');
+const NUM = `(?<![א-ת\\d])(?:\\d{1,3}|(?:${WORDS})(?![א-ת]))`;
 const MONTHS = 'ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר';
-const UNIT_DAYS: [RegExp, number][] = [
-  [/^(?:ימים|יום|days?)$/i, 1], [/^(?:לילות|nights?)$/i, 1], [/^(?:שבועות|weeks?)$/i, 7], [/^חודשים$/, 30],
-];
+const COUNTED = 'ימים|יום(?!\\s+[א-ת])|לילות|לילה|שבועות|חודשים|days?|nights?|weeks?';
 const NEXT = '(?!\\s*(?:ה?בא|ה?קרוב|שעבר|אחרי)(?![א-ת]))(?![א-ת])';
+const isNight = (unit: string) => /^(?:ליל|night)/i.test(unit);
+const sizeOf = (unit: string) => (/^(?:שבוע|week)/i.test(unit) ? 7 : /^חודש/.test(unit) ? 30 : 1);
 const UNITS = new RegExp(
-  `(${NUM})\\s*(ימים|יום(?!\\s)|לילות|שבועות|חודשים|days?|nights?|weeks?)(?![א-תa-z])` +
-    `|(?<![א-ת])[ולב]?(יומיים|שבועיים|חודשיים|יום אחד|לילה אחד|סוף\\s?שבוע|סופ["״']{0,2}ש)(?![א-ת])` +
+  `(?<![א-ת\\d])(?:ו-?)?(\\d{1,3}|(?:${WORDS})(?![א-ת]))\\s*(${COUNTED})(?![א-תa-z])` +
+    `|(?<![א-ת])[ולב]?(יומיים|שבועיים|חודשיים|יום אחד|לילה אחד|סוף\\s?שבוע|סופ["״\']{0,2}ש)(?![א-ת])` +
     `|(?<![א-ת])[ולכ]?(שבוע|חודש)${NEXT}|\\b(weekend|a week)\\b`,
   'gi',
 );
 const WORD_DAYS: Record<string, number> = {
-  'יומיים': 2, 'שבועיים': 14, 'חודשיים': 60, 'יום אחד': 1, 'לילה אחד': 2, 'שבוע': 7, 'חודש': 30, weekend: 2, 'a week': 7,
+  'יומיים': 2, 'שבועיים': 14, 'חודשיים': 60, 'יום אחד': 1, 'שבוע': 7, 'חודש': 30, 'a week': 7,
 };
+
+/* A range: "3-4 days", "three four days", "two days three", "a week or ten days" */
+const JOIN = '\\s*(?:-|–|/|או|עד|ועד)\\s*';
+const NUMBER_RANGE = new RegExp(
+  `(?:(?<![א-ת])(?:בין|מ)\\s*-?\\s*)?(${NUM})(?:(${JOIN})|(\\s*,?\\s*ל\\s?-?\\s*)|(\\s*,?\\s+))(\\d{1,3}|(?:${WORDS})(?![א-ת]))\\s*(${COUNTED})(?![א-תa-z])`,
+  'gi',
+);
+const SINGLE = 'יומיים|שבועיים|חודשיים|שבוע|חודש|יום|לילה';
+const WORD_RANGE = new RegExp(
+  `(?<![א-ת])[לכ]?(${SINGLE})(?![א-ת])(${JOIN}|\\s+)(?:(יומיים|שבועיים|חודשיים|שבוע|חודש)(?![א-ת])|(\\d{1,3}|(?:${WORDS})(?![א-ת]))(?:\\s*(${COUNTED})(?![א-תa-z])|(?=\\s*(?:$|[,.!?)]|[בל][א-ת]))))`,
+  'gi',
+);
+const SINGLE_DAYS: Record<string, number> = { 'יום': 1, 'לילה': 1, 'יומיים': 2, 'שבוע': 7, 'שבועיים': 14, 'חודש': 30, 'חודשיים': 60 };
+
+interface Range {
+  low: number;
+  high: number;
+  nights: boolean;
+  at: number;
+  length: number;
+}
+
+/** The first range in the text, 'odd' for one that runs backwards, or null */
+function rangeIn(t: string): Range | 'odd' | null {
+  for (const m of t.matchAll(NUMBER_RANGE)) {
+    const [low, high] = [valueOf(m[1]), valueOf(m[5])];
+    // "From 5 to 7" needs its "from"; "ages 4 5 days" is two facts, "three four days" is one
+    if (m[3] && !/^(?:בין|מ)/.test(m[0])) continue;
+    if (m[4] && (/^\d/.test(m[1]) || /^\d/.test(m[5]) || high !== low + 1)) continue;
+    const size = sizeOf(m[6]);
+    if (high <= low) return 'odd';
+    return { low: low * size, high: high * size, nights: isNight(m[6]), at: m.index, length: m[0].length };
+  }
+  for (const m of t.matchAll(WORD_RANGE)) {
+    // "A weekend" ends in the word "week", and "one day" is not a range
+    if (/סוף\s*$/.test(t.slice(0, m.index))) continue;
+    // "Day 2" and "Monday" are days with a name, and not a range
+    if (m[4] && (/^(?:יום|לילה)$/.test(m[1]) || (/^\d/.test(m[4]) && !m[5] && !m[2].trim()))) continue;
+    const low = SINGLE_DAYS[m[1]];
+    const size = m[5] ? sizeOf(m[5]) : /^שבועיים/.test(m[1]) ? 7 : /^חודשיים/.test(m[1]) ? 30 : 1;
+    const high = m[3] ? SINGLE_DAYS[m[3]] : valueOf(m[4]) * size;
+    // "Two days, 3 nights" are two counts of one trip
+    if (m[5] && isNight(m[5]) !== isNight(m[1])) continue;
+    if (high <= low) return 'odd';
+    return { low, high, nights: isNight(m[1]), at: m.index, length: m[0].length };
+  }
+  return null;
+}
+
 const MORE = /(?<![א-ת])(?:עוד|תוסיפו|תוסיפי|תוסיף|להוסיף|נוסיף|יותר)(?![א-ת])/g;
 const LESS = /(?<![א-ת])(?:פחות|תורידו|תורידי|תוריד|להוריד|נוריד|לקצר|תקצרו|תקצר)(?![א-ת])/g;
+const has = (re: RegExp, t: string) => t.search(re) >= 0;
 
 export interface Length {
   /** A whole length, or a change of the one there is */
   total?: number;
   add?: number;
+  /** They gave two numbers. The longer one is used, since a day is easier to drop than to add. */
+  range?: [number, number];
   /** The message without the words that said it */
   rest: string;
 }
 
 /**
- * The length a message states, or null when it states none or can be read in two ways
- * ("5-7 days", "a week and a half", "more than 5 days"): then the model reads it.
+ * The length a message states, or null when it states none or is not clear ("a week and a
+ * half", "more than 5 days"): then the model reads it.
+ *
+ * Days and nights are two counts of the same trip and are never added: "4 days 3 nights"
+ * is 4. Nights alone are one less than the days. Of a range the longer end is used, and
+ * the reply says so.
  */
 export function lengthOf(text: string): Length | null {
   const t = (text ?? '').trim();
   const bare = /^(\d{1,3})[\s.!]*$/.exec(t);
   if (bare) return Number(bare[1]) > 0 ? { total: Number(bare[1]), rest: '' } : null;
   if (/(?:יותר|פחות) מ/.test(t) || /וחצי/.test(t)) return null;
-  if (new RegExp(`${NUM}\\s*(?:-|–|או|עד|ל-?)\\s*(?:\\d{1,2}|${NUMBER_WORDS.map(([w]) => w).join('|')})\\s*(?:ימים|לילות|שבועות)`).test(t)) return null;
 
   let rest = t;
-  const found: number[] = [];
+  /** Where the words about days are, to see whether "more" or "less" is about them */
+  const spots: [number, number][] = [];
+  const cut = (at: number, length: number) => {
+    spots.push([at, at + length]);
+    rest = rest.slice(0, at) + ' '.repeat(length) + rest.slice(at + length);
+  };
+  const days: number[] = [];
+  const nights: number[] = [];
+  let range: [number, number] | undefined;
+
+  let nightRange: [number, number] | undefined;
+  for (let r = rangeIn(rest); r; r = rangeIn(rest)) {
+    // "3-4 days, 2-3 nights" is one trip; two ranges of days are not
+    if (r === 'odd' || (r.nights ? nightRange : range)) return null;
+    if (r.nights) nightRange = [r.low + 1, r.high + 1];
+    else range = [r.low, r.high];
+    (r.nights ? nights : days).push(r.high);
+    cut(r.at, r.length);
+  }
 
   /* Dates: "12-18/8", "28/8 - 3/9", "from 5 to 9 in August" */
   const SEP = '\\s*(?:-|–|ועד|עד|ל-?)\\s*';
+  const dates: number[] = [];
   const full = new RegExp(`(?:מ\\s*-?\\s*)?(\\d{1,2})[./](\\d{1,2})(?:[./]\\d{2,4})?${SEP}(\\d{1,2})[./](\\d{1,2})(?:[./]\\d{2,4})?`).exec(rest);
   const short = full
     ? null
@@ -136,47 +214,73 @@ export function lengthOf(text: string): Length | null {
   if (full) {
     const at = (day: string, month: string) => Date.UTC(2027, Number(month) - 1, Number(day)) / 86_400_000;
     const span = at(full[3], full[4]) - at(full[1], full[2]);
-    found.push((span < 0 ? span + 365 : span) + 1);
-    rest = rest.replace(full[0], ' ');
+    dates.push((span < 0 ? span + 365 : span) + 1);
+    cut(full.index, full[0].length);
   } else if (short) {
     const span = Number(short[2]) - Number(short[1]) + 1;
     if (span < 1) return null;
-    found.push(span);
-    rest = rest.replace(short[0], ' ');
+    dates.push(span);
+    cut(short.index, short[0].length);
   }
 
   /* Units: "five days", "10 nights", "a week and two days" */
-  const units = [...rest.matchAll(UNITS)];
-  let sum = 0;
-  let nightsOnly = units.length > 0;
-  units.forEach((m, i) => {
+  let weekend = false;
+  let lastEnd = -1;
+  let unclear = false;
+  for (const m of [...rest.matchAll(UNITS)]) {
     const word = (m[3] ?? m[4] ?? m[5] ?? '').toLowerCase().replace(/\s+/g, ' ');
-    const days = m[1]
-      ? (VALUE.get(m[1]) ?? Number(m[1])) * (UNIT_DAYS.find(([re]) => re.test(m[2]))?.[1] ?? 1)
-      : (WORD_DAYS[word] ?? 2);
-    if (!m[2] || !/^(?:לילות|nights?)$/i.test(m[2])) nightsOnly = false;
-    const between = i === 0 ? 'ו' : rest.slice(units[i - 1].index + units[i - 1][0].length, m.index).trim();
-    if (i > 0 && !/^ו?-?$/.test(between)) sum = NaN;
-    sum += days;
-  });
-  const more = MORE.test(rest);
-  MORE.lastIndex = 0;
-  const less = LESS.test(rest);
-  LESS.lastIndex = 0;
-  if (units.length === 0 && (more || less) && /(?<![א-ת])יום(?![א-ת])/.test(rest)) {
-    return { add: less ? -1 : 1, rest: rest.replace(/(?<![א-ת])יום(?![א-ת])/, ' ').replace(MORE, ' ').replace(LESS, ' ') };
+    const before = lastEnd < 0 ? null : t.slice(lastEnd, m.index).trim();
+    lastEnd = m.index + m[0].length;
+    if (m[2] && isNight(m[2])) nights.push(valueOf(m[1]) * 1);
+    else if (word === 'לילה אחד') nights.push(1);
+    else if (m[1] ? false : WORD_DAYS[word] === undefined) weekend = true;
+    else {
+      // Two counts of days are one length only when "and" joins them
+      const joined = before !== null && (/^ו?-?$/.test(before) && (before !== '' || /^ו/.test(m[0])));
+      if (days.length > 0 && !joined) unclear = true;
+      days.push(m[1] ? valueOf(m[1]) * sizeOf(m[2]) : WORD_DAYS[word]);
+    }
+    cut(m.index, m[0].length);
   }
-  if (Number.isNaN(sum)) return null;
-  if (units.length > 0) found.push(nightsOnly && !more && !less ? sum + 1 : sum);
-  if (found.length === 0 || new Set(found).size > 1 || !(found[0] >= 1)) return null;
-  rest = rest.replace(UNITS, ' ');
+  const more = has(MORE, rest);
+  const less = has(LESS, rest);
+  const oneDay = /(?<![א-ת])יום(?![א-ת])/;
+  if (spots.length === 0 && (more || less) && oneDay.test(rest)) {
+    return { add: less ? -1 : 1, rest: rest.replace(oneDay, ' ').replace(MORE, ' ').replace(LESS, ' ') };
+  }
+  if (unclear || new Set(nights).size > 1) return null;
+  if (days.length === 0) range = nightRange;
+  const sum = days.reduce((a, b) => a + b, 0);
+  // "A week and 3 nights" may be ten days or seven
+  if (days.some((d) => d % 7 === 0) && nights.length > 0 && Math.abs(sum - nights[0]) > 1) return null;
+
+  const dayWords = spots.length > dates.length;
   // "More relaxed" beside a length is about the pace; next to the unit it is about the days
-  const relative = units.length > 0 && !full && !short && (/(?:עוד|וסיפו?י?|נוסיף)\s*[^,]{0,12}$/.test(t.slice(0, units[0].index)) || /^\s*(?:יותר|נוספים)\s*$/.test(t.slice(units[0].index + units[0][0].length)));
-  const fewer = units.length > 0 && less;
+  const [start, end] = [Math.min(...spots.map((s) => s[0])), Math.max(...spots.map((s) => s[1]))];
+  const relative =
+    dayWords && dates.length === 0 &&
+    (/(?:עוד|וסיפו?י?|נוסיף)\s*[^,]{0,12}$/.test(t.slice(0, start)) || /^\s*(?:יותר|נוספים)\s*$/.test(t.slice(end)));
+  const fewer = dayWords && less;
   if (relative || fewer) {
-    return { add: fewer ? -found[0] : found[0], rest: rest.replace(MORE, ' ').replace(LESS, ' ').replace(/נוספים/, ' ') };
+    const change = sum || nights[0] || (weekend ? 2 : 0);
+    if (!change) return null;
+    return { add: fewer ? -change : change, ...(range ? { range: [change - (range[1] - range[0]), change] } : {}), rest: rest.replace(MORE, ' ').replace(LESS, ' ').replace(/נוספים/, ' ') };
   }
-  return { total: found[0], rest };
+  const said = sum || (nights.length > 0 ? nights[0] + 1 : weekend ? 2 : 0);
+  const found = [...new Set([...dates, ...(said ? [said] : [])])];
+  if (found.length !== 1 || found[0] < 1) return null;
+  // "Two days and a night": the night adds nothing
+  return { total: found[0], ...(range ? { range } : {}), rest: days.length > 0 ? rest.replace(/(?<![א-ת])ו?לילה(?![א-ת])/, ' ') : rest };
+}
+
+/** "They said 3 to 4 days, so it is 4." Empty when they gave one number. */
+export function rangeNote(text: string, built: number): string {
+  const l = lengthOf(text);
+  if (!l?.range) return '';
+  const [low, high] = l.range;
+  const more = l.add !== undefined ? 'להוסיף ' : '';
+  const done = l.add !== undefined ? `ועכשיו הטיול הוא ${built} ימים` : `ובחרתי ${built}`;
+  return built > 0 ? `כתבתם ${more}${low} עד ${high} ימים, ${done}.` : '';
 }
 
 /** The days a message asks for, given how many there are now. Not limited to what one trip can hold. */

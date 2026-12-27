@@ -15,7 +15,7 @@ import {
   matchTripCalendar,
   sourceLabel,
 } from './dateWindows';
-import { completeRange, dayDate, formatHebrewRange, isISODate, rangeDays, safeDates } from './dates';
+import { addDays, completeRange, dayDate, formatHebrewRange, isISODate, rangeDays, safeDates } from './dates';
 import { newId } from './types';
 import type {
   BookingKind,
@@ -860,6 +860,10 @@ export function executeAgentTool(
         days,
         createdAt: replacing?.createdAt ?? Date.now(),
       };
+      // Another length ends on another date. The start is theirs and stays.
+      if (replacing?.startDate && replacing.endDate && days.length !== replacing.days.length) {
+        next.endDate = addDays(replacing.startDate, days.length - 1) ?? next.endDate;
+      }
       const totalStops = days.reduce((n, d) => n + d.placeIds.length, 0);
       const kosherNote = kosherDropNote(droppedKosher, dropMode);
       /*
