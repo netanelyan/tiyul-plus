@@ -4,9 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTrip } from '@/lib/trip/TripContext';
 import { fetchCities } from '@/lib/trip/cityData';
-import { tripFromTemplate } from '@/lib/trip/generate';
-import { daysHe } from '@/lib/duration';
-import { inHe } from '@/lib/hebrew';
+import { fullRouteTrip } from '@/lib/trip/generate';
 import { track as gaTrack } from '@/lib/analytics';
 
 /**
@@ -19,7 +17,7 @@ import { track as gaTrack } from '@/lib/analytics';
  *
  * ## Why the city is fetched on click, not imported
  *
- * `tripFromTemplate` needs the full `Destination` (places, itinerary), and importing
+ * `fullRouteTrip` needs the full `Destination` (places, itinerary), and importing
  * the catalog into a client component is the 492kB regression this project already
  * fixed once: `SiteNav` pulled it in via one helper and every page in the site paid
  * for it. `fetchCities` goes through `/api/cities`, which is the same route the
@@ -61,14 +59,11 @@ export default function OpenInPlanner({
       }
       /*
         The name is the page's own title, so the trip a visitor lands on is called
-        what the page they came from was called. `tripFromTemplate` would otherwise
-        name it "a trip to Rome" and the LENGTH - the thing they actually searched
-        for - would vanish at the moment of conversion.
+        what the page they came from was called, LENGTH included - it is what they
+        searched for. A day with no stops is left out, and the page's label and note
+        count the days of this same trip (see `opened` in page.tsx).
       */
-      const built = tripFromTemplate(full, {
-        days,
-        name: `מסלול ${daysHe(days)} ${inHe(full.name)}`,
-      });
+      const built = fullRouteTrip(full, days);
       trip.createTripFrom(built);
       /*
         `?trip=<id>` and NOT a bare `/chat`.

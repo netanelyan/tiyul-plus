@@ -29,6 +29,7 @@ import type { Place } from '@/lib/types';
 import ItineraryMap from './ItineraryMap';
 import OpenInPlanner from './OpenInPlanner';
 import { seasonFactTitle, travelFactTitle } from '@/lib/domestic';
+import { fullRouteTrip } from '@/lib/trip/generate';
 
 /**
  * "maslul 5 yamim be-Roma" (a 5-day Rome itinerary) - the query shape Israelis actually type.
@@ -121,6 +122,12 @@ export default async function ItineraryPage({
   const shown = allDays.slice(0, days);
   const stops = shown.reduce((n, d) => n + d.places.length, 0);
   const title = pageTitle(dest.name, days);
+  /**
+   * How many days the button really opens. Kosher stops are not added to a trip
+   * unasked, so London's fifth day (all of it kosher) is on this page and not in the trip.
+   */
+  const opened = fullRouteTrip(dest, days).days.length;
+  const openedTitle = pageTitle(dest.name, opened);
   /** The stops on this itinerary only - the map must match the page, not the city. */
   const mapPlaces = shown.flatMap((d) => d.places);
 
@@ -169,7 +176,17 @@ export default async function ItineraryPage({
         route to act. The same button repeats at the bottom for one who read it all.
       */}
       <div className="mt-5">
-        <OpenInPlanner slug={dest.slug} days={days} label={`בנו את ${title} לתאריכים שלכם`} />
+        <OpenInPlanner slug={dest.slug} days={days} label={`בנו את ${openedTitle} לתאריכים שלכם`} />
+        {opened < days && (
+          <p className="mt-2 text-center text-sm font-medium text-night/70">
+            במתכנן נפתחים {daysHe(opened)} מתוך {daysHe(days)}. ביום שנשאר בחוץ יש רק מקומות כשרים,
+            ואנחנו לא מוסיפים אותם לטיול בלי שביקשתם. אפשר להוסיף אותם{' '}
+            <Link href={`/destinations/${dest.slug}`} className="font-bold text-sunset-deep underline">
+              מדף היעד
+            </Link>
+            .
+          </p>
+        )}
       </div>
 
       {/* ---------- The map of exactly these stops ---------- */}
@@ -261,7 +278,7 @@ export default async function ItineraryPage({
 
       {/* ---------- The CTA again, for the reader who got this far ---------- */}
       <div className="mt-8">
-        <OpenInPlanner slug={dest.slug} days={days} label={`פתחו את ${title} במתכנן`} />
+        <OpenInPlanner slug={dest.slug} days={days} label={`פתחו את ${openedTitle} במתכנן`} />
         <p className="mt-2 text-center text-xs font-medium text-night/65">
           נפתח במתכנן וניתן לעריכה: להוסיף ימים, להזיז עצירות ולשתף עם מי שנוסע איתכם.
         </p>
