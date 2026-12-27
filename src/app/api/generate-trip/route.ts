@@ -11,6 +11,8 @@ import { budgetFor, maybeAlert, maybeAlertPremium, monthKey, premiumBudgetFor, r
 import { sameOriginOk } from '@/lib/server/chatGuards';
 import { anthropicHeaders } from '@/lib/server/anthropicHeaders';
 import { fastModel } from '@/lib/server/models';
+import { tripNotices } from '@/lib/server/travelNotice';
+import { severeAmong } from '@/lib/severeWarnings';
 
 
 import { hePrefix, inHe } from '@/lib/hebrew';
@@ -352,6 +354,14 @@ export async function POST(request: Request) {
   const prefs = sanitizeClientPrefs(body.prefs);
   if (!prefs) {
     return Response.json({ error: 'בחרו לפחות עיר אחת ואבנה את הטיול' }, { status: 400 });
+  }
+  // The planner asks first; this is for a request that did not come through it
+  const severe = body.warningConfirmed === true ? [] : severeAmong(prefs.citySlugs);
+  if (severe.length > 0) {
+    return Response.json(
+      { error: tripNotices(severe).join('\n\n'), needsConfirmation: severe },
+      { status: 409 },
+    );
   }
   const party: Party | null = PARTIES.has(body.party as Party) ? (body.party as Party) : null;
   const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 2000) : '';

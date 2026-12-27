@@ -21,12 +21,11 @@ import {
 import {
   DESTINATION_GATE_MESSAGE,
   DRAFT_ANSWER_INSTRUCTION,
-  DRAFT_ANSWER_UNFINISHED,
   DRAFT_RESULT_NOTE,
   FREE_CHAT_INSTRUCTION,
-  answerSummary,
   answersDraft,
   asksForMore,
+  conversationPlaces,
   asksForTrip,
   asksOnly,
   destinationGiven,
@@ -78,6 +77,16 @@ import { interestsOfConversation } from '@/lib/interests';
 import { exploreDestination, type ExploreScope } from '@/lib/explore/resolver';
 import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
 import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
+import { answerSummary, settleAnswer } from '@/lib/server/draftAnswer';
+import { BUILD_ANYWAY, severeAmong } from '@/lib/severeWarnings';
+import {
+  confirmedInstruction,
+  confirmedSevere,
+  safeAlternatives,
+  severeNamed,
+  severeQuestion,
+  wantsOtherPlace,
+} from '@/lib/server/severeGate';
 import { checkLimit, peekUsed, aiUnitsUsedToday, recordAiUnits } from '@/lib/server/limits';
 import {
   IP_BACKSTOP_MULTIPLE,
@@ -802,6 +811,25 @@ async function runAgent(
   let draftBuilt = false;
 
   /*
+    Level 4 places wait for a tap, when the owner's switch is on (lib/severeWarnings.ts).
+    A place the visitor named is asked about before any model call; one the model picks is
+    stopped where the tool runs.
+  */
+  const confirmed = confirmedSevere(messages);
+  if (wantsOtherPlace(messages)) {
+    send({ type: 'text', text: 'לאן תרצו לטוס במקום?' });
+    send({ type: 'quickReplies', replies: safeAlternatives() });
+    return;
+  }
+  const severeFirst = draftExpected ? severeNamed(conversationPlaces(messages), confirmed) : [];
+  if (severeFirst.length > 0) {
+    const question = severeQuestion(severeFirst);
+    send({ type: 'text', text: question.text });
+    send({ type: 'quickReplies', replies: question.replies });
+    return;
+  }
+
+  /*
     ---------- Live lookups: hours / admission price / existence ----------
 
     `kosherAsk` inspects **this message only**, not the six-message window the
@@ -926,6 +954,7 @@ async function runAgent(
     correction.correction ? CORRECTION_INSTRUCTION : '',
     onlyTalking ? FREE_CHAT_INSTRUCTION : firstBuild ? firstDraftBlock(messages, working) : '',
     draftAnswer ? DRAFT_ANSWER_INSTRUCTION : '',
+    confirmed.length > 0 && lastUser.trim() === BUILD_ANYWAY ? confirmedInstruction(confirmed) : '',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -965,7 +994,7 @@ async function runAgent(
     traveller already had are not announced again. On the light route nothing is sent
     before the turn succeeds, so it announces when its events are released.
   */
-  const announced = new Set<string>(clientTrip?.days.map((d) => d.citySlug) ?? []);
+  const announced = new Set<string>([...(clientTrip?.days.map((d) => d.citySlug) ?? []), ...confirmed]);
   const announce = (trip: Trip) => {
     const fresh = [...new Set(trip.days.map((d) => d.citySlug))].filter((s) => !announced.has(s));
     fresh.forEach((s) => announced.add(s));
@@ -1030,6 +1059,22 @@ async function runAgent(
    * The body of the loop, as a function, so it can be run **twice**: once light,
    * and if that did not succeed, once heavy on restored state.
    */
+  /**
+   * Ends the answer to the question under a draft, whatever the model did with it: a
+   * valid trip, and a reply that says what is different. See draftAnswer.ts.
+   */
+  const finishAnswer = (before: Trip) => {
+    held.length = 0;
+    working = settleAnswer(before, working, messages, explored);
+    touched = true;
+    announce(working);
+    const text = `${full.trim() ? '\n\n' : ''}${answerSummary(before, working, messages, explored)}`;
+    send({ type: 'text', text });
+    full += text;
+    quickReplies = null;
+    suppressActions = true;
+  };
+
   const runLoop = async () => {
   if (!light) await ensureLookup();
   /*
@@ -1070,7 +1115,7 @@ async function runAgent(
     const maxTokens = Math.min(
       MAX_OUTPUT_TOKENS,
       // A whole trip is the longest call there is; cut off, it costs a second full call
-      light ? 512 : truncatedRetry || (firstBuild && !asksOnly(lastUser)) ? 4096 : editIntent || iter > 0 ? 2048 : 1024,
+      light ? 512 : truncatedRetry || ((firstBuild || draftAnswer) && !asksOnly(lastUser)) ? 4096 : editIntent || iter > 0 ? 2048 : 1024,
     );
     if (iter === 0) send({ type: 'status', text: 'קורא את הבקשה…' });
     const prompt = assemblePrompt({
@@ -1104,7 +1149,7 @@ async function runAgent(
       serverContext,
       legacy: legacyLayout,
     });
-    holding = !light && ((draftExpected && iter === 0) || (draftAnswer && iter <= 1));
+    holding = !light && ((draftExpected && iter === 0) || (draftAnswer && iter === 0));
     const turn = await runClaudeTurn(
       {
         model: light
@@ -1176,6 +1221,13 @@ async function runAgent(
     }
 
     if (turn.stopReason !== 'tool_use') {
+      // No tool, or a call cut off in the middle. One round is what this turn gets.
+      if (draftAnswer && clientTrip) {
+        // Words are kept only when the message asked for some
+        if (asksForMore(lastUser)) releaseHeld();
+        finishAnswer(clientTrip);
+        break;
+      }
       releaseHeld();
       // max_tokens is not tool_use, so until now it simply broke the loop: a tool
       // call truncated mid-JSON was dropped silently, with no error and no retry,
@@ -1234,6 +1286,9 @@ async function runAgent(
     const tripBeforeTools = working;
     /** Set when a place was refused for safety: the sentence the traveller reads */
     let refusal = '';
+    let refusedAt: { lat: number; lng: number } | undefined;
+    /** Level 4 places the model chose and nobody agreed to yet */
+    const unconfirmed: string[] = [];
     for (const block of turn.blocks) {
       if (block.type === 'text') {
         if (block.text) assistantContent.push({ type: 'text', text: block.text });
@@ -1302,6 +1357,7 @@ async function runAgent(
           }
           refusal = (exploredDest && exploreRefusal(exploredDest)) || refusal;
           if (exploredDest && exploreRefusal(exploredDest)) {
+            refusedAt = exploredDest.center;
             out = {
               trip: working,
               ok: false,
@@ -1376,6 +1432,23 @@ async function runAgent(
           action: undefined,
           quickReplies: undefined,
         };
+      } else if (severeAmong(citySlugsOf(block.name, input), [...confirmed, ...(clientTrip?.days.map((d) => d.citySlug) ?? [])]).length > 0) {
+        unconfirmed.push(
+          ...severeAmong(citySlugsOf(block.name, input), [...confirmed, ...(clientTrip?.days.map((d) => d.citySlug) ?? [])]),
+        );
+        out = {
+          trip: working,
+          ok: false,
+          message: 'לא בוצע: ליעד הזה יש אזהרת מסע ברמה 4, והמטייל עוד לא אישר. האפליקציה שואלת אותו.',
+          action: undefined,
+          quickReplies: undefined,
+        };
+      } else if (
+        draftAnswer &&
+        citySlugsOf(block.name, input).some((s) => !working?.citySlugs.includes(s)) &&
+        !destinationGiven(messages, citySlugsOf(block.name, input))
+      ) {
+        out = { trip: working, ok: false, message: DESTINATION_GATE_MESSAGE, action: undefined, quickReplies: undefined };
       } else if (
         firstBuild &&
         !messages.some((m) => m.image) &&
@@ -1503,6 +1576,17 @@ async function runAgent(
         ...(out.ok ? {} : { is_error: true }),
       });
     }
+    // A light turn shows nothing until it succeeds: this one goes to the full route, which asks
+    if (unconfirmed.length > 0 && light) break;
+    if (unconfirmed.length > 0) {
+      held.length = 0;
+      const question = severeQuestion([...new Set(unconfirmed)]);
+      const text = `${full.trim() ? '\n\n' : ''}${question.text}`;
+      send({ type: 'text', text });
+      full += text;
+      quickReplies = question.replies;
+      break;
+    }
     /*
       A place under a severe warning, at war or closed by law. What the visitor reads is
       written here and the turn ends: there is nothing to build, and a second call could
@@ -1517,35 +1601,18 @@ async function runAgent(
       const text = `${full.trim() ? '\n\n' : ''}${refusal} לאן עוד הייתם רוצים לטוס?`;
       send({ type: 'text', text });
       full += text;
-      quickReplies = [];
+      quickReplies = safeAlternatives(refusedAt);
       break;
     }
     /*
-      The answer to the question under a draft is one call too, when the days changed and
-      nothing failed: the reply is the difference between the two trips. A model that only
-      stored the preference gets one more round to change the days themselves.
+      The answer to the question under a draft ends here after one round, and after two
+      when the message also asked something that needs words. A refused edit or a long
+      walk between two stops used to send it back for more, with no limit.
     */
-    if (
-      draftAnswer &&
-      iter <= 1 &&
-      clientTrip &&
-      working &&
-      !asksForMore(lastUser) &&
-      results.length > 0 &&
-      results.every((r) => r.type === 'tool_result' && !r.is_error && !String(r.content).includes('⚠️')) &&
-      working.days.every((d) => d.placeIds.length > 0)
-    ) {
-      if (JSON.stringify(working.days) !== JSON.stringify(clientTrip.days)) {
-        held.length = 0;
-        const text = answerSummary(clientTrip, working);
-        send({ type: 'text', text });
-        full += text;
-        quickReplies = null;
-        suppressActions = true;
-        break;
-      }
-      const last = results[results.length - 1];
-      if (iter === 0 && last.type === 'tool_result') last.content = `${String(last.content)}${DRAFT_ANSWER_UNFINISHED}`;
+    if (draftAnswer && clientTrip && (iter >= 1 || !asksForMore(lastUser))) {
+      if (iter >= 1) releaseHeld();
+      finishAnswer(clientTrip);
+      break;
     }
     /*
       **A plain request is one model call.** The trip is built and shown, nothing else was

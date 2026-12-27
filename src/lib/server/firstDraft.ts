@@ -366,7 +366,7 @@ export function refusedKinds(messages: Told[]) {
   );
 }
 
-const isRefused = (p: Place, kinds: ReturnType<typeof refusedKinds>): boolean =>
+export const isRefused = (p: Place, kinds: ReturnType<typeof refusedKinds>): boolean =>
   kinds.some((k) => p.category === k.category || k.name.test(p.name));
 
 const RELAXED_STOPS = 3;
@@ -526,7 +526,7 @@ export const DRAFT_QUESTIONS = {
 } as const;
 
 /** "a, b and c" as Hebrew writes it: no comma before the last one */
-const listHe = (parts: string[]): string =>
+export const listHe = (parts: string[]): string =>
   parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${hePrefix('ו', parts[parts.length - 1])}` : (parts[0] ?? '');
 
 export interface DraftFollowUp {
@@ -671,41 +671,8 @@ export function answersDraft(messages: Message[], trip: Trip | null): boolean {
 }
 
 export const DRAFT_ANSWER_INSTRUCTION =
-  'DRAFT ANSWER - the traveller is answering the question the app put under the first draft. Update the open trip; never start a second trip. ' +
-  'Make EVERY change in this one response, with parallel tool calls: there is normally no second round. ' +
-  'More days: add_day and set_day_places for each new day. Fewer days: remove_day from the end - this answer is the confirmation. ' +
-  'Who is travelling, pace or interests: set_preferences AND, in the same response, set_day_places for each day that should change because of it. ' +
+  'DRAFT ANSWER - the traveller is answering the question the app put under the first draft. ' +
+  'Call create_trip_full ONCE, with ALL the days of the updated plan: here it replaces the open trip. ' +
+  'Keep the stops that still fit and change only what the answer calls for. Same cities, and the same number of days unless the answer is a number of days. ' +
+  'In the same response, set_preferences for what they said. No other tool: there is no second round, and small edits one by one are lost. ' +
   'Write no text: the app writes the reply. No question.';
-
-/** The model stored the preference and touched no day: say so, and let it finish */
-export const DRAFT_ANSWER_UNFINISHED =
-  ' ההעדפה נשמרה, אבל הימים עצמם לא השתנו. אם משהו במסלול צריך להשתנות בגללה, שנה את כל הימים האלה עכשיו, בתשובה אחת עם set_day_places. אם לא, כתוב משפט אחד שמסביר שהמסלול מתאים כמו שהוא.';
-
-/**
- * The reply to an answer, from the difference between the trip before and after. What
- * changed is a fact the server holds, so no second model call is paid for to describe it.
- */
-export function answerSummary(before: Trip, after: Trip): string {
-  const names = (ids: string[]) =>
-    ids.flatMap((id) => {
-      for (const s of after.citySlugs.concat(before.citySlugs)) {
-        const p = citySlugsBySlug.get(s)?.places.find((x) => x.id === id);
-        if (p) return [p.name];
-      }
-      return [];
-    });
-  const [had, has] = [before, after].map((t) => t.days.flatMap((d) => d.placeIds));
-  const added = names(has.filter((id) => !had.includes(id)));
-  const removed = names(had.filter((id) => !has.includes(id)));
-  const some = (list: string[]) =>
-    list.length > 3 ? `${list.slice(0, 2).join(', ')} ועוד ${list.length - 2}` : listHe(list);
-  return [
-    after.days.length !== before.days.length
-      ? `עדכנתי, עכשיו הטיול הוא ${daysText(after.days.length)}.`
-      : 'עדכנתי את הטיול לפי מה שכתבתם.',
-    added.length > 0 ? `נוספו: ${some(added)}.` : '',
-    removed.length > 0 ? `ירדו: ${some(removed)}.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}

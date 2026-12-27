@@ -9,6 +9,10 @@
  */
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { POST as generate } from '@/app/api/generate-trip/route';
+import { BUILD_ANYWAY, CONFIRM_LEVEL_4, OTHER_PLACE, SEVERE_SLUGS, setConfirmLevel4ForTest, severeAmong } from '@/lib/severeWarnings';
+import { answerSummary, requestedDays, settleAnswer } from './draftAnswer';
 import { POST } from '@/app/api/chat/route';
 import { countries } from '@/data/countries';
 import { GET as getCities } from '@/app/api/cities/route';
@@ -310,6 +314,8 @@ test('Kyiv: no trip, the reason in one call, and nothing the model wrote about i
   assert.ok(!turn.order.includes('explored') && !turn.order.includes('trip'));
   assert.match(turn.text, /משרד החוץ.*המלחמה באוקראינה.*נבדק ב-/);
   assert.equal(turn.text.split('?').length - 1, 1);
+  assert.ok(turn.replies.length >= 3 && turn.replies.every((r) => namedPlaces(r).cities.length === 1), turn.replies.join());
+  for (const r of turn.replies) assert.equal(travelNotice(namedPlaces(r).cities[0]), null, r);
 });
 
 test('a place the browser stored earlier is checked again before a new trip uses it', async () => {
@@ -518,26 +524,160 @@ test('the answer updates the open trip, even if the model rebuilds it', async ()
   assert.equal(turn.trip?.id, 'draft-1');
   assert.equal(turn.trip?.days.length, 5);
   assert.equal(sent.length, 1, 'the answer is one call');
-  assert.match(turn.text, /^עדכנתי, עכשיו הטיול הוא 5 ימים\. נוספו: /);
+  assert.match(turn.text, /^עכשיו הטיול הוא 5 ימים\. הוספתי את /);
   assert.ok(!turn.text.includes('?'), 'one question per draft - the answer does not bring another');
   assert.deepEqual(turn.replies, []);
 });
 
-test('an answer that only stored a preference gets one more round to change the days', async () => {
-  const prefs: Block = { tool: 'set_preferences', input: { party: 'family' } };
-  const places = destinations.find((d) => d.slug === 'rome')!.places.filter((p) => !p.category.startsWith('kosher'));
-  const messages = [user('3 ימים ברומא'), { role: 'assistant' as const, content: `בניתי. ${DRAFT_QUESTIONS.party}` }, user('משפחה עם ילדים')];
-  script = [[prefs], [{ tool: 'set_day_places', input: { dayNumber: 1, placeIds: [places[8].id, places[9].id] } }]];
-  const turn = await chat(messages, { trip: draft });
-  assert.match(String(toolResults(sent[1])[0].content), /הימים עצמם לא השתנו/);
-  assert.equal(sent.length, 2);
-  assert.match(turn.text, /^עדכנתי את הטיול לפי מה שכתבתם\./);
-  // Both together, as it is asked to: one call
-  sent = [];
-  script = [[prefs, { tool: 'set_day_places', input: { dayNumber: 1, placeIds: [places[8].id] } }]];
-  const once = await chat(messages, { trip: draft });
+const partyAnswer = (answer: string): Msg[] => [
+  user('3 ימים ברומא'),
+  { role: 'assistant', content: `בניתי. ${DRAFT_QUESTIONS.party}` },
+  user(answer),
+];
+const nameOf = (id: string) => destinations.flatMap((d) => d.places).find((p) => p.id === id)!.name;
+const romeOpen = destinations.find((d) => d.slug === 'rome')!.places.filter((p) => !p.category.startsWith('kosher'));
+
+test('a model that edits stop by stop, with errors: still one call, a whole trip and a true reply', async () => {
+  const one = (dayNumber: number, placeIds: string[]): Block => ({ tool: 'set_day_places', input: { dayNumber, placeIds } });
+  // One good edit, one place used twice, one that does not exist, one that empties a day
+  script = [[{ tool: 'set_preferences', input: { party: 'family' } }, one(1, [romeOpen[8].id]), one(2, [romeOpen[8].id]), one(2, ['no-such']), one(3, [])]];
+  const turn = await chat(partyAnswer('משפחה עם ילדים'), { trip: draft });
   assert.equal(sent.length, 1);
-  assert.equal(once.trip?.preferences?.party, 'family');
+  assert.equal(turn.trip?.id, 'draft-1');
+  assert.equal(turn.trip?.days.length, 3);
+  assert.ok(turn.trip!.days.every((d) => d.placeIds.length > 0), 'the emptied day was filled');
+  assert.equal(new Set(turn.trip!.days.flatMap((d) => d.placeIds)).size, turn.trip!.days.flatMap((d) => d.placeIds).length);
+  assert.equal(turn.trip?.preferences?.party, 'family');
+  assert.match(turn.text, /^הוספתי את .+ הורדתי את /);
+  assert.ok(turn.text.includes(nameOf(romeOpen[8].id)));
+});
+
+test('a model that changes nothing, writes only words, or is cut off: the server makes the change', async () => {
+  const replies: Block[][] = [
+    [{ tool: 'set_preferences', input: { party: 'family' } }],
+    [{ text: 'התאמתי את הטיול למשפחה!' }],
+    [{ tool: 'add_day', input: { citySlug: 'paris' } }],
+  ];
+  for (const blocks of replies) {
+    sent = [];
+    script = [blocks];
+    const turn = await chat(partyAnswer('משפחה עם ילדים'), { trip: draft });
+    assert.equal(sent.length, 1);
+    assert.ok(!turn.text.includes('התאמתי'), turn.text);
+    assert.deepEqual(turn.trip?.citySlugs, ['rome']);
+    assert.equal(turn.trip?.days.length, 3);
+    assert.match(turn.text, /הוספתי|נשאר כמו שהיה/);
+  }
+});
+
+test('the number of days is the one that was asked for, whatever the model did', async () => {
+  for (const [answer, days] of [['5 ימים', 5], ['יומיים', 2], ['3 ימים', 3], ['שבוע', 7]] as const) {
+    sent = [];
+    script = [[{ tool: 'add_day', input: { citySlug: 'rome' } }]];
+    const turn = await chat(afterDraft(answer), { trip: draft });
+    assert.equal(sent.length, 1);
+    assert.equal(turn.trip?.days.length, days, answer);
+    assert.ok(turn.trip!.days.every((d) => d.placeIds.length > 0));
+  }
+  assert.equal(requestedDays('משפחה עם ילדים'), null);
+  assert.equal(requestedDays('בשבועות'), null);
+});
+
+test('fewer days take from the longest stay, so no city is lost', () => {
+  const two: Trip = { ...draft, citySlugs: ['rome', 'florence'], days: [...draft.days, { id: 'f', ...stops('florence', 1)[0] }] };
+  assert.deepEqual(settleAnswer(two, null, afterDraft('יומיים')).days.map((d) => d.citySlug), ['rome', 'florence']);
+});
+
+test('the reply is what changed, and never claims a change that did not happen', () => {
+  const say = (after: Trip) => answerSummary(draft, after, partyAnswer('אוכל טוב'));
+  assert.match(say(draft), /נשאר כמו שהיה/);
+  assert.match(say({ ...draft, preferences: { interests: ['אוכל טוב'] } }), /^רשמתי את זה, והמסלול נשאר/);
+  assert.match(say({ ...draft, days: [draft.days[1], draft.days[0], draft.days[2]] }), /^סידרתי מחדש/);
+  assert.match(say({ ...draft, days: [{ ...draft.days[0], placeIds: [romeOpen[9].id] }, ...draft.days.slice(1)] }), /^הוספתי את .+\. הורדתי את .+\.$/);
+  assert.match(answerSummary(draft, draft, afterDraft('12 ימים')), /ביקשתם 12 ימים/);
+});
+
+/* ---------- The level 4 question, off until the owner decides ---------- */
+
+const withSwitch = async (run: () => Promise<void>) => {
+  setConfirmLevel4ForTest(true);
+  try {
+    await run();
+  } finally {
+    setConfirmLevel4ForTest(null);
+  }
+};
+
+test('the switch is off, and off means nothing is asked anywhere', () => {
+  assert.equal(CONFIRM_LEVEL_4, false);
+  assert.deepEqual(severeAmong(SEVERE_SLUGS), []);
+});
+
+test('the list the browser holds is the official one', () => {
+  const official4 = destinations.filter((d) => isLevel4(isoOfFlag(d.flag), d.center)).map((d) => d.slug);
+  assert.deepEqual([...SEVERE_SLUGS], official4.sort());
+});
+
+test('on: the warning and two buttons with no model call, and the trip only after the tap', () =>
+  withSwitch(async () => {
+    const asked = await chat([user('4 ימים בסיני')]);
+    assert.equal(sent.length, 0);
+    assert.equal(asked.trip, null);
+    assert.match(asked.text, /ברמה 4[\s\S]*לבנות לשם מסלול בכל זאת\?$/);
+    assert.deepEqual(asked.replies, [BUILD_ANYWAY, OTHER_PLACE]);
+    const before: Msg[] = [user('4 ימים בסיני'), { role: 'assistant', content: asked.text }];
+
+    script = [[build('sinai', 4)]];
+    const yes = await chat([...before, user(BUILD_ANYWAY)]);
+    assert.equal(yes.trip?.days.length, 4);
+    assert.match(contextOf(sent[0]) + JSON.stringify(sent[0].messages), /WARNING CONFIRMED/);
+
+    const other = await chat([...before, user(OTHER_PLACE)]);
+    assert.equal(other.trip, null);
+    assert.equal(other.replies.length, 4);
+    // Typing the words with no warning above them is not a yes
+    const forged = await chat([user('4 ימים בסיני'), { role: 'assistant', content: 'לבנות?' }, user(BUILD_ANYWAY)]);
+    assert.equal(forged.trip, null);
+  }));
+
+test('on: a place the model chose, or adds to an open trip, waits for the tap too', () =>
+  withSwitch(async () => {
+    const heavy = 'אשמח שנצרף גם את פטרה למסלול, מה דעתך?';
+    script = [[{ tool: 'add_day', input: { citySlug: 'petra' } }]];
+    const added = await chat([user(heavy)], { trip: draft });
+    assert.deepEqual(added.replies, [BUILD_ANYWAY, OTHER_PLACE]);
+    assert.ok(!added.trip || added.trip.days.every((d) => d.citySlug !== 'petra'));
+    // The quick route for small edits ends in the same question
+    script = [[{ tool: 'add_day', input: { citySlug: 'petra' } }], [{ tool: 'add_day', input: { citySlug: 'petra' } }]];
+    const light = await chat([user('תוסיף יום בפטרה')], { trip: draft });
+    assert.deepEqual(light.replies, [BUILD_ANYWAY, OTHER_PLACE]);
+  }));
+
+test('on: the quick planner refuses on the server until the warning was confirmed', () =>
+  withSwitch(async () => {
+    const post = (extra: object) =>
+      generate(
+        new Request('http://localhost/api/generate-trip', {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '10.0.0.9' },
+          body: JSON.stringify({ prefs: { citySlugs: ['sinai'], totalDays: 3 }, ...extra }),
+        }),
+      );
+    assert.equal((await post({})).status, 409);
+    assert.equal((await post({ warningConfirmed: true })).status, 200);
+    setConfirmLevel4ForTest(false);
+    assert.equal((await post({})).status, 200);
+  }));
+
+test('every button that puts a place into a trip asks first', () => {
+  const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && !f.endsWith('TripContext.tsx'));
+  const opens = files.filter((f) => /createTripFrom\(|\.addDay\(slug\)|addPlace\(citySlug/.test(readFileSync(`src/${f}`, 'utf8')));
+  assert.ok(opens.length >= 9);
+  for (const f of opens) {
+    // An imported Google map is the visitor's own list of points, not one of our destinations
+    if (f.endsWith('StartClient.tsx')) continue;
+    assert.match(readFileSync(`src/${f}`, 'utf8'), /await confirmSevere\(/, f);
+  }
 });
 
 test('every button we offer is recognised as an answer', () => {

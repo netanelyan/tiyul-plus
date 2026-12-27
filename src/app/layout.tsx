@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Script from 'next/script';
 import SiteFooter from '@/components/SiteFooter';
 import { TripProvider } from '@/lib/trip/TripContext';
+import SevereConfirm from '@/components/SevereConfirm';
 import { AuthProvider } from '@/lib/auth/AuthContext';
 import AccountSync from '@/components/AccountSync';
 import VisitPing from '@/components/VisitPing';
@@ -188,6 +189,7 @@ export default function RootLayout({
           half of py-8, so the top padding is set on its own.
         */}
         <main id="main" tabIndex={-1} className="page-main mx-auto w-full max-w-6xl flex-1 px-4 pt-8">{children}</main>
+        <SevereConfirm />
         </TripProvider>
         </AuthProvider>
         <AccessibilityWidget />

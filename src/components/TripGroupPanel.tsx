@@ -16,6 +16,7 @@ import { useTrip } from '@/lib/trip/TripContext';
 import { todayISO } from '@/lib/trip/dates';
 import type { Destination } from '@/lib/types';
 import type { Trip } from '@/lib/trip/types';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * The organizer's side of a group trip: the invitation link (free for any
@@ -116,6 +117,8 @@ export default function TripGroupPanel({
    * plan has been told yes and given nothing.
    */
   async function decide(id: string, citySlug: string, placeId: string, accept: boolean) {
+    const severe = accept ? severeAmong([citySlug], trip.days.map((d) => d.citySlug)) : [];
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     if (accept) tripApi.addPlace(citySlug, placeId);
     await group.send('decide', { suggestionId: id, status: accept ? 'accepted' : 'dismissed' });
   }

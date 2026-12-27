@@ -18,6 +18,7 @@ import CityCombobox from '@/components/CityCombobox';
 import { buildCityOptionsFromSummaries } from '@/lib/citySearch';
 import { authHeader } from '@/lib/auth/client';
 import { PARTY_LABELS } from '@/lib/trip/label';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * Keeps the open trip in the URL, so a refresh returns to it - the same contract
@@ -204,6 +205,8 @@ function Onboarding({
 
   async function generate() {
     if (!canGenerate) return;
+    const severe = severeAmong(prefs.citySlugs);
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     setLoading(true);
     setError(null);
     try {
@@ -216,7 +219,12 @@ function Onboarding({
           ...clientIdHeader(),
           ...(await authHeader()),
         },
-        body: JSON.stringify({ prefs, party, notes: notes.trim() }),
+        body: JSON.stringify({
+          prefs,
+          party,
+          notes: notes.trim(),
+          ...(severe.length > 0 ? { warningConfirmed: true } : {}),
+        }),
       });
       const data = (await res.json()) as {
         trip?: Trip;
@@ -431,6 +439,8 @@ function Onboarding({
             <button
               key={d.slug}
               onClick={async () => {
+                const severe = severeAmong([d.slug]);
+                if (severe.length > 0 && !(await confirmSevere(severe))) return;
                 // Kashrut comes from the toggle chosen above - with no choice there are no kosher places
                 const [full] = await fetchCities([d.slug]);
                 if (!full) return;

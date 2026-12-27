@@ -8,6 +8,7 @@ import { SAMPLE_TRIPS, buildSampleTrip, type SampleTrip } from '@/lib/trip/sampl
 import { track as gaTrack } from '@/lib/analytics';
 import TripPreview from '@/components/home/TripPreview';
 import type { SamplePreview } from '@/lib/server/homeSections';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * The hero's three one-tap sample trips: one shown as a preview, the others as buttons.
@@ -38,6 +39,8 @@ export default function SampleTrips({ preview }: { preview: SamplePreview | null
 
   async function open(sample: SampleTrip) {
     if (busy) return;
+    const severe = severeAmong(sample.citySlugs);
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     setBusy(sample.key);
     setError(null);
     gaTrack('trip_created', { source: 'homepage_sample', product: sample.key });

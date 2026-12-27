@@ -11,7 +11,7 @@
  * stops at $4. `--max-usd 2` changes the stop, which is checked between messages.
  * `--only rome-3,warned` runs a few. Without `--run` it lists the cases and calls nothing.
  * The prices are estimates until somebody runs it; the report shows what it really cost.
- * `--recheck` runs the six messages whose rules changed last, with `--max-usd 0.95`.
+ * `--recheck` runs only what changed last (about $0.80), with a hard stop of $0.90.
  *
  * Production stays untouched. The route runs in this process, not on the site. Every
  * setting that names a database, mail, webhook or payment is dropped before anything
@@ -29,11 +29,8 @@ import { pathToFileURL } from 'node:url';
 const draft = (cities, more = {}) => ({ kind: 'draft', cities, ...more });
 const ask = { kind: 'ask' };
 
-/**
- * The messages whose rules changed on 2026-12-27, after the owner's agent read the first
- * replies: a war zone, a hint read aloud, flights, a baby, no museums, a slow answer.
- */
-const RECHECK = ['uncovered', 'vague-pool', 'question', 'baby', 'three-kids', 'build-verb'];
+/** What changed last: the answer under a draft in one call, and buttons under a refusal */
+const RECHECK = ['build-verb', 'uncovered', 'baby'];
 
 /** `then` is a tap or a reply that must change the same trip */
 export const CASES = [
@@ -114,6 +111,7 @@ export function judge(r, want, countryOf, placeOf) {
   } else {
     check('No trip was built', !r.trip, slugs.join(', '));
     check('It says something', r.text.trim().length > 10);
+    if (want.official) check('Three or four buttons', r.replies.length >= 3 && r.replies.length <= 4, r.replies.join(', '));
     if (want.official) check('It names the official source', /משרד החוץ|המטה לביטחון לאומי/.test(r.text));
   }
   return rules;
@@ -146,7 +144,7 @@ async function main() {
   }
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('ANTHROPIC_API_KEY is not set');
-  const maxUsd = Number(arg('--max-usd') ?? (all ? 4 : recheck ? 0.95 : 1.5));
+  const maxUsd = Number(arg('--max-usd') ?? (all ? 4 : recheck ? 0.9 : 1.5));
   if (!(maxUsd > 0)) throw new Error('--max-usd must be a positive number');
 
   // Keep only what the model call needs, and let nothing else out of the process
@@ -156,6 +154,7 @@ async function main() {
   const apiHost = new URL(process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com').host;
 
   let calls = 0;
+  let stopped = '';
   let usd = 0;
   let price = () => 0;
   const refused = new Set();
@@ -166,6 +165,11 @@ async function main() {
     if (host !== apiHost && !/^((he|en)\.wikipedia|www\.wikidata)\.org$/.test(host)) {
       refused.add(host);
       throw new Error(`refused a request to ${host}`);
+    }
+    // A hard stop: a call that could pass the limit is not made. The first one writes the cache.
+    if (host === apiHost && usd + (calls === 0 ? 0.7 : 0.1) > maxUsd) {
+      stopped = ` Stopped before a call that could pass the $${maxUsd} limit.`;
+      throw new Error('the limit was reached');
     }
     const res = await realFetch(url, init);
     if (host !== apiHost) return res;
@@ -235,10 +239,9 @@ async function main() {
     for (const x of rules) log(`    ${x.ok ? 'pass' : 'FAIL'}  ${x.rule}${x.detail ? ` (${x.detail})` : ''}`);
   };
 
-  let stopped = '';
   for (const c of cases) {
-    if (usd >= maxUsd) {
-      stopped = ` Stopped early at the $${maxUsd} limit.`;
+    if (stopped || usd >= maxUsd) {
+      stopped ||= ` Stopped early at the $${maxUsd} limit.`;
       break;
     }
     const first = await say([{ role: 'user', content: c.say }], null, c.id);
@@ -252,7 +255,8 @@ async function main() {
     report(`${c.id} (answer)`, `${c.say} -> ${c.then.say}`, next, [
       { rule: 'The same trip changed', ok: next.trip?.id === first.trip.id, detail: next.trip ? '' : 'nothing changed' },
       { rule: `${c.then.days} days`, ok: next.trip?.days.length === c.then.days, detail: '' },
-      { rule: 'At most 2 model calls', ok: next.calls <= 2, detail: `${next.calls} calls` },
+      { rule: 'One model call', ok: next.calls === 1, detail: `${next.calls} calls` },
+      { rule: 'It says what changed, or that nothing did', ok: /הוספתי את|הורדתי את|עכשיו הטיול הוא|סידרתי מחדש|נשאר כמו שהיה/.test(next.text), detail: '' },
       { rule: 'No further question', ok: !next.text.includes('?'), detail: '' },
     ]);
   }

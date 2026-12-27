@@ -50,6 +50,7 @@ import { cachedAt, pruneCities } from '@/lib/trip/cityStore';
 import { daysHe } from '@/lib/duration';
 import { PARTY_LABELS } from '@/lib/trip/label';
 import { useFocusTrap } from '@/lib/useFocusTrap';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * The unified trip view - one screen for everything about the active trip:
@@ -1356,7 +1357,11 @@ export default function TripWorkspace({
             <AddDayPicker
               disabled={offline}
               tripCitySlugs={t.citySlugs}
-              onAddDay={(slug) => trip.addDay(slug)}
+              onAddDay={async (slug) => {
+                const severe = severeAmong([slug], t.days.map((d) => d.citySlug));
+                if (severe.length > 0 && !(await confirmSevere(severe))) return;
+                trip.addDay(slug);
+              }}
             />
           </div>
         );
