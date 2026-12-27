@@ -22,7 +22,12 @@ export const DETACHED_KM = 15;
 export const DETACHED_FROM_PAIR_KM = 40;
 /** The whole day, in visiting order. About 180-200 km of road. */
 export const MAX_DAY_KM = 140;
+/** With only two stops there is nothing to see on the way, so the limit is lower. */
+export const MAX_PAIR_KM = 90;
 export const MAX_DAY_STOPS = 6;
+/** An old town can hold more short stops, when the whole day is one short walk. */
+export const COMPACT_DAY_KM = 5;
+export const MAX_COMPACT_DAY_STOPS = 9;
 
 export interface RouteStop {
   id: string;
@@ -34,8 +39,10 @@ export type RouteIssueKind = 'detached' | 'long' | 'crowded' | 'repeated';
 
 export interface RouteIssue {
   kind: RouteIssueKind;
-  /** The stops at fault. Empty when the day as a whole is. */
+  /** The stops at fault, or every stop when the day as a whole is. */
   stopIds: string[];
+  /** Only for `long`. */
+  km?: number;
   detail: string;
 }
 
@@ -65,6 +72,8 @@ export function dayKm(stops: RouteStop[]): number {
 
 export function dayRouteIssues(stops: RouteStop[]): RouteIssue[] {
   const issues: RouteIssue[] = [];
+  const km = dayKm(stops);
+  const all = stops.map((s) => s.id);
 
   const repeated = stops.filter((s, i) => stops.findIndex((t) => t.id === s.id) !== i);
   if (repeated.length)
@@ -74,8 +83,8 @@ export function dayRouteIssues(stops: RouteStop[]): RouteIssue[] {
       detail: 'the same place appears twice in one day',
     });
 
-  if (stops.length > MAX_DAY_STOPS)
-    issues.push({ kind: 'crowded', stopIds: [], detail: `${stops.length} stops` });
+  if (stops.length > (km <= COMPACT_DAY_KM ? MAX_COMPACT_DAY_STOPS : MAX_DAY_STOPS))
+    issues.push({ kind: 'crowded', stopIds: all, detail: `${stops.length} stops` });
 
   // Only a day that is mostly one group has a "rest of the day" to be far from.
   // A road trip has no such group, and is judged by its length alone.
@@ -84,19 +93,23 @@ export function dayRouteIssues(stops: RouteStop[]): RouteIssue[] {
     const limit = group.length >= 3 ? DETACHED_KM : DETACHED_FROM_PAIR_KM;
     for (const [i, stop] of stops.entries()) {
       if (group.includes(i)) continue;
-      const km = Math.min(...group.map((j) => haversineKm(stop, stops[j])));
-      if (km > limit)
+      const away = Math.min(...group.map((j) => haversineKm(stop, stops[j])));
+      if (away > limit)
         issues.push({
           kind: 'detached',
           stopIds: [stop.id],
-          detail: `${stop.id} is ${Math.round(km)} km from the rest of the day`,
+          detail: `${stop.id} is ${Math.round(away)} km from the rest of the day`,
         });
     }
   }
 
-  const km = dayKm(stops);
-  if (km > MAX_DAY_KM)
-    issues.push({ kind: 'long', stopIds: [], detail: `${Math.round(km)} km in a straight line` });
+  if (km > (stops.length === 2 ? MAX_PAIR_KM : MAX_DAY_KM))
+    issues.push({
+      kind: 'long',
+      stopIds: all,
+      km,
+      detail: `${Math.round(km)} km in a straight line with ${stops.length} stops`,
+    });
 
   return issues;
 }
@@ -104,24 +117,32 @@ export function dayRouteIssues(stops: RouteStop[]): RouteIssue[] {
 /**
  * A day that breaks a rule on purpose. Listed in `scripts/route-exceptions.json`.
  * Keyed by title and not by day number, because days get inserted.
+ *
+ * Each part covers only what was reviewed. A stop added later, or a longer
+ * drive, fails again. `crowded` and `repeated` can not be excused.
  */
 export interface RouteException {
   destination: string;
   title: string;
-  kinds: RouteIssueKind[];
-  /** Required for `detached`: the stops that may be far away. */
-  stops?: string[];
+  /** Stops that may be far from the rest of the day. */
+  detached?: string[];
+  /** The stops of a long day, and the straight-line distance it may reach. */
+  long?: { maxKm: number; stops: string[] };
   reason: string;
+}
+
+function excuses(e: RouteException, issue: RouteIssue): boolean {
+  if (issue.kind === 'detached') return issue.stopIds.every((id) => e.detached?.includes(id));
+  if (issue.kind === 'long')
+    return (
+      !!e.long && issue.km! <= e.long.maxKm && issue.stopIds.every((id) => e.long!.stops.includes(id))
+    );
+  return false;
 }
 
 /** What is left of `issues` once the exceptions for that day are applied. */
 export function unexcused(issues: RouteIssue[], exceptions: RouteException[]): RouteIssue[] {
-  return issues.filter(
-    (i) =>
-      !exceptions.some(
-        (e) => e.kinds.includes(i.kind) && i.stopIds.every((id) => e.stops?.includes(id)),
-      ),
-  );
+  return issues.filter((i) => !exceptions.some((e) => excuses(e, i)));
 }
 
 /**
@@ -129,10 +150,12 @@ export function unexcused(issues: RouteIssue[], exceptions: RouteException[]): R
  * the list would go on excusing a mistake that has not been made yet.
  */
 export function staleParts(exception: RouteException, issues: RouteIssue[]): string[] {
-  const kinds = new Set(issues.map((i) => i.kind));
-  const stops = new Set(issues.flatMap((i) => i.stopIds));
+  const stopsOf = (kind: RouteIssueKind) =>
+    new Set(issues.filter((i) => i.kind === kind).flatMap((i) => i.stopIds));
+  const far = stopsOf('detached');
+  const long = stopsOf('long');
   return [
-    ...exception.kinds.filter((k) => !kinds.has(k)),
-    ...(exception.stops ?? []).filter((s) => !stops.has(s)),
+    ...(exception.detached ?? []).filter((s) => !far.has(s)).map((s) => `detached ${s}`),
+    ...(exception.long?.stops ?? []).filter((s) => !long.has(s)).map((s) => `long ${s}`),
   ];
 }

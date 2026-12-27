@@ -3,40 +3,29 @@
     {
       "destination": "prague",
       "title": "וישהראד וטירת קרלשטיין",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "prg-karlstejn"
       ],
       "reason": "The title names the Karlstejn castle trip."
     },
     {
-      "destination": "athens",
-      "title": "הרחבה: סוניון",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
-        "ath-sounion"
-      ],
-      "reason": "The title names the Sounion trip. The other two stops are for those who stay in town."
-    },
-    {
       "destination": "barcelona",
-      "title": "טיולי יום: מונסראט והקוסטה בראווה",
-      "kinds": [
-        "long"
-      ],
+      "title": "טיולי יום: מונסראט, ג׳ירונה או קדאקס",
+      "long": {
+        "maxKm": 160,
+        "stops": [
+          "bcn-montserrat",
+          "bcn-girona",
+          "bcn-figueres",
+          "bcn-cadaques"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "dubai",
       "title": "דובאי הטבעית - פלמינגו ומדבר",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "dxb-al-qudra",
         "dxb-desert-reserve"
       ],
@@ -45,10 +34,7 @@
     {
       "destination": "abu-dhabi",
       "title": "מסגד השיש, הארמון והמייסד",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "auh-zayedmosque",
         "auh-kosherplace"
       ],
@@ -57,10 +43,7 @@
     {
       "destination": "tbilisi",
       "title": "השווקים ואופליסציחה",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "tbs-uplistsikhe"
       ],
       "reason": "The title names the Uplistsikhe trip."
@@ -68,30 +51,37 @@
     {
       "destination": "baku",
       "title": "אדריכלות ומורשת יהודית",
-      "kinds": [
-        "detached",
-        "long"
-      ],
-      "stops": [
+      "detached": [
         "gyd-redvillage"
       ],
+      "long": {
+        "maxKm": 170,
+        "stops": [
+          "gyd-heydar",
+          "aze-green-bazaar",
+          "gyd-chabad",
+          "aze-deniz-mall",
+          "gyd-redvillage"
+        ]
+      },
       "reason": "The title names the Jewish heritage of the Red Village in Quba, a day trip."
     },
     {
       "destination": "almaty",
       "title": "קניון צ׳ארין",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 190,
+        "stops": [
+          "ala-charyn",
+          "ala-chabad"
+        ]
+      },
       "reason": "Charyn Canyon is a full-day trip, and the evening is back in the city."
     },
     {
       "destination": "nicosia",
       "title": "לפקרה, השוק והיער",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "cy-lefkara"
       ],
       "reason": "The title names Lefkara."
@@ -99,10 +89,7 @@
     {
       "destination": "batumi",
       "title": "כפרי אדג׳ריה - מפל ומבצר",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "bus-makhuntseti"
       ],
       "reason": "The title names the Adjara waterfall, up the valley from the coast."
@@ -110,10 +97,7 @@
     {
       "destination": "dolomites",
       "title": "מיסורינה, קאדיני וחמשת המגדלים",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "dol-misurina"
       ],
       "reason": "The title names Misurina, a drive between passes."
@@ -121,10 +105,7 @@
     {
       "destination": "mallorca",
       "title": "המזרח - מערות הדרקון",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "pmi-drac",
         "mlc-arta-x"
       ],
@@ -133,18 +114,22 @@
     {
       "destination": "tokyo",
       "title": "קמאקורה או ניקו",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 180,
+        "stops": [
+          "jpn-kamakura",
+          "jpn-daibutsu",
+          "tok-enoshima",
+          "jpn-kegon",
+          "tok-nikko"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "serengeti",
       "title": "נחיתה בארושה והתאקלמות",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "tza-arushanp"
       ],
       "reason": "The half-day safari in Arusha National Park is described in the day notes."
@@ -152,26 +137,32 @@
     {
       "destination": "cusco",
       "title": "אגם הומנטאי או הר הקשת",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 160,
+        "stops": [
+          "per-humantay",
+          "per-vinicunca"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "queenstown",
       "title": "הליכה בפיורדלנד",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 150,
+        "stops": [
+          "nzl-routeburn",
+          "nzl-glenorchy",
+          "nzl-doubtful"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "new-york",
       "title": "ברוקלין הירוקה והחוף",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "nyc-rockaway"
       ],
       "reason": "The Rockaway beach is the seaside half of the title, by subway or ferry."
@@ -179,10 +170,7 @@
     {
       "destination": "grand-canyon",
       "title": "הגרנד קניון ובחזרה",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "usa-sedona"
       ],
       "reason": "The drive back to Las Vegas. The notes offer Sedona as a detour."
@@ -190,10 +178,7 @@
     {
       "destination": "reykjavik",
       "title": "ריקיאוויק והלגונה הכחולה",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "isl-bluelagoon"
       ],
       "reason": "The Blue Lagoon is named in the title and lies next to the airport."
@@ -201,48 +186,61 @@
     {
       "destination": "kathmandu",
       "title": "צ׳יטוואן או אזור האוורסט",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 270,
+        "stops": [
+          "npl-chitwan",
+          "npl-sagarmatha",
+          "npl-everest"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "halong",
       "title": "הרחבה: הא ג׳יאנג או פונג ניה",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 610,
+        "stops": [
+          "vnm-hagiang",
+          "vnm-phongnha"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "lofoten",
       "title": "ריינה והמפרצים",
-      "kinds": [
-        "detached"
+      "detached": [
+        "lof-kvalvika"
       ],
-      "stops": [
-        "nor-lofoten"
-      ],
-      "reason": "One stop is the pin of the whole archipelago, in its north-east."
+      "reason": "The hike to Kvalvika beach is the afternoon half of the day notes."
     },
     {
       "destination": "bergen-fjords",
       "title": "רכבת נופית וברגן",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "nor-naeroy"
       ],
       "reason": "The scenic train between the fjord and Bergen is the plan of the day."
     },
     {
+      "destination": "bergen-fjords",
+      "title": "צוקים - פרייקסטולן או טרולטונגה",
+      "long": {
+        "maxKm": 160,
+        "stops": [
+          "nor-preikestolen",
+          "nor-trolltunga",
+          "nor-latefossen"
+        ]
+      },
+      "reason": "The day offers a choice of trips, not one route."
+    },
+    {
       "destination": "yerevan",
       "title": "ירוואן",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "arm-echmiadzin"
       ],
       "reason": "Echmiadzin is the usual half-day trip from Yerevan."
@@ -250,26 +248,41 @@
     {
       "destination": "kyoto",
       "title": "טבע בקנסאי",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 320,
+        "stops": [
+          "kyo-biwa",
+          "kyo-amanohashidate",
+          "kyo-nachi"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "banff",
       "title": "קלגרי ובאנף",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 150,
+        "stops": [
+          "can-calgary",
+          "can-banff"
+        ]
+      },
       "reason": "The transfer from Calgary airport to Banff."
+    },
+    {
+      "destination": "sheki-caucasus",
+      "title": "מבאקו מערבה: שמאחי וקבלה",
+      "detached": [
+        "she-shamakhi",
+        "aze-lahij"
+      ],
+      "reason": "The transfer from Baku to Gabala, with stops on the road, named in the title."
     },
     {
       "destination": "rila-pirin",
       "title": "בנסקו, מלניק ויין",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "rlp-bansko"
       ],
       "reason": "The title names Bansko and Melnik, a day of driving."
@@ -277,10 +290,7 @@
     {
       "destination": "finnish-lapland",
       "title": "רובניימי והחוג הארקטי",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "fla-ranua"
       ],
       "reason": "The notes plan the Ranua wildlife park as the trip of the first day."
@@ -288,18 +298,20 @@
     {
       "destination": "finnish-lapland",
       "title": "צפונה ללוי או לסארישלקה",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 160,
+        "stops": [
+          "fla-levi",
+          "fla-saariselka",
+          "fin-ivalo"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "vilnius",
       "title": "טראקאי ואוז׳ופיס",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "vln-trakai"
       ],
       "reason": "The title names the Trakai trip."
@@ -307,10 +319,7 @@
     {
       "destination": "riga",
       "title": "עמק גאויה",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "rga-cesis",
         "rga-gauja"
       ],
@@ -319,18 +328,19 @@
     {
       "destination": "yucatan",
       "title": "פלמינגו",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 250,
+        "stops": [
+          "mx-rio-lagartos",
+          "mx-celestun"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "tasmania",
       "title": "מפרץ האש",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "au-bay-of-fires"
       ],
       "reason": "The title names the Bay of Fires, a drive up the coast."
@@ -338,10 +348,7 @@
     {
       "destination": "douro",
       "title": "מזרחה, לעבר אמנות הסלע",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "pt-foz-coa"
       ],
       "reason": "The title names the drive east to the rock art at Foz Coa."
@@ -349,22 +356,41 @@
     {
       "destination": "hoi-an-central",
       "title": "ממלכת צ׳אם",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "vn-my-son",
         "vn-ba-na-hills"
       ],
       "reason": "The title names the Cham ruins at My Son, inland from the coast."
     },
     {
+      "destination": "nova-scotia",
+      "title": "עמק אנפוליס וקג׳ימקוג׳יק",
+      "long": {
+        "maxKm": 160,
+        "stops": [
+          "ca-grand-pre",
+          "ca-annapolis-royal",
+          "ca-kejimkujik"
+        ]
+      },
+      "reason": "The drive down the Annapolis valley, with the night near Kejimkujik."
+    },
+    {
+      "destination": "new-england",
+      "title": "דרומה לאוקיינוס",
+      "long": {
+        "maxKm": 110,
+        "stops": [
+          "usa-salem",
+          "us-cape-cod"
+        ]
+      },
+      "reason": "The drive south to Cape Cod. Salem breaks it."
+    },
+    {
       "destination": "western-lithuania",
       "title": "מעבורת ללשון הקורונית",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "lt-juodkrante",
         "lt-klaipeda"
       ],
@@ -373,10 +399,7 @@
     {
       "destination": "lori-tavush",
       "title": "גושוואנק",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "arm-ijevan",
         "arm-yenokavan"
       ],
@@ -385,10 +408,7 @@
     {
       "destination": "lumbini-terai",
       "title": "לומביני ואתרי הבודהה",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "np-tilaurakot"
       ],
       "reason": "Tilaurakot, the old Kapilavastu, is the usual second half of a Lumbini day."
@@ -396,18 +416,19 @@
     {
       "destination": "red-centre",
       "title": "דרומה - עמק הקשת וקניון קינגס",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 220,
+        "stops": [
+          "au-rainbow-valley",
+          "au-kings-canyon"
+        ]
+      },
       "reason": "The desert drive between Rainbow Valley and Kings Canyon, named in the title."
     },
     {
       "destination": "japanese-alps",
       "title": "טקיאמה",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "jpn-shirakawa"
       ],
       "reason": "Shirakawa-go is the usual half-day bus trip from Takayama."
@@ -415,10 +436,7 @@
     {
       "destination": "cultural-triangle",
       "title": "מדמבולה לקאנדי",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "lka-aluvihara"
       ],
       "reason": "The drive from Dambulla to Kandy, named in the title. Aluvihara is on the road."
@@ -426,10 +444,7 @@
     {
       "destination": "angkor",
       "title": "האגם והעיר",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "kh-tonle-sap",
         "khm-kampong-phluk"
       ],
@@ -438,38 +453,61 @@
     {
       "destination": "tian-shan-issyk-kul",
       "title": "מזרחה מהבירה אל האגם",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 160,
+        "stops": [
+          "kg-burana",
+          "kgz-tash-rabat-x",
+          "kg-cholpon-ata"
+        ]
+      },
       "reason": "The drive east from Bishkek to Issyk-Kul, named in the title."
     },
     {
       "destination": "costa-rica-classic",
       "title": "הרחבה: טורטוגרו או קורקובדו",
-      "kinds": [
-        "long"
-      ],
+      "long": {
+        "maxKm": 230,
+        "stops": [
+          "cr-tortuguero",
+          "cri-osa-x",
+          "cr-corcovado"
+        ]
+      },
       "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "torres-del-paine",
       "title": "הפינגווינים באי מגדלנה ומעבר לפוארטו נטאלס",
-      "kinds": [
-        "detached",
-        "long"
-      ],
-      "stops": [
+      "detached": [
         "cl-isla-magdalena"
       ],
+      "long": {
+        "maxKm": 190,
+        "stops": [
+          "cl-isla-magdalena",
+          "cl-puerto-natales",
+          "cl-asador-patagonico"
+        ]
+      },
       "reason": "The penguin boat and then the transfer to Puerto Natales, both named in the title."
+    },
+    {
+      "destination": "cartagena",
+      "title": "מזרחה - הר הבוץ וסנטה מרטה",
+      "long": {
+        "maxKm": 130,
+        "stops": [
+          "col-totumo",
+          "co-santa-marta"
+        ]
+      },
+      "reason": "The title names both the mud volcano and Santa Marta, on one road."
     },
     {
       "destination": "brussels-flanders",
       "title": "גנט וווטרלו",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "be-waterloo"
       ],
       "reason": "The title names Ghent and Waterloo. The notes suggest splitting them without a car."
@@ -477,10 +515,7 @@
     {
       "destination": "ohrid-skopje",
       "title": "אוחריד העתיקה",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "mk-vevcani"
       ],
       "reason": "The Vevcani springs are a short trip from Ohrid."
@@ -488,10 +523,7 @@
     {
       "destination": "mauritius-island",
       "title": "המזרח ואיל או סרף",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "mu-cerfs"
       ],
       "reason": "The title names Ile aux Cerfs, up the same coast."
@@ -499,10 +531,7 @@
     {
       "destination": "seychelles-mahe-praslin-ladigue",
       "title": "ים וחזרה",
-      "kinds": [
-        "detached"
-      ],
-      "stops": [
+      "detached": [
         "sc-lazio",
         "sc-praslin"
       ],

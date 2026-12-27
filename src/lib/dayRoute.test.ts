@@ -31,19 +31,47 @@ test('a road trip with evenly spread stops is not reported', () => {
 test('long, crowded and repeated days are reported', () => {
   assert.deepEqual(kinds([acropolis, { id: 'far', lat: 40.6, lng: 22.9 }]), ['long']);
   assert.deepEqual(kinds([acropolis, plaka, acropolis]), ['repeated']);
-  const seven = Array.from({ length: 7 }, (_, i) => ({ ...plaka, id: `p${i}` }));
-  assert.deepEqual(kinds(seven), ['crowded']);
 });
 
-test('an exception covers only the stop and the kind it names', () => {
+test('two stops 100 km apart are too far, the same distance with a stop on the way is not', () => {
+  const a = { id: 'a', lat: 45, lng: 7 };
+  const b = { id: 'b', lat: 45.9, lng: 7 };
+  assert.deepEqual(kinds([a, b]), ['long']);
+  assert.deepEqual(kinds([a, { id: 'mid', lat: 45.45, lng: 7 }, b]), []);
+});
+
+test('a compact old town may hold up to nine stops, a spread day only six', () => {
+  const day = (n: number, step: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `p${i}`, lat: 45 + i * step, lng: 7 }));
+  assert.deepEqual(kinds(day(9, 0.003)), []);
+  assert.deepEqual(kinds(day(10, 0.003)), ['crowded']);
+  assert.deepEqual(kinds(day(6, 0.02)), []);
+  assert.deepEqual(kinds(day(7, 0.02)), ['crowded']);
+});
+
+test('an exception covers only the stop it names', () => {
   const issues = dayRouteIssues([acropolis, plaka, museum, parnitha]);
-  const base = { destination: 'x', title: 'y', reason: 'r' };
-  const right: RouteException = { ...base, kinds: ['detached'], stops: ['parnitha'] };
+  const right: RouteException = { destination: 'x', title: 'y', reason: 'r', detached: ['parnitha'] };
   assert.deepEqual(unexcused(issues, [right]), []);
-  assert.equal(unexcused(issues, [{ ...right, stops: ['other'] }]).length, 1);
-  assert.equal(unexcused(issues, [{ ...base, kinds: ['long'] }]).length, 1);
+  assert.equal(unexcused(issues, [{ ...right, detached: ['other'] }]).length, 1);
   assert.deepEqual(staleParts(right, issues), []);
-  assert.deepEqual(staleParts(right, []), ['detached', 'parnitha']);
+  assert.deepEqual(staleParts(right, []), ['detached parnitha']);
+});
+
+test('an exception for a long day fails for an added stop or a longer drive', () => {
+  const north = { id: 'north', lat: 39.5, lng: 23.7 };
+  const long = { maxKm: 180, stops: ['acropolis', 'north'] };
+  const e: RouteException = { destination: 'x', title: 'y', reason: 'r', long };
+  const issues = dayRouteIssues([acropolis, north]);
+  assert.deepEqual(issues.map((i) => i.kind), ['long']);
+  assert.deepEqual(unexcused(issues, [e]), []);
+  assert.deepEqual(staleParts(e, issues), []);
+  assert.equal(unexcused(issues, [{ ...e, long: { ...long, maxKm: 150 } }]).length, 1);
+  const added = unexcused(dayRouteIssues([plaka, acropolis, north]), [e]);
+  assert.ok(added.some((i) => i.kind === 'long'));
+  assert.deepEqual(staleParts({ ...e, long: { ...long, stops: [...long.stops, 'gone'] } }, issues), [
+    'long gone',
+  ]);
 });
 
 test('a pin in another town is reported, a small difference is not', () => {
