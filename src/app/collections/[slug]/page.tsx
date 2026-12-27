@@ -3,13 +3,15 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Flag from '@/components/Flag';
 import CardPhoto from '@/components/CardPhoto';
-import { canonical, metaDescription } from '@/lib/seo/site';
+import { metaDescription, pageMetadata } from '@/lib/seo/site';
 import { breadcrumbLd, collectionLd } from '@/lib/seo/jsonLd';
 import JsonLd from '@/components/seo/JsonLd';
 import { HUBS, PESACH, hubBySlug, hubMembers } from '@/lib/seo/hubs';
 import { heDateRange, heDayMonth, heWeekday } from '@/lib/seo/pesach';
 import { isDomestic, travelFactTitle } from '@/lib/domestic';
 import { promotedMembers } from '@/lib/seo/hubData';
+import { leadPhotos } from '@/lib/seo/hubLead';
+import { shareImage } from '@/lib/server/photoCredit';
 import { daysHe } from '@/lib/duration';
 
 export function generateStaticParams() {
@@ -24,20 +26,23 @@ export async function generateMetadata({
   const { slug } = await params;
   const hub = hubBySlug(slug);
   if (!hub) return {};
-  const members = hubMembers(hub, promotedMembers());
-  const url = canonical(`/collections/${hub.slug}`);
+  const promoted = promotedMembers();
+  const members = hubMembers(hub, promoted);
   const title = `${hub.title} | טיול+`;
   // The count is in the description because it is true and because it is the
   // one thing a searcher wants to know before clicking a list.
   const description = metaDescription(`${members.length} יעדים.`, hub.intro);
 
-  return {
+  // The photograph that fronts this collection on /collections. Without one the
+  // helper falls back to the site-wide card, so a shared link always has a picture.
+  const image = shareImage(leadPhotos(promoted).get(hub.slug), hub.title);
+
+  return pageMetadata({
+    path: `/collections/${hub.slug}`,
     title,
     description,
-    alternates: { canonical: url },
-    openGraph: { type: 'website', locale: 'he_IL', siteName: 'טיול+', url, title, description },
-    twitter: { card: 'summary_large_image', title, description },
-  };
+    images: image ? [image] : undefined,
+  });
 }
 
 export default async function CollectionPage({
