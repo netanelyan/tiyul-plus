@@ -1,21 +1,47 @@
 'use client';
 
 import {
+  dayLegs,
   dayTravel,
-  googleMapsLegs,
   isValidNavPoint,
+  type DayTravel,
+  type NavLeg,
   type NavPoint,
   type TravelMode,
   MAX_POINTS_PER_LEG,
 } from '@/lib/trip/mapsExport';
 import { trackEvent } from '@/lib/events';
 
+/** How the day is traveled, in words - it has to match what the links below it open */
+function describeTravel({ mode, ride, because }: DayTravel, legs: NavLeg[]): string {
+  if (mode === 'city') {
+    const by = ride === 'taxi' ? 'במונית' : 'בתחבורה ציבורית או במונית';
+    const rides = legs.filter((l) => l.mode !== 'walking').length;
+    if (rides === legs.length) return by;
+    return `ברגל, ${rides === 1 ? 'ובקטע הארוך' : 'ובקטעים הארוכים'} ${by}`;
+  }
+  if (mode === 'driving') {
+    // When the distances decided, say so: the traveler never told us about a car
+    if (!because) return 'ברכב';
+    return because.kind === 'hop'
+      ? `ברכב, כי יש קטע של ${because.km} ק״מ לפחות`
+      : `ברכב, כי ביום הזה יש ${because.km} ק״מ לפחות`;
+  }
+  return because ? `ברגל, ${because.km} ק״מ לפחות בסך הכול` : 'ברגל';
+}
+
+const cityLegLabel = (leg: NavLeg): string =>
+  leg.mode === 'walking'
+    ? `ברגל (${leg.count} נקודות)`
+    : `${leg.mode === 'transit' ? 'תחבורה ציבורית' : 'מונית'} אל ${leg.to}`;
+
 /**
  * "Navigate day N in Google Maps" - the day's stops, in the planned order.
  *
  * Three decisions that are the whole difference between this button and the link that was here before:
  *
- * 1. **It says what it will do before you click** - how many stops, on foot or by car.
+ * 1. **It says what it will do before you click** - how many stops, on foot, by car, or
+ *    on foot with a ride for the long hops.
  *    A button that opens another app has to be predictable.
  * 2. **A long day is split into legs, visibly.** Google accepts at most nine
  *    waypoints, and the previous version simply lost the excess silently.
@@ -52,8 +78,8 @@ export default function DayNavExport({
     silently omitting a stop is worse than a message that says so openly.
   */
   const excluded = points.length - points.filter(isValidNavPoint).length;
-  const { mode, because } = dayTravel(points, statedMode);
-  const legs = googleMapsLegs(points, mode);
+  const travel = dayTravel(points, statedMode);
+  const legs = dayLegs(points, travel);
 
   if (legs.length === 0) {
     /*
@@ -71,15 +97,8 @@ export default function DayNavExport({
     );
   }
 
-  // When the distances decided, say so: the traveler never told us about a car
-  const modeLabel =
-    mode !== 'driving'
-      ? 'ברגל'
-      : !because
-        ? 'ברכב'
-        : because.kind === 'hop'
-          ? `ברכב, כי יש קטע של ${because.km} ק״מ לפחות`
-          : `ברכב, כי ביום הזה יש ${because.km} ק״מ לפחות`;
+  const modeLabel = describeTravel(travel, legs);
+  const isCityDay = travel.mode === 'city';
   const navigable = points.length - excluded;
   const summary = `${navigable} נקודות · ${modeLabel}${start ? ' · מתחיל מהלינה' : ''}`;
   const excludedNote =
@@ -110,14 +129,23 @@ export default function DayNavExport({
               onClick={() => trackEvent('maps')}
               className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-night/5 px-4 py-2.5 text-center text-sm font-bold text-night/75 ring-1 ring-night/10 transition hover:bg-night/10 hover:text-night"
             >
-              <span aria-hidden>🧭</span> ניווט · קטע {i + 1} מתוך {legs.length}
-              <span className="font-medium text-night/65">({leg.count} נקודות)</span>
+              <span aria-hidden>🧭</span>
+              {isCityDay ? (
+                <span>
+                  קטע {i + 1} מתוך {legs.length} · {cityLegLabel(leg)}
+                </span>
+              ) : (
+                <>
+                  ניווט · קטע {i + 1} מתוך {legs.length}
+                  <span className="font-medium text-night/65">({leg.count} נקודות)</span>
+                </>
+              )}
             </a>
           ))}
         </div>
       )}
       <p className="mt-1.5 text-center text-xs font-medium text-night/65">
-        {legs.length === 1
+        {legs.length === 1 || isCityDay
           ? `${summary}${excludedNote}`
           : `${summary} · Google Maps מגבילה ${MAX_POINTS_PER_LEG} נקודות בניווט אחד, ולכן היום מחולק לקטעים רצופים${excludedNote}`}
       </p>

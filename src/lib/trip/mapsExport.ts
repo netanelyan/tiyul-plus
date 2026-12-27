@@ -17,7 +17,8 @@
  *    that is wrong for a walking day in a city center. A traveler who said
  *    they have a car (`preferences.booking.car`, the same field that drives
  *    the inter-city travel legs) gets driving; for everybody else the
- *    distances between the day's stops decide - see `dayTravel`.
+ *    distances between the day's stops decide, and whether they are all in
+ *    one city - see `dayTravel`.
  *
  * What is not done: we do not send place names. We have verified
  * coordinates in the catalog, and a name ("Café Central") may resolve at
@@ -25,6 +26,7 @@
  * place is worse than a less pretty URL.
  */
 
+import { rideWithinCity, type CityRide } from './cityRides';
 import { haversineKm } from './travel';
 
 /** A navigation point - only what is needed, so both a pin and a place can be passed */
@@ -77,6 +79,7 @@ export function googleMapsUrl(points: NavPoint[], mode: TravelMode = 'walking'):
 
 export interface NavLeg {
   url: string;
+  mode: TravelMode;
   /** The number of points in this leg, including the origin and the destination */
   count: number;
   from: string;
@@ -96,7 +99,7 @@ export function googleMapsLegs(points: NavPoint[], mode: TravelMode = 'walking')
   while (start < valid.length - 1) {
     const chunk = valid.slice(start, start + MAX_POINTS_PER_LEG);
     const url = googleMapsUrl(chunk, mode);
-    if (url) legs.push({ url, count: chunk.length, from: chunk[0].name, to: chunk[chunk.length - 1].name });
+    if (url) legs.push({ url, mode, count: chunk.length, from: chunk[0].name, to: chunk[chunk.length - 1].name });
     if (chunk.length < MAX_POINTS_PER_LEG) break;
     start += MAX_POINTS_PER_LEG - 1; // one-point overlap
   }
@@ -120,33 +123,40 @@ export function travelModeFor(car: string | undefined): TravelMode {
  *
  * - **3 km between two consecutive stops** - about 45-50 minutes on foot, the
  *   most anybody would call a walk between two sights.
- * - **8 km over the whole day** - several hops just under the first limit add
- *   up to a day nobody walks.
+ * - **8 km over the whole day** - several hops just under the first limit.
  *
- * Checked against the catalog's own routes: old-town days in Rome, Prague and
- * Vienna stay on foot, and every day of the Crete route (43-96 km between
- * stops) becomes a drive.
+ * Checked against every day of every route in the catalog, not one city: the
+ * days just under 3 km are ordinary walks (Brick Lane from the Tate, Menara
+ * from the Medina), and what sits just above it splits by place, not by
+ * distance - which is what `cityRides.ts` is for.
  */
 export const WALK_MAX_HOP_KM = 3;
 export const WALK_MAX_DAY_KM = 8;
 
 export interface DayTravel {
-  mode: TravelMode;
   /**
-   * Set only when the distances, and not the traveler's stated car, are what
-   * made this a driving day - so the screen can say why. `km` is rounded down:
-   * a straight line is a lower bound on the road, so "at least" stays true.
+   * 'city': the whole day is inside one city, and at least one hop is too long
+   * to walk. Walk the short ones, ride the long ones.
+   */
+  mode: 'walking' | 'driving' | 'transit' | 'city';
+  /** With 'city' only: what the long hops are ridden on */
+  ride?: CityRide;
+  /**
+   * The distance behind the choice, when the distances made it and it is worth
+   * saying. `km` is rounded down: a straight line is a lower bound on the road,
+   * so "at least" stays true.
    */
   because?: { kind: 'hop' | 'day'; km: number };
 }
 
 /**
- * The travel mode for one day. A stated car wins; otherwise one stop too far to
- * walk to makes the whole day a drive, because one Google Maps link has one
- * mode, and walking directions to a beach 40 km away are the worse mistake.
+ * How one day is traveled. In this order:
  *
- * Not transit: Google's transit directions do not take waypoints, so a day of
- * several stops cannot be exported that way.
+ * 1. A stated car wins (`travelModeFor`).
+ * 2. No hop over 3 km: on foot. Past 8 km in total it is still a walk inside a
+ *    listed city, with the length said, and a drive anywhere else.
+ * 3. A longer hop inside one listed city: walk, plus transit or a taxi.
+ * 4. A longer hop anywhere else - islands, countryside, day trips: a drive.
  */
 export function dayTravel(points: NavPoint[], stated: TravelMode): DayTravel {
   if (stated !== 'walking') return { mode: stated };
@@ -158,9 +168,39 @@ export function dayTravel(points: NavPoint[], stated: TravelMode): DayTravel {
     longest = Math.max(longest, km);
     total += km;
   }
-  if (longest > WALK_MAX_HOP_KM)
-    return { mode: 'driving', because: { kind: 'hop', km: Math.floor(longest) } };
+  const ride = rideWithinCity(valid);
+  if (longest > WALK_MAX_HOP_KM) {
+    return ride
+      ? { mode: 'city', ride }
+      : { mode: 'driving', because: { kind: 'hop', km: Math.floor(longest) } };
+  }
   if (total > WALK_MAX_DAY_KM)
-    return { mode: 'driving', because: { kind: 'day', km: Math.floor(total) } };
+    return { mode: ride ? 'walking' : 'driving', because: { kind: 'day', km: Math.floor(total) } };
   return { mode: 'walking' };
+}
+
+/**
+ * The links for a day. A city day becomes one walking link per run of close
+ * stops and one link per long hop, in order, so each link opens exactly what
+ * its label says. It cannot be one link: Google's transit directions take an
+ * origin and a destination and no stops in between.
+ *
+ * A taxi hop opens driving directions - the route the taxi will take.
+ */
+export function dayLegs(points: NavPoint[], travel: DayTravel): NavLeg[] {
+  if (travel.mode !== 'city') return googleMapsLegs(points, travel.mode);
+  const valid = points.filter(isValidNavPoint);
+  const rideMode: TravelMode = travel.ride === 'taxi' ? 'driving' : 'transit';
+  const legs: NavLeg[] = [];
+  let run: NavPoint[] = valid.slice(0, 1);
+  for (let i = 1; i < valid.length; i++) {
+    if (haversineKm(valid[i - 1], valid[i]) > WALK_MAX_HOP_KM) {
+      legs.push(...googleMapsLegs(run, 'walking'));
+      legs.push(...googleMapsLegs([valid[i - 1], valid[i]], rideMode));
+      run = [];
+    }
+    run.push(valid[i]);
+  }
+  legs.push(...googleMapsLegs(run, 'walking'));
+  return legs;
 }
