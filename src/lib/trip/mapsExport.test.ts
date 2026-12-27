@@ -123,6 +123,11 @@ test('city day: old-town days stay on foot', () => {
   assert.deepEqual(dayTravel(catalogDay('prague', 1), 'walking'), { mode: 'walking' });
 });
 
+test('Tel Aviv day 1 is a walk: the promenade is on the city shore, not in Herzliya', () => {
+  // A geocoder once matched a promenade 10 km north, which made the walk from Jaffa a transit day
+  assert.equal(dayTravel(catalogDay('tel-aviv', 1), 'walking').mode, 'walking');
+});
+
 test('island day: every day of the Crete route is a drive - the reported bug', () => {
   const crete = destinations.find((x) => x.slug === 'crete')!;
   for (const { day } of crete.itinerary) {

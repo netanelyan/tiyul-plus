@@ -112,11 +112,11 @@
     "label": "יפו העתיקה, יפו, תל־אביב–יפו, נפת תל אביב, מחוז תל אביב, 6803608, ישראל"
   },
   "tlv-promenade": {
-    "lat": 32.1675624,
-    "lng": 34.7986886,
-    "via": "nominatim",
+    "lat": 32.0768472,
+    "lng": 34.7659556,
+    "via": "wikipedia",
     "q": "Tel Aviv Promenade",
-    "label": "טיילת, הרצליה פיתוח, הרצליה, נפת תל אביב, מחוז תל אביב, 4675095, ישראל"
+    "label": "https://en.wikipedia.org/wiki/Tel_Aviv_Promenade (OSM matched a promenade in Herzliya)"
   },
   "tlv-carmel-market": {
     "lat": 32.0683679,
