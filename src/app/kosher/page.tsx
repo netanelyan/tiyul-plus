@@ -39,6 +39,7 @@ export default async function KosherPage() {
       slug: d.slug,
       name: d.name,
       nameLocal: d.nameLocal,
+      altSpellings: d.altSpellings,
       flag: d.flag,
       country: countryName(d.countrySlug),
       photo: d.photo,

@@ -23,6 +23,7 @@ export const sampleProvider: PlacesProvider = {
       slug: d.slug,
       name: d.name,
       nameLocal: d.nameLocal,
+      altSpellings: d.altSpellings,
       countrySlug: d.countrySlug,
       country: getCountryBySlug(d.countrySlug)?.name ?? '',
       flag: d.flag,

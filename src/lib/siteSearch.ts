@@ -1,7 +1,7 @@
 import { destinations } from '@/data/destinations';
 import { countries } from '@/data/countries';
 import { categoryMeta } from '@/lib/categories';
-import { normalizeQuery } from '@/lib/citySearch';
+import { citySearchNames, normalizeQuery } from '@/lib/citySearch';
 
 /**
  * Site-wide search: cities, countries and places - by Hebrew name, local name or slug.
@@ -17,6 +17,8 @@ export interface SearchResult {
   kind: SearchKind;
   key: string;
   title: string;
+  /** Other spellings of the title, ranked as if they were the title. */
+  altTitles?: string[];
   /** The context line under the name (country / city + category) */
   subtitle: string;
   flag?: string;
@@ -59,10 +61,11 @@ export function buildSearchIndex(): SearchResult[] {
       kind: 'city',
       key: `city:${d.slug}`,
       title: d.name,
+      altTitles: d.altSpellings,
       subtitle: country,
       flag: d.flag,
       href: `/destinations/${d.slug}`,
-      haystack: [d.name, d.nameLocal, d.slug, country].map(normalizeQuery).join(' | '),
+      haystack: [...citySearchNames(d), country].map(normalizeQuery).join(' | '),
     });
 
     for (const p of d.places) {
@@ -89,10 +92,10 @@ export function buildSearchIndex(): SearchResult[] {
  * places. No fuzzy scoring that surprises.
  */
 function score(r: SearchResult, q: string): number {
-  const title = normalizeQuery(r.title);
-  if (title.startsWith(q)) return 0;
-  if (title.includes(` ${q}`)) return 1;
-  if (title.includes(q)) return 2;
+  const titles = [r.title, ...(r.altTitles ?? [])].map(normalizeQuery);
+  if (titles.some((t) => t.startsWith(q))) return 0;
+  if (titles.some((t) => t.includes(` ${q}`))) return 1;
+  if (titles.some((t) => t.includes(q))) return 2;
   if (r.haystack.includes(` ${q}`) || r.haystack.startsWith(q)) return 3;
   return 4;
 }
