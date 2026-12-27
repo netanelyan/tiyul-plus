@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  dayTravel,
   googleMapsLegs,
   isValidNavPoint,
   type NavPoint,
@@ -30,13 +31,14 @@ export default function DayNavExport({
   dayNumber,
   stops,
   start,
-  mode,
+  mode: statedMode,
 }: {
   dayNumber: number;
   /** The day's stops, in order */
   stops: NavPoint[];
   /** The lodging in this city, if it has a verified location */
   start?: NavPoint | null;
+  /** From the traveler's car preference; the day's distances can still turn walking into driving */
   mode: TravelMode;
 }) {
   const points: NavPoint[] = start ? [start, ...stops] : stops;
@@ -50,6 +52,7 @@ export default function DayNavExport({
     silently omitting a stop is worse than a message that says so openly.
   */
   const excluded = points.length - points.filter(isValidNavPoint).length;
+  const { mode, because } = dayTravel(points, statedMode);
   const legs = googleMapsLegs(points, mode);
 
   if (legs.length === 0) {
@@ -68,7 +71,15 @@ export default function DayNavExport({
     );
   }
 
-  const modeLabel = mode === 'driving' ? 'ברכב' : 'ברגל';
+  // When the distances decided, say so: the traveler never told us about a car
+  const modeLabel =
+    mode !== 'driving'
+      ? 'ברגל'
+      : !because
+        ? 'ברכב'
+        : because.kind === 'hop'
+          ? `ברכב, כי יש קטע של ${because.km} ק״מ לפחות`
+          : `ברכב, כי ביום הזה יש ${because.km} ק״מ לפחות`;
   const navigable = points.length - excluded;
   const summary = `${navigable} נקודות · ${modeLabel}${start ? ' · מתחיל מהלינה' : ''}`;
   const excludedNote =

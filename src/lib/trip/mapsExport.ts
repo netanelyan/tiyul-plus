@@ -14,15 +14,18 @@
  *    Therefore the day is split into consecutive legs, and the UI **says**
  *    it was split.
  * 2. **The travel mode.** Without `travelmode` Google guesses driving, and
- *    that is wrong for a walking day in a city center. Derived from the
- *    same field that already drives the inter-city travel legs on the site -
- *    whether the travelers have a car (`preferences.booking.car`).
+ *    that is wrong for a walking day in a city center. A traveler who said
+ *    they have a car (`preferences.booking.car`, the same field that drives
+ *    the inter-city travel legs) gets driving; for everybody else the
+ *    distances between the day's stops decide - see `dayTravel`.
  *
  * What is not done: we do not send place names. We have verified
  * coordinates in the catalog, and a name ("Café Central") may resolve at
  * Google to a different place in a different city. Navigating to the wrong
  * place is worse than a less pretty URL.
  */
+
+import { haversineKm } from './travel';
 
 /** A navigation point - only what is needed, so both a pin and a place can be passed */
 export interface NavPoint {
@@ -103,9 +106,61 @@ export function googleMapsLegs(points: NavPoint[], mode: TravelMode = 'walking')
 /**
  * The travel mode from the preferences. `car: 'have' | 'need'` means the
  * plan involves a car - the same field that decides the inter-city travel
- * legs. Otherwise a city day is walking, which is also what Google will
- * offer to swap in one tap if it does not fit.
+ * legs. 'walking' here only means "no car was mentioned"; whether the day can
+ * really be walked is decided from its stops, in `dayTravel`.
  */
 export function travelModeFor(car: string | undefined): TravelMode {
   return car === 'have' || car === 'need' ? 'driving' : 'walking';
+}
+
+/**
+ * How far a day may stretch and still be called a walking day. Both are
+ * straight-line kilometers, so the real walk is longer (roughly a quarter more
+ * in a city).
+ *
+ * - **3 km between two consecutive stops** - about 45-50 minutes on foot, the
+ *   most anybody would call a walk between two sights.
+ * - **8 km over the whole day** - several hops just under the first limit add
+ *   up to a day nobody walks.
+ *
+ * Checked against the catalog's own routes: old-town days in Rome, Prague and
+ * Vienna stay on foot, and every day of the Crete route (43-96 km between
+ * stops) becomes a drive.
+ */
+export const WALK_MAX_HOP_KM = 3;
+export const WALK_MAX_DAY_KM = 8;
+
+export interface DayTravel {
+  mode: TravelMode;
+  /**
+   * Set only when the distances, and not the traveler's stated car, are what
+   * made this a driving day - so the screen can say why. `km` is rounded down:
+   * a straight line is a lower bound on the road, so "at least" stays true.
+   */
+  because?: { kind: 'hop' | 'day'; km: number };
+}
+
+/**
+ * The travel mode for one day. A stated car wins; otherwise one stop too far to
+ * walk to makes the whole day a drive, because one Google Maps link has one
+ * mode, and walking directions to a beach 40 km away are the worse mistake.
+ *
+ * Not transit: Google's transit directions do not take waypoints, so a day of
+ * several stops cannot be exported that way.
+ */
+export function dayTravel(points: NavPoint[], stated: TravelMode): DayTravel {
+  if (stated !== 'walking') return { mode: stated };
+  const valid = points.filter(isValidNavPoint);
+  let longest = 0;
+  let total = 0;
+  for (let i = 1; i < valid.length; i++) {
+    const km = haversineKm(valid[i - 1], valid[i]);
+    longest = Math.max(longest, km);
+    total += km;
+  }
+  if (longest > WALK_MAX_HOP_KM)
+    return { mode: 'driving', because: { kind: 'hop', km: Math.floor(longest) } };
+  if (total > WALK_MAX_DAY_KM)
+    return { mode: 'driving', because: { kind: 'day', km: Math.floor(total) } };
+  return { mode: 'walking' };
 }
