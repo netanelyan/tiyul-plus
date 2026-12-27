@@ -15,6 +15,7 @@ import {
   statesTripLength,
 } from '@/lib/server/tripBrief';
 import { MAX_TRIP_DAYS, allKnown, isKnownWord, lengthOf, rangeNote, rawTokensOf, requestedDays, tokensOf } from '@/lib/server/plainText';
+import type { VisitorSaid } from '@/lib/trip/dayOptions';
 import type { Trip } from '@/lib/trip/types';
 
 /**
@@ -757,6 +758,24 @@ function namesFromMessages(raw: unknown, messages: Message[]): string[] {
     .filter((n): n is string => typeof n === 'string' && n.trim().length >= 2 && n.length <= 40 && said.includes(n.trim()))
     .map((n) => n.trim())
     .slice(0, 3);
+}
+
+/**
+ * Recognises a sentence of a day's note that came from the visitor: it shares a word with
+ * their messages that is not one of the ordinary trip words, or two that are.
+ */
+export function visitorSaid(messages: Message[]): VisitorSaid {
+  /** Each word as written, and without a letter that may be a prefix */
+  const words = (text: string) =>
+    rawTokensOf(text)
+      .filter((w) => w.length >= 3 && !/^(?:ימים|יום|לילות|לילה|יומיים|שבוע|טיול|מסלול|היום)$/.test(w))
+      .map((w) => [normalizeName(w), normalizeName(w.replace(/^[ובלהמשכ](?=.{3})/, ''))]);
+  const theirs = new Set(messages.filter((m) => m.role === 'user').flatMap((m) => words(m.content).flat()));
+  return (sentence, names) => {
+    const ignore = new Set(words(names).flat());
+    const shared = words(sentence).filter((forms) => forms.some((f) => theirs.has(f)) && !forms.some((f) => ignore.has(f)));
+    return shared.some((forms) => !forms.some(isKnownWord)) || new Set(shared.map((forms) => forms[1])).size >= 2;
+  };
 }
 
 /** Fewer days than they asked for is said, with the reason. Empty when the length is right. */

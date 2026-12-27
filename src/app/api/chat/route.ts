@@ -33,12 +33,14 @@ import {
   destinationGiven,
   draftDecision,
   draftFollowUp,
+  daysText,
   lengthNote,
   listHe,
   draftSummary,
   firstDraftBlock,
   statedBrief,
   tidyDraft,
+  visitorSaid,
   wantsDraft,
   wantsRelaxed,
 } from '@/lib/server/firstDraft';
@@ -82,7 +84,7 @@ import { interestsOfConversation } from '@/lib/interests';
 import { exploreDestination, type ExploreScope } from '@/lib/explore/resolver';
 import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
 import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
-import { isPlainAnswer, statedDates } from '@/lib/server/plainText';
+import { MAX_TRIP_DAYS, isPlainAnswer, speaksOfTravel, statedDates, statesReturn } from '@/lib/server/plainText';
 import { datesFollowDays, formatHebrewRange, rangeDays } from '@/lib/trip/dates';
 import { statesTripLength } from '@/lib/server/tripBrief';
 import { answerSummary, buttonWorks, draftFromCatalog, freeAnswerReply, salvagePlan, settleAnswer, withoutClosed } from '@/lib/server/draftAnswer';
@@ -955,7 +957,7 @@ async function runAgent(
   /** The reply to the question under the draft: it changes that trip, never opens another */
   const draftAnswer = !route.light && answersDraft(messages, clientTrip);
   /** Every word of it is one the server knows, so the server can guarantee the result by itself */
-  const plainAnswer = draftAnswer && isPlainAnswer(lastUser, statesTripLength(lastUser));
+  const plainAnswer = draftAnswer && isPlainAnswer(lastUser, statesTripLength(lastUser), clientTrip?.days.length);
 
   /*
     ---------- Two decisions the server computes, not the model ----------
@@ -1088,7 +1090,7 @@ async function runAgent(
    */
   const finishAnswer = (before: Trip) => {
     held.length = 0;
-    working = settleAnswer(before, working, messages, explored);
+    working = { ...settleAnswer(before, working, messages, explored), ...theirDates };
     touched = true;
     announce(working);
     const text = `${full.trim() ? '\n\n' : ''}${answerSummary(before, working, messages, explored)}`;
@@ -1105,6 +1107,10 @@ async function runAgent(
    */
   /** What the model wrote under a free-word answer; what is shown is decided from the trip */
   const freeAnswer = draftAnswer && !plainAnswer;
+  const said = visitorSaid(messages);
+  /** Dates written in this message, and the ones that are surely the trip's: nothing moves those */
+  const written = statedDates(lastUser);
+  let theirDates = written && (draftAnswer || speaksOfTravel(lastUser)) ? written : null;
   let freeText = '';
   /** The reply of this turn was written here and is complete */
   let answeredHere = false;
@@ -1590,6 +1596,7 @@ async function runAgent(
             null,
             correction.correction || draftAnswer,
             kosherHint,
+            said,
           );
           /*
             A plan with a place used twice, an id that does not exist or a 22nd day is
@@ -1598,7 +1605,7 @@ async function runAgent(
           */
           if (!out.ok && firstBuild && block.name === 'create_trip_full') {
             const saved = salvagePlan(input, explored, ++failedBuilds > 1);
-            const again = saved && executeAgentTool(working, block.name, saved, explored, null, false, kosherHint);
+            const again = saved && executeAgentTool(working, block.name, saved, explored, null, false, kosherHint, said);
             if (again && again.ok && again.trip) out = again;
           }
           // The interpretation is handed to the model along with the success, so it can state it to the traveller
@@ -1612,16 +1619,24 @@ async function runAgent(
             if (block.name === 'create_trip_full') {
               out = { ...out, message: out.message + DRAFT_RESULT_NOTE };
             }
-            // The dates they wrote are saved here: a plan in one call often came without them
-            const dates = statedDates(lastUser);
-            if (dates && out.trip && !out.trip.startDate && rangeDays(dates.startDate, dates.endDate) === out.trip.days.length) {
-              out = { ...out, trip: { ...out.trip, ...dates }, message: `${out.message} תאריכי הטיול נשמרו: ${dates.startDate} עד ${dates.endDate}.` };
+            // A plan in one call often came without the dates they wrote. When they do not
+            // say they are the trip's, they are taken only if they cover exactly its days.
+            if (!theirDates && written && rangeDays(written.startDate, written.endDate) === out.trip?.days.length) {
+              theirDates = written;
             }
           }
         }
       }
       // The whole turn is one change: dates written after the days were added follow them too
-      if (out.ok && out.trip && out.trip !== working) {
+      const { startDate, endDate } = out.trip ?? {};
+      if (out.ok && block.name === 'set_trip_dates' && input.endDate && !written && startDate && endDate && statesReturn(lastUser, endDate, clientTrip?.endDate)) {
+        theirDates = { startDate, endDate };
+      }
+      if (out.ok && out.trip && out.trip !== working && theirDates) {
+        // Dates they wrote win over the number of days; a gap is asked about at the end
+        const message = `${out.message.replace(datesNote(out.trip), '')} תאריכי הטיול: ${theirDates.startDate} עד ${theirDates.endDate}, כמו שהמטייל כתב. אל תשנה אותם.`;
+        out = { ...out, trip: { ...out.trip, ...theirDates }, message };
+      } else if (out.ok && out.trip && out.trip !== working) {
         const trip = datesFollowDays(clientTrip?.id === out.trip.id ? clientTrip : null, out.trip);
         if (trip !== out.trip) out = { ...out, trip, message: `${out.message} ${datesNote(trip)}` };
       }
@@ -1951,8 +1966,13 @@ async function runAgent(
     if (trimmedFull.length > 0) console.log('[chat] dangling reply completed from actions');
   }
 
+  // The dates they wrote do not cover the days there are: it is said, and they decide
+  const span = touched && theirDates && working ? rangeDays(working.startDate, working.endDate) : null;
+  const inTrip = working?.days.length ?? 0;
+  const gap = span && inTrip > 0 && span !== inTrip ? { span, by: span - inTrip } : null;
+
   // Another number of days ends on another date, and whoever reads the reply is told
-  if (touched && working && clientTrip?.id === working.id && clientTrip.days.length !== working.days.length) {
+  if (!gap && touched && working && clientTrip?.id === working.id && clientTrip.days.length !== working.days.length) {
     const range = formatHebrewRange(working.startDate, working.endDate);
     if (range && !full.includes(range)) {
       const note = `\n\nתאריכי הטיול: ${range}.`;
@@ -1994,7 +2014,7 @@ async function runAgent(
         )
       : null;
   if (followUp) {
-    const asked = full.includes('?');
+    const asked = Boolean(gap) || full.includes('?');
     const note = working ? lengthNote(working, messages) : '';
     const text = [note && !full.includes(note) ? note : '', followUp.assumptions, asked ? '' : followUp.question].filter(Boolean).join(' ');
     if (text) {
@@ -2003,6 +2023,19 @@ async function runAgent(
     }
     if (!asked) quickReplies = followUp.replies;
     console.log(`[chat] first draft days=${working?.days.length} assumed=${followUp.assumptions ? 'yes' : 'no'}`);
+  }
+
+  if (gap && working && !(full.includes('?') && full.includes(String(gap.span)))) {
+    const range = formatHebrewRange(working.startDate, working.endDate);
+    const asks = !full.includes('?') && gap.span <= MAX_TRIP_DAYS;
+    const text = [
+      `התאריכים שכתבתם, ${range}, הם ${daysText(gap.span)}, ובטיול יש ${daysText(inTrip)}.`,
+      gap.span > MAX_TRIP_DAYS ? `טיול אחד אצלי הוא עד ${MAX_TRIP_DAYS} ימים.` : '',
+      asks ? 'להתאים את מספר הימים לתאריכים?' : '',
+    ].filter(Boolean).join(' ');
+    send({ type: 'text', text: `\n\n${text}` });
+    full += `\n\n${text}`;
+    if (asks) quickReplies = [`${gap.by > 0 ? 'להוסיף' : 'להוריד'} ${daysText(Math.abs(gap.by))}`, 'להשאיר ככה'];
   }
 
   // Deterministic safety net: if the toggle is on and the agent did not call

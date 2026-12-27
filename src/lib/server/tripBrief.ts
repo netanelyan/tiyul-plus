@@ -12,6 +12,22 @@
  * if the traveller had asked for it.
  */
 
+const PAST =
+  /(?<![א-ת])ו?ש?(?:היינו|הייתי|חזרנו|חזרתי|טסנו|טסתי|ביקרנו|ביקרתי|נסענו|נסעתי|בילינו|שהינו|טיילנו|טיילתי|עשינו|עשיתי|בשנה שעברה|בקיץ שעבר|בחורף שעבר)(?![א-ת])(?!\s+(?:רוצ|שמח|מעדיפ|מעוניינ|אמור))/;
+
+/**
+ * The parts of a message about a trip that is over, apart from the rest. "We had a week in
+ * Greece, now we want Prague" states no length for Prague.
+ */
+export function withoutPast(text: string): { now: string; past: string } {
+  if (!PAST.test(text)) return { now: text, past: '' };
+  const parts = text.split(/(?<=[,.!?;\n])|(?=\sאבל\s|\sו(?:עכשיו|רוצ|בא ל|מחפש|מתכננ|הפעם))/);
+  return {
+    now: parts.filter((p) => !PAST.test(p)).join(''),
+    past: parts.filter((p) => PAST.test(p)).join(''),
+  };
+}
+
 const LENGTH_PATTERNS: RegExp[] = [
   // A digit + days/nights: "5 yamim", "le-10 yamim", "3 leylot"
   /\d{1,2}\s*(?:ימים|לילות)/,
@@ -59,7 +75,7 @@ const BARE_NUMBER = /^\s*(\d{1,2})\s*[.!]?\s*$/;
 /** Does this single message state a trip length? */
 export function statesTripLength(text: string): boolean {
   if (!text) return false;
-  const t = text.trim();
+  const t = withoutPast(text).now.trim();
   const bare = BARE_NUMBER.exec(t);
   if (bare) {
     const n = Number(bare[1]);

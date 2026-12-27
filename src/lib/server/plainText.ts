@@ -1,4 +1,5 @@
 import { normalizeName } from '@/lib/server/placeResolve';
+import { withoutPast } from '@/lib/server/tripBrief';
 import { rangeDays, toISODate } from '@/lib/trip/dates';
 
 /**
@@ -98,7 +99,7 @@ const NEXT = '(?!\\s*(?:ה?בא|ה?קרוב|שעבר|אחרי)(?![א-ת]))(?![א
 const isNight = (unit: string) => /^(?:ליל|night)/i.test(unit);
 const sizeOf = (unit: string) => (/^(?:שבוע|week)/i.test(unit) ? 7 : /^חודש/.test(unit) ? 30 : 1);
 const UNITS = new RegExp(
-  `(?<![א-ת\\d])(?:ו-?)?(\\d{1,3}|(?:${WORDS})(?![א-ת]))\\s*(${COUNTED})(?![א-תa-z])` +
+  `(?<![א-ת\\d])(?:ו-?|[לב](?=[א-ת]))?(\\d{1,3}|(?:${WORDS})(?![א-ת]))\\s*(${COUNTED})(?![א-תa-z])` +
     `|(?<![א-ת])[ולב]?(יומיים|שבועיים|חודשיים|יום אחד|לילה אחד|סוף\\s?שבוע|סופ["״\']{0,2}ש)(?![א-ת])` +
     `|(?<![א-ת])[ולכ]?(שבוע|חודש)${NEXT}|\\b(weekend|a week)\\b`,
   'gi',
@@ -155,14 +156,80 @@ function rangeIn(t: string): Range | 'odd' | null {
   return null;
 }
 
-const MORE = /(?<![א-ת])(?:עוד|תוסיפו|תוסיפי|תוסיף|להוסיף|נוסיף|יותר)(?![א-ת])/g;
-const LESS = /(?<![א-ת])(?:פחות|תורידו|תורידי|תוריד|להוריד|נוריד|לקצר|תקצרו|תקצר)(?![א-ת])/g;
-const has = (re: RegExp, t: string) => t.search(re) >= 0;
+/*
+  ---------- A change of the length ----------
+
+  "Shorten TO 3 days" and "shorten BY 3 days" differ by one letter, and reading one as the
+  other once turned a 4-day trip into one day. So a change counts only when its verb stands
+  right before the number, and the word between them says which of the two it is. Add and
+  take off need no such word ("add 2 days"); shorten and lengthen do ("shorten 3 days" is
+  both). Everything else is not clear, and the model reads it.
+*/
+const DOWN_BY = 'להוריד|תוריד(?:ו|י)?|נוריד|הורידו|להפחית|תפחית(?:ו|י)?|נפחית';
+const DOWN = 'לקצר|תקצר(?:ו|י)?|נקצר|קצרו|לצמצם|תצמצמו|נצמצם|לרדת|תרד(?:ו|י)?|נרד';
+const UP_BY = 'להוסיף|תוסיפ(?:ו|י)|תוסיף|נוסיף|הוסיפו';
+const UP = 'להאריך|תאריכ(?:ו|י)|תאריך(?=\\s+(?:את|לי|לנו|[לב](?:-|יומיים|שבוע)))|נאריך|האריכו|להגדיל|תגדיל(?:ו|י)?|נגדיל|לעלות|תעל(?:ו|י)|נעלה';
+const SET = 'להפוך|תהפ(?:וך|כו|כי)|נהפוך|לשנות|תשנ(?:ה|ו|י)|נשנה|שנו|לעבור|תעברו|נעבור';
+const VERBS = [DOWN_BY, DOWN, UP_BY, UP, SET].join('|');
+const FILLER = 'את|זה|אותו|ה?טיול|ה?מסלול|ה?תוכנית|שלנו|לי|לנו|בבקשה|רק|עוד';
+const BEFORE = new RegExp(
+  `(?:(?<![א-ת])ו?(${VERBS})(?![א-ת])((?:\\s+(?:${FILLER})(?![א-ת]))*)\\s*|(?<![א-ת])ו?(ב?עוד)\\s+)?(?:(?<![א-ת])(ל|ב|עד)\\s*-?\\s*)?$`,
+);
+const ANY_VERB = new RegExp(`(?<![א-ת])ו?(?:${VERBS})(?![א-ת])`);
+const AFTER = new RegExp(`^\\s*(?:(יותר|נוספים|נוסף)|(פחות)|(${UP_BY})|(${DOWN_BY}))\\s*(?=$|[,.!])`);
+/** "To" or "by" written as part of the word. The first letter of "night" is not one. */
+const PREFIX = new RegExp(`^([לב])(?=יום|יומיים|לילה|שבוע|חודש|סוף|סופ|${WORDS})`);
+const is = (words: string, verb: string | undefined) => verb !== undefined && new RegExp(`^(?:${words})$`).test(verb);
+
+interface Change {
+  /** 'total': the number is the whole length. 'odd': it can be read in more than one way. */
+  kind: 'total' | 'add' | 'cut' | 'odd';
+  /** Which way a new total must go for the sentence to make sense */
+  goes?: 'up' | 'down';
+  /** The words that said it, so they can be taken out of the message */
+  from: number;
+  to: number;
+}
+
+/** What the words around a number of days, at `start` to `end`, make of it */
+function changeAt(t: string, start: number, end: number): Change {
+  const pre = BEFORE.exec(t.slice(0, start))!;
+  const [, verb, filler = '', more] = pre;
+  const said = t.slice(start, end);
+  const link = pre[4] ?? PREFIX.exec(said)?.[1];
+  const post = AFTER.exec(t.slice(end));
+  const from = pre.index;
+  const to = end + (post?.[0].length ?? 0);
+  const as = (kind: Change['kind'], goes?: Change['goes']): Change => ({ kind, goes, from, to });
+  const clause = /[^,.!?;\n]*$/.exec(t.slice(0, start))![0];
+
+  // "In 3 days", and "we fly in 3 days", are when and not how long
+  if (/(?<![א-ת])בעוד\s*$/.test(clause)) return as('odd');
+  if (/(?<![א-ת])(?:פחות|יותר)\s*$/.test(clause)) return as('odd');
+  if (verb) {
+    const up = !is(DOWN_BY, verb) && !is(DOWN, verb);
+    const goes = is(SET, verb) ? undefined : up ? 'up' : 'down';
+    if (post || link === 'עד' || /(?<![א-ת])(?:לא|אל|בלי)\s+$/.test(t.slice(0, from))) return as('odd');
+    if (link === 'ל') return is(UP_BY, verb) ? as('odd') : as('total', goes);
+    if (!goes) return as('odd');
+    const by = link === 'ב' ? !is(UP_BY, verb) : is(UP_BY, verb) || is(DOWN_BY, verb) || /עוד/.test(filler);
+    return by ? as(up ? 'add' : 'cut') : as('odd');
+  }
+  if (more) {
+    return link || post || /(?<![א-ת])(?:טס|טסה|טסים|נוסע|נוסעת|נוסעים|יוצאים|ממריאים)(?![א-ת])/.test(clause) ? as('odd') : as('add');
+  }
+  if (post) return link ? as('odd') : as(post[1] || post[3] ? 'add' : 'cut');
+  // A verb of change that is in the same clause and not next to the number
+  const rest = /^[^,.!?;\n]*/.exec(t.slice(end))![0];
+  return ANY_VERB.test(clause) || ANY_VERB.test(rest) ? as('odd') : { ...as('total'), from: start, to: end };
+}
 
 export interface Length {
   /** A whole length, or a change of the one there is */
   total?: number;
   add?: number;
+  /** "Shorten to 6" on a trip of 4 makes no sense, and is not carried out */
+  goes?: 'up' | 'down';
   /** They gave two numbers. The longer one is used, since a day is easier to drop than to add. */
   range?: [number, number];
   /** The message without the words that said it */
@@ -178,7 +245,14 @@ export interface Length {
  * the reply says so.
  */
 export function lengthOf(text: string): Length | null {
-  const t = (text ?? '').trim();
+  // "We had a week in Greece": the length of a trip that is over says nothing about this one
+  const { now, past } = withoutPast(text ?? '');
+  const length = readLength(now);
+  return length && past ? { ...length, rest: `${length.rest} ${past}` } : length;
+}
+
+function readLength(text: string): Length | null {
+  const t = text.trim();
   const bare = /^(\d{1,3})[\s.!]*$/.exec(t);
   if (bare) return Number(bare[1]) > 0 ? { total: Number(bare[1]), rest: '' } : null;
   if (/(?:יותר|פחות) מ/.test(t) || /וחצי/.test(t)) return null;
@@ -243,11 +317,12 @@ export function lengthOf(text: string): Length | null {
     }
     cut(m.index, m[0].length);
   }
-  const more = has(MORE, rest);
-  const less = has(LESS, rest);
-  const oneDay = /(?<![א-ת])יום(?![א-ת])/;
-  if (spots.length === 0 && (more || less) && oneDay.test(rest)) {
-    return { add: less ? -1 : 1, rest: rest.replace(oneDay, ' ').replace(MORE, ' ').replace(LESS, ' ') };
+  if (spots.length === 0) {
+    // One day, with no number: only when it is added or taken off
+    const one = /(?<![א-ת])[לב]?(?:יום|לילה)(?![א-ת])(?!\s+(?:\d|ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|אחרון))/.exec(rest);
+    const change = one && changeAt(t, one.index, one.index + one[0].length);
+    if (!change || (change.kind !== 'add' && change.kind !== 'cut')) return null;
+    return { add: change.kind === 'add' ? 1 : -1, rest: `${rest.slice(0, change.from)} ${rest.slice(change.to)}` };
   }
   if (unclear || new Set(nights).size > 1) return null;
   if (days.length === 0) range = nightRange;
@@ -255,23 +330,26 @@ export function lengthOf(text: string): Length | null {
   // "A week and 3 nights" may be ten days or seven
   if (days.some((d) => d % 7 === 0) && nights.length > 0 && Math.abs(sum - nights[0]) > 1) return null;
 
-  const dayWords = spots.length > dates.length;
-  // "More relaxed" beside a length is about the pace; next to the unit it is about the days
   const [start, end] = [Math.min(...spots.map((s) => s[0])), Math.max(...spots.map((s) => s[1]))];
-  const relative =
-    dayWords && dates.length === 0 &&
-    (/(?:עוד|וסיפו?י?|נוסיף)\s*[^,]{0,12}$/.test(t.slice(0, start)) || /^\s*(?:יותר|נוספים)\s*$/.test(t.slice(end)));
-  const fewer = dayWords && less;
-  if (relative || fewer) {
-    const change = sum || nights[0] || (weekend ? 2 : 0);
-    if (!change) return null;
-    return { add: fewer ? -change : change, ...(range ? { range: [change - (range[1] - range[0]), change] } : {}), rest: rest.replace(MORE, ' ').replace(LESS, ' ').replace(/נוספים/, ' ') };
+  const change = changeAt(t, start, end);
+  if (change.kind === 'odd') return null;
+  // "From 4 to 6 days" beside a verb is where it starts and ends, and not a choice
+  if (ANY_VERB.test(t.slice(0, start)) && change.from < start && /^\s*(?:מ|בין)/.test(t.slice(start, end))) return null;
+  if (change.kind !== 'total') {
+    const by = sum || nights[0] || (weekend ? 2 : 0);
+    if (!by || dates.length > 0) return null;
+    return {
+      add: change.kind === 'add' ? by : -by,
+      ...(range ? { range: [by - (range[1] - range[0]), by] } : {}),
+      rest: `${rest.slice(0, change.from)} ${rest.slice(change.to)}`,
+    };
   }
+  rest = `${rest.slice(0, change.from)} ${rest.slice(change.to)}`;
   const said = sum || (nights.length > 0 ? nights[0] + 1 : weekend ? 2 : 0);
   const found = [...new Set([...dates, ...(said ? [said] : [])])];
   if (found.length !== 1 || found[0] < 1) return null;
   // "Two days and a night": the night adds nothing
-  return { total: found[0], ...(range ? { range } : {}), rest: days.length > 0 ? rest.replace(/(?<![א-ת])ו?לילה(?![א-ת])/, ' ') : rest };
+  return { total: found[0], ...(change.goes ? { goes: change.goes } : {}), ...(range ? { range } : {}), rest: days.length > 0 ? rest.replace(/(?<![א-ת])ו?לילה(?![א-ת])/, ' ') : rest };
 }
 
 /** "They said 3 to 4 days, so it is 4." Empty when they gave one number. */
@@ -288,8 +366,12 @@ export function rangeNote(text: string, built: number): string {
 export function requestedDays(text: string, now = 0): number | null {
   const l = lengthOf(text);
   if (!l) return null;
-  if (l.total !== undefined) return l.total;
-  return now > 0 ? Math.max(1, now + (l.add ?? 0)) : null;
+  if (l.total !== undefined) {
+    const backwards = now > 0 && ((l.goes === 'up' && l.total <= now) || (l.goes === 'down' && l.total >= now));
+    return backwards ? null : l.total;
+  }
+  // Nobody asks for a trip with no days, so that was read wrong
+  return now > 0 && now + (l.add ?? 0) >= 1 ? now + (l.add ?? 0) : null;
 }
 
 /** "No museums": a kind of place the plan can leave out by itself (see `refusedKinds`) */
@@ -298,12 +380,13 @@ export const withoutRefusals = (text: string): string => text.replace(REFUSAL, '
 
 /**
  * The dates written in a message, only when both ends have a day and a month in digits
- * ("12/8/2027 - 15/8/2027", "12-15/8"). Without a year it is the next time they come.
+ * ("12/8/2027 - 15/8/2027", "12-15/8", "flying 12/8 and back 20/8"). Without a year it is the next time they come.
  */
 export function statedDates(text: string, today = new Date()): { startDate: string; endDate: string } | null {
   const YEAR = '(?:[./](\\d{4}|\\d{2}))?(?!\\d)';
   const TO = '\\s*(?:-|–|ועד|עד|ל-?)\\s*';
-  const full = new RegExp(`(?<![\\d./])(\\d{1,2})[./](\\d{1,2})${YEAR}${TO}(\\d{1,2})[./](\\d{1,2})${YEAR}`).exec(text);
+  const BACK = '[^\\d.!?]{0,20}(?:חוזר(?:ים|ת|ות)?|חזרה|נחזור|שבים)\\s*(?:ב-?\\s*)?';
+  const full = new RegExp(`(?<![\\d./])(\\d{1,2})[./](\\d{1,2})${YEAR}(?:${TO}|${BACK})(\\d{1,2})[./](\\d{1,2})${YEAR}`).exec(text);
   const short = full ? null : new RegExp(`(?<![\\d./])(\\d{1,2})${TO}(\\d{1,2})[./](\\d{1,2})${YEAR}`).exec(text);
   const m = full ?? (short && [short[0], short[1], short[3], short[4], short[2], short[3], short[4]]);
   if (!m) return null;
@@ -320,13 +403,29 @@ export function statedDates(text: string, today = new Date()): { startDate: stri
   return startDate >= now && rangeDays(startDate, endDate) !== null ? { startDate, endDate } : null;
 }
 
+/** The message is about going and coming back, so dates in it are the trip's own */
+export const speaksOfTravel = (text: string): boolean =>
+  /(?<![א-ת])ו?(?:טס|טסה|טסים|טסות|נטוס|ממריאים|יוצאים|נוסעים|נוחתים|מגיעים|חוזר|חוזרת|חוזרים|חזרה|נחזור|שבים|ה?תאריכ(?:ים|י))(?![א-ת])/.test(text);
+
+/** Did they write this last day themselves? The model also repeats dates that were there before. */
+export function statesReturn(text: string, iso: string, had: string | undefined): boolean {
+  const [, month, day] = iso.split('-').map(Number);
+  const named = MONTHS.split('|')[month - 1];
+  const d = `(?<!\\d)0?${day}`;
+  return (
+    new RegExp(`${d}[./]0?${month}(?!\\d)|${d}\\s*(?:-?\\s*[בל])?\\s*-?\\s*${named}|(?:חוזר\\S*|נחזור|עד)\\s+(?:[בה]-?\\s*)?${d}(?!\\d|[./]|\\s*(?:ימים|לילות|אנשים))`).test(text) ||
+    (iso !== had && /(?<![א-ת])ו?(?:חוזר(?:ת|ים|ות)?|נחזור|חזרה|שבים)(?![א-ת])/.test(text))
+  );
+}
+
 /**
  * An answer the server can carry out by itself: every word is known, and if it speaks of
- * days, their number is clear.
+ * days, their number is clear. `now` is how many days there are.
  */
-export function isPlainAnswer(text: string, speaksOfDays: boolean): boolean {
+export function isPlainAnswer(text: string, speaksOfDays: boolean, now = 0): boolean {
   const length = lengthOf(text);
   if (speaksOfDays && !length) return false;
+  if (length && now > 0 && requestedDays(text, now) === null) return false;
   const rest = withoutRefusals(length ? length.rest : text).replace(/(?:פחות|לא) (?=עמוס|דחוס|אינטנסיב)/g, '');
   return allKnown(tokensOf(rest));
 }

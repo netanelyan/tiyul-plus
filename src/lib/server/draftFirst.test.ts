@@ -13,6 +13,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { POST as generate } from '@/app/api/generate-trip/route';
 import { BUILD_ANYWAY, CONFIRM_LEVEL_4, OTHER_PLACE, SEVERE_SLUGS, setConfirmLevel4ForTest, severeAmong } from '@/lib/severeWarnings';
 import { answerSummary, buttonWorks, settleAnswer } from './draftAnswer';
+import { dayChoice, withOptionNote } from '@/lib/trip/dayOptions';
 import { isPlainAnswer, requestedDays, statedDates } from './plainText';
 import { formatHebrewRange, rangeDays } from '@/lib/trip/dates';
 import { importWarnings, severeCountriesOf } from './severeMap';
@@ -966,6 +967,67 @@ test('statedDates reads only dates with a day and a month at both ends', () => {
   assert.equal(read('רומא 29/12 עד 2/1'), '2026-12-29 2027-01-02');
   assert.equal(read('רומא 29/12/2026 - 2/1/2027'), '2026-12-29 2027-01-02');
   for (const t of ['רומא 3-4 ימים', 'רומא 12/8', 'רומא 12-15 באוגוסט', 'רומא 30/2 - 3/3', 'רומא 1/8/2020 - 4/8/2020', 'רומא']) assert.equal(read(t), '', t);
+});
+
+test('dates the visitor wrote win over the day count, and a gap is said and asked about', async () => {
+  const dated: Trip = { ...draft, startDate: '2027-08-12', endDate: '2027-08-14' };
+  const spare = destinations.find((d) => d.slug === 'rome')!.places.find((p) => p.category === 'historic' && !draft.days.some((d) => d.placeIds.includes(p.id)))!;
+  const more: Block[] = [{ tool: 'add_day', input: { citySlug: 'rome' } }, { tool: 'set_day_places', input: { dayNumber: 4, placeIds: [spare.id] } }];
+  const set: Block = { tool: 'set_trip_dates', input: { startDate: '2027-08-12', endDate: '2027-08-20' } };
+  const done: Block[] = [{ text: 'בוצע.' }];
+  for (const text of ['תוסיפו יום, טסים 12/8/2027 וחוזרים 20/8/2027', 'תוסיפו יום, אנחנו טסים ב-12 באוגוסט 2027 וחוזרים ב-20 באוגוסט']) {
+    for (const blocks of [[set, ...more], [...more, set]]) {
+      for (const trip of [dated, draft]) {
+        for (const before of [[], afterDraft('x').slice(0, -1)] as Msg[][]) {
+          resetLimitsForTest();
+          script = [blocks, done];
+          const turn = await chat([...before, user(text)], { trip });
+          assert.deepEqual([turn.trip?.startDate, turn.trip?.endDate, turn.trip?.days.length], ['2027-08-12', '2027-08-20', 4], text);
+          assert.ok(turn.text.includes('הם 9 ימים, ובטיול יש 4 ימים. להתאים את מספר הימים לתאריכים?'), turn.text);
+          assert.deepEqual(turn.replies, ['להוסיף 5 ימים', 'להשאיר ככה']);
+        }
+      }
+    }
+  }
+  // Said once when the first message has both, and nothing is asked when they agree
+  resetLimitsForTest();
+  script = [[build('rome', 5)], done];
+  const first = await chat([user('5 ימים ברומא, טסים 12/8/2027 וחוזרים 20/8/2027')]);
+  assert.equal(first.trip?.endDate, '2027-08-20');
+  assert.equal(first.text.split('?').length, 2, first.text);
+  assert.match(first.text, /הם 9 ימים, ובטיול יש 5 ימים/);
+  resetLimitsForTest();
+  script = [[...more], done];
+  const agrees = await chat([user('תוסיפו יום, טסים 12/8/2027 וחוזרים 15/8/2027')], { trip: dated });
+  assert.equal(agrees.trip?.endDate, '2027-08-15');
+  assert.doesNotMatch(agrees.text, /להתאים את מספר הימים/);
+  // Next message: another day inside the dates they wrote does not move them
+  resetLimitsForTest();
+  script = [[...more], done];
+  const next = await chat([user('אשמח שתוסיף עוד יום, מה דעתך?')], { trip: { ...draft, startDate: '2027-08-12', endDate: '2027-08-20' } });
+  assert.deepEqual([next.trip?.endDate, next.trip?.days.length], ['2027-08-20', 4]);
+});
+
+test('a week in a trip that is over is not the length of this one', async () => {
+  const messages = [user('היינו שבוע ביוון, עכשיו בא לנו פראג')];
+  assert.equal(statedBrief(messages, null).length, false);
+  script = [[build('prague', 3)], [{ text: 'בניתי.' }]];
+  const turn = await chat(messages);
+  assert.doesNotMatch(turn.text, /ביקשתם/);
+});
+
+test('what the visitor dictated stays in the note of a choice day, and the rest of the model note goes', async () => {
+  const plan = (notes: string): Block => ({ tool: 'create_trip_full', input: { name: 'טיול', dayPlans: [{ citySlug: 'barcelona', placeIds: ['bcn-montserrat'], notes }] } });
+  script = [[plan('נפגשים עם דנה ב-10. עולים ברכבל אל המנזר במונסראט.')], [{ text: 'בניתי.' }]];
+  const turn = await chat([user('יום אחד בברצלונה, במונסראט, ותרשום שנפגשים עם דנה ב-10')]);
+  const day = turn.trip!.days[0];
+  assert.ok(day.optionDay);
+  assert.match(day.notes!, /^נפגשים עם דנה ב-10\. /);
+  assert.doesNotMatch(day.notes!, /עולים ברכבל אל המנזר/);
+  const dest = destinations.find((d) => d.slug === 'barcelona')!;
+  const other = withOptionNote({ ...day, placeIds: dayChoice(day, dest)!.options[1].placeIds }, dest);
+  assert.match(other.notes!, /^נפגשים עם דנה ב-10\. /);
+  assert.notEqual(other.notes, day.notes);
 });
 
 test('every agent tool, in every order: dates and days always agree, and the reply says the dates', async () => {

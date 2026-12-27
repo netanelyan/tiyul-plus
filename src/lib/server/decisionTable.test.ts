@@ -289,6 +289,107 @@ const ANSWERS: [string, number | null, 'server' | 'model'][] = [
   ['אשתי בהיריון', null, 'model'],
 ];
 
+/* ---------- Verbs of change: "to" is the new length, "by" is the difference, and unclear is the model's ---------- */
+const CHANGES: [string, number, number | null, 'server' | 'model'][] = [
+  // Shorten
+  ['לקצר ל-3 ימים', 4, 3, 'server'],
+  ['תקצרו את הטיול ל-3 ימים', 4, 3, 'server'],
+  ['לקצר ל-4 ימים', 6, 4, 'server'],
+  ['לקצר ל 3 ימים', 4, 3, 'server'],
+  ['לקצר לשלושה ימים', 4, 3, 'server'],
+  ['לקצר ליומיים', 4, 2, 'server'],
+  ['לקצר לשבוע', 10, 7, 'server'],
+  ['לקצר רק ל-3 ימים', 4, 3, 'server'],
+  ['לקצר עוד ל-3 ימים', 4, 3, 'server'],
+  ['לקצר ל-3 לילות', 6, 4, 'server'],
+  ['לקצר לשלושה לילות', 6, 4, 'server'],
+  ['לקצר ב-2 ימים', 6, 4, 'server'],
+  ['לקצר ביומיים', 6, 4, 'server'],
+  ['לקצר בשלושה ימים', 6, 3, 'server'],
+  ['לקצר ביום', 4, 3, 'server'],
+  ['לקצר ביום אחד', 4, 3, 'server'],
+  ['לקצר ב-2 לילות', 6, 4, 'server'],
+  ['לקצר עוד יומיים', 6, 4, 'server'],
+  ['לקצר 3 ימים', 6, null, 'model'],
+  ['לקצר יומיים', 6, null, 'model'],
+  ['לקצר עד 3 ימים', 6, null, 'model'],
+  ['לקצר רק 3 ימים', 6, null, 'model'],
+  ['לקצר ל-6 ימים', 4, null, 'model'],
+  ['לקצר ב-6 ימים', 4, null, 'model'],
+  ['אל תקצרו ל-3 ימים', 4, null, 'model'],
+  ['לקצר מ-6 ימים ל-4 ימים', 6, null, 'model'],
+  ['לקצר ביום 2', 4, null, 'model'],
+  ['לקצר ל-3', 4, null, 'model'],
+  // Lengthen
+  ['להאריך ל-6 ימים', 4, 6, 'server'],
+  ['תאריכו את הטיול לשבוע', 4, 7, 'server'],
+  ['להאריך ל-6 לילות', 4, 7, 'server'],
+  ['להאריך ב-2 ימים', 4, 6, 'server'],
+  ['להאריך ביומיים', 4, 6, 'server'],
+  ['להאריך עוד יומיים', 4, 6, 'server'],
+  ['תאריך את הטיול ב-2 ימים', 4, 6, 'server'],
+  ['להאריך 6 ימים', 4, null, 'model'],
+  ['להאריך עד 6 ימים', 4, null, 'model'],
+  ['להאריך ל-3 ימים', 4, null, 'model'],
+  // Add
+  ['להוסיף 2 ימים', 4, 6, 'server'],
+  ['להוסיף שני ימים', 4, 6, 'server'],
+  ['להוסיף עוד 2 ימים', 4, 6, 'server'],
+  ['תוסיפו רק יום אחד', 4, 5, 'server'],
+  ['להוסיף יום', 4, 5, 'server'],
+  ['להוסיף לילה', 4, 5, 'server'],
+  ['להוסיף 2 לילות', 4, 6, 'server'],
+  ['להוסיף ל-6 ימים', 4, null, 'model'],
+  ['להוסיף עד 2 ימים', 4, null, 'model'],
+  ['לא להוסיף 2 ימים', 4, null, 'model'],
+  // Take off
+  ['להוריד יום', 4, 3, 'server'],
+  ['להוריד יומיים', 4, 2, 'server'],
+  ['תורידו 2 ימים', 6, 4, 'server'],
+  ['להוריד לילה אחד', 4, 3, 'server'],
+  ['להוריד עוד יום', 4, 3, 'server'],
+  ['להוריד ל-3 ימים', 4, 3, 'server'],
+  ['להוריד ב-2 ימים', 6, 4, 'server'],
+  ['להוריד עד 3 ימים', 6, null, 'model'],
+  ['להוריד 4 ימים', 4, null, 'model'],
+  ['להוריד יום שני', 4, null, 'model'],
+  // Go down, go up
+  ['לרדת ל-3 ימים', 4, 3, 'server'],
+  ['לרדת ב-2 ימים', 6, 4, 'server'],
+  ['לרדת 3 ימים', 6, null, 'model'],
+  ['לעלות ל-6 ימים', 4, 6, 'server'],
+  ['לעלות לחמישה ימים', 4, 5, 'server'],
+  ['לעלות ביום אחד', 4, 5, 'server'],
+  ['לעלות 2 ימים', 4, null, 'model'],
+  // Make it, change it
+  ['להפוך ל-5 ימים', 4, 5, 'server'],
+  ['תהפכו את זה לשבוע', 4, 7, 'server'],
+  ['להפוך ל-3 לילות', 6, 4, 'server'],
+  ['לשנות ל-5 ימים', 4, 5, 'server'],
+  ['תשנו לחמישה ימים', 4, 5, 'server'],
+  ['לשנות 5 ימים', 4, null, 'model'],
+  ['לשנות ב-2 ימים', 4, null, 'model'],
+  // No verb
+  ['ל-5 ימים', 4, 5, 'server'],
+  ['רק 3 ימים', 4, 3, 'model'],
+  ['3 ימים פחות', 4, 1, 'server'],
+  ['2 ימים יותר', 4, 6, 'server'],
+  ['עוד 2 ימים', 4, 6, 'server'],
+  ['עוד לילה', 4, 5, 'server'],
+  ['פחות 2 ימים', 4, null, 'model'],
+  ['5 ימים, פחות עמוס', 4, 5, 'server'],
+  ['5 ימים פחות עמוסים', 4, 5, 'model'],
+  ['טסים בעוד 3 ימים', 4, null, 'model'],
+  ['טסים עוד 3 ימים', 4, null, 'model'],
+  ['6 ימים, ותורידו את הוותיקן', 4, 6, 'model'],
+  // A trip that is over
+  ['היינו שבוע ביוון, עכשיו בא לנו פראג', 4, null, 'model'],
+  ['חזרנו משבועיים בתאילנד, רוצים 5 ימים בפראג', 4, 5, 'model'],
+  ['היינו שבוע ביוון ורוצים 3 ימים בפראג', 4, 3, 'model'],
+  ['בקיץ טסנו ל-10 ימים, הפעם 4 ימים', 6, 4, 'model'],
+  ['היינו רוצים 5 ימים ברומא', 4, 5, 'model'],
+];
+
 const user = (content: string) => ({ role: 'user' as const, content });
 
 function decide(texts: string[]): string | null {
@@ -317,6 +418,24 @@ test('answers: the length is read right, and an answer the server cannot carry o
     return got === days && by === who ? [] : [`"${text}" wanted ${days}/${who}, got ${got}/${by}`];
   });
   assert.deepEqual(wrong, []);
+});
+
+test('verbs of change: to, by, up to, only, more, less, in days and nights', () => {
+  const wrong = CHANGES.flatMap(([text, now, days, who]) => {
+    const got = requestedDays(text, now);
+    const by = isPlainAnswer(text, statesTripLength(text), now) ? 'server' : 'model';
+    return got === days && by === who ? [] : [`"${text}" on ${now} days: wanted ${days}/${who}, got ${got}/${by}`];
+  });
+  assert.deepEqual(wrong, []);
+  const rome = destinations.find((d) => d.slug === 'rome')!;
+  for (const [text, now, days, who] of CHANGES) {
+    if (who !== 'server' || days === null) continue;
+    const trip: Trip = {
+      id: 'x', name: 'רומא', citySlugs: ['rome'], createdAt: 1,
+      days: Array.from({ length: now }, (_, i) => ({ id: `d${i}`, citySlug: 'rome', placeIds: rome.places.slice(i * 2, i * 2 + 2).map((p) => p.id) })),
+    };
+    assert.equal(settleAnswer(trip, null, [user('רומא'), user(text)]).days.length, days, text);
+  }
 });
 
 test('answers: the trip has the length that was asked for, up to 21 days, and its dates follow', () => {

@@ -1,7 +1,7 @@
 import { destinations } from '@/data/destinations';
 import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
 import { haversineKm } from './travel';
-import { withDayChoices, withOptionNote } from './dayOptions';
+import { withDayChoices, withOptionNote, type VisitorSaid } from './dayOptions';
 import { buildSearchCard, SEARCH_KINDS, type BookingSearchCard, type SearchKind } from '@/lib/bookingSearch';
 import { stripClaims } from '@/lib/priceGuard';
 import { inHe } from '@/lib/hebrew';
@@ -784,6 +784,8 @@ function runTool(
    * preference was stored only afterwards, on a plan that no longer had any.
    */
   kosherChosen = false,
+  /** Which sentences of a day's note come from the traveller's own messages */
+  said?: VisitorSaid,
 ): AgentToolResult {
   sessionExplored = exploredDestinations;
   switch (name) {
@@ -872,7 +874,7 @@ function runTool(
         id: replacing?.id ?? newId(),
         name: tripName,
         citySlugs: [...new Set(days.map((d) => d.citySlug))],
-        days: withDayChoices(days, destOf, new Set((replacing?.days ?? []).flatMap((d) => d.notes ?? []))),
+        days: withDayChoices(days, destOf, new Set((replacing?.days ?? []).flatMap((d) => d.notes ?? [])), said),
         createdAt: replacing?.createdAt ?? Date.now(),
       };
       const totalStops = days.reduce((n, d) => n + d.placeIds.length, 0);

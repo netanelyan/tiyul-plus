@@ -81,6 +81,9 @@ export function withOptionNote(day: TripDay, dest: Destination | undefined): Tri
   return old ? { ...day, notes: day.notes.replace(old, () => next) } : day;
 }
 
+/** Does this sentence repeat something the visitor wrote? Words in `names` say nothing about it. */
+export type VisitorSaid = (sentence: string, names: string) => boolean;
+
 /**
  * Marks the days of a plan written in chat that are exactly one option of a choice day,
  * so they get the same picker as a day copied from the catalog. Kosher places beside the
@@ -88,13 +91,15 @@ export function withOptionNote(day: TripDay, dest: Destination | undefined): Tri
  * day, since picking it would then come up short.
  *
  * The option's own note replaces the model's, or the old words would stay under the next
- * option picked. `kept` holds notes that were in the trip before: those stay, and a day
- * with one of them gets no picker.
+ * option picked. Sentences with something the visitor told us ("we meet Dana at 10") stay
+ * in front of it: `said` recognises them. `kept` holds notes that were in the trip before:
+ * those stay, and a day with one of them gets no picker.
  */
 export function withDayChoices(
   days: TripDay[],
   destOf: (slug: string) => Destination | undefined,
   kept: ReadonlySet<string> = new Set(),
+  said: VisitorSaid = () => false,
 ): TripDay[] {
   return days.map((day) => {
     const dest = destOf(day.citySlug);
@@ -107,7 +112,9 @@ export function withDayChoices(
       if (!option || plan.options!.some((o) => o.placeIds.some((id) => elsewhere.has(id)))) continue;
       const note = optionNote(plan, option);
       if (day.notes && kept.has(day.notes) && !(note && day.notes.includes(note))) return day;
-      const notes = day.notes && note && day.notes.includes(note) ? day.notes : note || undefined;
+      const names = [dest.name, ...plan.options!.flatMap((o) => [o.label, ...o.placeIds.map((id) => dest.places.find((p) => p.id === id)?.name ?? '')])].join(' ');
+      const theirs = (day.notes ?? '').split(/(?<=[.!?])\s+|\n+/).filter((s) => s.trim() && said(s, names));
+      const notes = day.notes && note && day.notes.includes(note) ? day.notes : [...theirs, note].filter(Boolean).join(' ') || undefined;
       return { ...day, optionDay: plan.day, notes };
     }
     return day;
