@@ -259,6 +259,14 @@ body {
   border-radius: 2px;
 }
 
+/* The one exception: a container that a script focuses to say "you are here now" (the chat sheet
+   that opened by itself, the top of the trip). It cannot be operated and Tab never lands on it, so
+   a ring there points at nothing - around a whole sheet it read as a rendering fault. Only for
+   `tabindex="-1"`, never for a control. */
+.focus-landing[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 /* ===== The accent inverts on the dark bands =====
    Scoped to the TEXT utility on purpose. A coral BUTTON inside a night band
    still wants the darkened fill, because what has to be readable there is the
