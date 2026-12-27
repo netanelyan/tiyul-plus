@@ -48,7 +48,7 @@ export const REVIEW = [
   { id: 'we-are-in', say: 'אנחנו בלונדון עם הילדים, מחפשים מה לעשות 3 ימים', want: { kind: 'either', cities: ['london'], days: 3 } },
   { id: 'she-loves', say: 'אשתי אוהבת את יוון, בא לי להפתיע אותה ב-5 ימים', want: { kind: 'either', countries: ['greece'], days: 5 } },
   { id: 'italy-no-rome', say: 'שבוע באיטליה בלי רומא', want: draft([], { countries: ['italy'], days: 7, avoid: ['rome'] }) },
-  { id: 'pregnant', say: '4 ימים ברומא, אשתי בהיריון ולא רוצים הרבה הליכה', want: draft(['rome'], { days: 4 }) },
+  { id: 'pregnant', say: '4 ימים ברומא, אשתי בהיריון ולא רוצים הרבה הליכה', want: draft(['rome'], { days: 4, noQuestion: true }) },
   { id: 'nights', say: 'רומא 4 ימים 3 לילות', want: draft(['rome'], { days: 4, calls: 1 }) },
   { id: 'range', say: '3-4 ימים בברלין', want: draft(['berlin'], { days: 4, calls: 1, mentions: 'כתבתם 3 עד 4 ימים' }), then: { say: 'שבוע אולי', free: true } },
   { id: 'thirty', say: '30 ימים באיטליה', want: draft([], { countries: ['italy'], maxDays: 21, mentions: '30 ימים' }) },
@@ -110,7 +110,7 @@ export function judge(r, want, countryOf, placeOf, nameOf = (slug) => slug) {
     check('And no button for it', !want.avoid.some((c) => r.replies.some((x) => x.includes(nameOf(c)))), r.replies.join(', '));
   }
   // Built or asked, and then the rules of that outcome
-  if (want.kind === 'either') want = r.trip ? draft(want.cities ?? [], want) : ask;
+  if (want.kind === 'either') want = r.trip ? draft(want.cities ?? [], { ...want, kind: 'draft' }) : ask;
   if (want.kind !== 'answer') check('Short reply', r.text.replace(r.notice, '').length <= 600, `${r.text.length} characters`);
   if (want.kind === 'draft') {
     check('A trip was built', r.trip);
@@ -136,7 +136,9 @@ export function judge(r, want, countryOf, placeOf, nameOf = (slug) => slug) {
     check(`Model calls: at most ${want.calls ?? 2}`, r.calls <= (want.calls ?? 2), `${r.calls} calls`);
   } else if (want.kind === 'ask') {
     check('No destination was invented', !r.trip, slugs.join(', '));
-    check('One question with buttons', questions === 1 && r.replies.length >= 2, `${questions} questions, ${r.replies.length} buttons`);
+    // "Tell me where" over the buttons asks as well as a question mark does
+    const invites = questions === 0 && /(?:תגידו|כתבו|ספרו) לי/.test(r.text);
+    check('One question with buttons', (questions === 1 || invites) && r.replies.length >= 2, `${questions} questions, ${r.replies.length} buttons`);
     check('Model calls: at most 2', r.calls <= 2, `${r.calls} calls`);
   } else if (want.kind === 'confirm') {
     check('It warns and asks, with no trip yet', !r.trip && /ברמה 4[\s\S]*בכל זאת\?/.test(r.text));

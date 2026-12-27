@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { Trip, TripDay } from './types';
 import { newId } from './types';
+import { datesFollowDays } from './dates';
 import { loadTrips, saveTrips } from './storage';
 import { trackTripCreated } from '@/lib/events';
 import { consumeShareSource } from '@/lib/shareAttribution';
@@ -167,11 +168,12 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
     return clearing;
   }, []);
 
+  // The one place where a day added or removed by hand moves the end date.
   // Every local mutation gets an updatedAt stamp - the sync layer merges by
   // "latest wins" across devices. **State coming from the server is not a
   // mutation** and must not get a new stamp; it goes through `applyRemoteTrips`.
   const update = useCallback((id: string, fn: (t: Trip) => Trip) => {
-    setTrips((prev) => prev.map((t) => (t.id === id ? { ...fn(t), updatedAt: Date.now() } : t)));
+    setTrips((prev) => prev.map((t) => (t.id === id ? { ...datesFollowDays(t, fn(t)), updatedAt: Date.now() } : t)));
   }, []);
 
   const createTrip = useCallback(

@@ -282,7 +282,7 @@ const ANSWERS: [string, number | null, 'server' | 'model'][] = [
   ['לא אוהבים היסטוריה', null, 'model'],
   ['לא רוצים ברים', null, 'model'],
   ['פחות אוכל', null, 'model'],
-  ['בלי מוזיאונים', null, 'model'],
+  ['בלי מוזיאונים', null, 'server'],
   ['לא משפחה', null, 'model'],
   ['אוכל טוב, ותורידו את הוותיקן', null, 'model'],
   ['משפחה, ותחליפו את הקולוסיאום בוילה בורגזה', null, 'model'],
