@@ -218,8 +218,11 @@ test('מדידה מתחילה במצב סירוב, ופרסום כבוי תמי�
     `סקריפט הטעינה קורא מפתח אחר מזה שהמודול כותב (${key})`,
   );
 
-  // IP truncation is promised on /cookies in those words.
-  assert.ok(/anonymize_ip:\s*true/.test(loader), 'anonymize_ip מובטח בעמוד העוגיות');
+  assert.ok(/anonymize_ip:\s*true/.test(loader));
+
+  // Without consent the tag still reports, so neither page may say that measuring needs it.
+  for (const page of ['privacy', 'cookies'])
+    assert.doesNotMatch(src(page), /Google Analytics, ורק אם אישרתם - בלי|המדידה מותנית באישור|בלי שום\s+מזהה|מקוצ/);
 });
 
 test('הטענה ״המסך הניהולי לקריאה בלבד״ עדיין נכונה', () => {
