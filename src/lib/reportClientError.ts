@@ -1,3 +1,5 @@
+import { maskSecrets } from '@/lib/logSafe';
+
 /**
  * The browser side of error reporting, shared by both error boundaries.
  *
@@ -63,7 +65,11 @@ export function reportClientError(report: ClientErrorReport): void {
     void fetch('/api/client-error', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(report),
+      body: JSON.stringify({
+        ...report,
+        message: maskSecrets(report.message),
+        path: report.path && maskSecrets(report.path),
+      }),
       keepalive: true,
     }).catch(() => {});
   } catch {

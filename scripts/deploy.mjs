@@ -12,6 +12,8 @@
  *   npm run deploy -- status         what is live, and is it healthy
  *   npm run deploy -- logs           follow the app's log
  *   npm run deploy -- db             install/update the database stack (deploy/db/)
+ *   npm run deploy -- caddy        put the Caddy blocks in deploy/ on the server
+ *   npm run deploy -- caddy undo   put the previous Caddy blocks back
  *   npm run deploy -- sql <file>     run a SQL file against the database, in one transaction
  *
  * The host is the `tiyul-vps` entry in ~/.ssh/config (override: DEPLOY_HOST).
@@ -56,12 +58,14 @@ if (cmd === 'rollback') {
   exitWith(ssh('journalctl -u tiyulplus-web -n 100 -f', { tty: true }));
 } else if (cmd === 'db') {
   db();
+} else if (cmd === 'caddy') {
+  caddy(arg);
 } else if (cmd === 'sql') {
   sql(arg);
 } else if (cmd === 'release') {
   release();
 } else {
-  console.error('usage: npm run deploy [-- rollback [id] | status | logs | db | sql <file>]');
+  console.error('usage: npm run deploy [-- rollback [id] | status | logs | db | caddy [undo] | sql <file>]');
   process.exit(1);
 }
 
@@ -106,6 +110,16 @@ function db() {
   shipHead(
     `set -e; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; tar -xzf - -C "$d"; bash "$d/deploy/db/install.sh"`,
     ['deploy/db', 'emails/auth-magic-link.html'],
+  );
+}
+
+/** Only the reverse proxy: neither the website nor the database is restarted. See deploy/caddy.sh. */
+function caddy(action) {
+  if (action && action !== 'undo') throw new Error(`not a caddy action: ${action}`);
+  requireClean();
+  shipHead(
+    `set -e; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; tar -xzf - -C "$d"; bash "$d/deploy/caddy.sh" ${action || 'apply'}`,
+    ['deploy'],
   );
 }
 

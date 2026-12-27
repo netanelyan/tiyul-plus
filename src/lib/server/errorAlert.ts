@@ -76,7 +76,7 @@ let alertsThisWindow = 0;
   second copy is how two implementations of one rule drift until only one is right.
   Re-exported so this module's callers and tests are unchanged.
 */
-import { cleanLine } from '@/lib/logSafe';
+import { cleanLine, maskSecrets } from '@/lib/logSafe';
 
 export { cleanLine };
 
@@ -112,8 +112,10 @@ export interface AlertOutcome {
  * from an error handler, and a reporter that can itself fail is worse than no
  * reporter.
  */
-export function reportError(report: ErrorReport, now = Date.now()): AlertOutcome {
+export function reportError(raw: ErrorReport, now = Date.now()): AlertOutcome {
   try {
+    // Before the fingerprint, which is logged, and so that one failure on many invites is one alert
+    const report = { ...raw, message: maskSecrets(raw.message), path: raw.path && maskSecrets(raw.path) };
     if (now - windowStartedAt >= DEDUPE_MS) {
       windowStartedAt = now;
       alertsThisWindow = 0;

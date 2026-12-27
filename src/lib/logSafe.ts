@@ -66,3 +66,20 @@ export function cleanLine(value: unknown, max = 300): string {
  * bound a hostile payload, not to shorten ours.
  */
 export const ALERT_MAX_CHARS = 2000;
+
+/**
+ * Removes what opens somebody's account or trip from text that leaves the site.
+ *
+ * Invite and share codes, sign-in tokens, and the query and fragment of every
+ * address: a query can hold a token, or words the visitor typed. The path stays,
+ * because it says where the failure was. Runs in the browser before the report is
+ * sent, and again where an alert is posted. The proxy's access log has the same
+ * rule for its own lines, in deploy/Caddyfile.tiyulplus.
+ */
+export function maskSecrets(text: string): string {
+  return text
+    .replace(/((?:https?:\/\/|\/)[^\s?#"'`<>()]*)[?#][^\s"'`<>()]*/gi, '$1')
+    .replace(/((?:\/|%2F)(?:join|t)(?:\/|%2F))[^/?&#\s"'`<>()]+/gi, '$1[code]')
+    .replace(/\b((?:[a-z_]*token|token_hash|code|otp|apikey|secret|password)(?:=|%3D))[^&#\s"'`<>()]+/gi, '$1[hidden]')
+    .replace(/eyJ[\w-]+\.[\w-]+(?:\.[\w-]*)?/g, '[hidden]');
+}

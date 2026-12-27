@@ -8,7 +8,7 @@
  * existing `AI_BUDGET_ALERT_WEBHOOK` - so no new channel is needed if one
  * is already configured, and they can still be separated if desired.
  */
-import { ALERT_MAX_CHARS, cleanLine } from '@/lib/logSafe';
+import { ALERT_MAX_CHARS, cleanLine, maskSecrets } from '@/lib/logSafe';
 
 export function postAlert(text: string, extra: Record<string, unknown> = {}): void {
   /*
@@ -18,7 +18,7 @@ export function postAlert(text: string, extra: Record<string, unknown> = {}): vo
     callers meant five chances to forget; the sink cannot forget. Idempotent, so
     `errorAlert`'s own cleanLine on the message portion still stands.
   */
-  const line = cleanLine(text, ALERT_MAX_CHARS);
+  const line = cleanLine(maskSecrets(text), ALERT_MAX_CHARS);
   console.warn(`[alert] ${line}`);
   const hook = process.env.PURCHASE_ALERT_WEBHOOK ?? process.env.AI_BUDGET_ALERT_WEBHOOK;
   if (!hook) return;
