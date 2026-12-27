@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchCities } from '@/lib/trip/cityData';
+import { trackStep } from '@/lib/events';
 import { useTrip } from '@/lib/trip/TripContext';
 import { generateTrip } from '@/lib/trip/generate';
 import type { TripPreferences, WizardPrefs } from '@/lib/trip/types';
@@ -370,7 +371,10 @@ export default function QuizWizard({ cities }: { cities: City[] }) {
         ) : (
           <button
             type="button"
-            onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+            onClick={() => {
+              if (step === 0) trackStep('trip_started');
+              setStep((s) => Math.min(STEPS.length - 1, s + 1));
+            }}
             disabled={!canNext}
             className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:bg-sunset/50"
           >

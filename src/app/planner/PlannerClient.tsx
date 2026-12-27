@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clientIdHeader } from '@/lib/clientId';
+import { trackStep } from '@/lib/events';
 import type { DestinationSummary } from '@/lib/types';
 import type { Trip, WizardPrefs } from '@/lib/trip/types';
 import { useTrip } from '@/lib/trip/TripContext';
@@ -196,6 +197,7 @@ function Onboarding({
 
   async function generate() {
     if (!canGenerate) return;
+    trackStep('trip_started');
     setLoading(true);
     setError(null);
     try {

@@ -8,6 +8,7 @@ import ThinkingIndicator from '@/components/ThinkingIndicator';
 import { Skeleton } from '@/components/Skeleton';
 import { daysHe } from '@/lib/duration';
 import { markInternalBrowser } from '@/lib/events';
+import VisitsCard from './VisitsCard';
 import {
   GROWTH_METRICS,
   computeGrowth,
@@ -221,6 +222,7 @@ export default function AdminClient() {
         ordering: the main screen should answer "what is happening on the
         site", and the lookup is a tool one enters deliberately.
       */}
+      <VisitsCard api={api} />
       <OverviewCard api={api} />
       <GrowthCard api={api} />
       <TripLookupCard api={api} />

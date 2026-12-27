@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { pingVisit } from '@/lib/events';
+import { usePathname } from 'next/navigation';
+import { pingVisit, trackPageView } from '@/lib/events';
 
 /**
  * The return-visit counter - an invisible component sitting in the layout,
@@ -12,10 +13,17 @@ import { pingVisit } from '@/lib/events';
  * StrictMode runs effects twice in development - `pingVisit` is idempotent
  * within the same day (the first run records counted=today, the second one
  * sees it and stays silent), so there is no double counting there either.
+ *
+ * It also reports each page view to our own visit counter. `usePathname` and not
+ * `useSearchParams`, which would stop every page from being static.
  */
 export default function VisitPing() {
+  const pathname = usePathname();
   useEffect(() => {
     pingVisit();
   }, []);
+  useEffect(() => {
+    trackPageView(pathname);
+  }, [pathname]);
   return null;
 }

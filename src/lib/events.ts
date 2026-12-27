@@ -1,6 +1,7 @@
 import { clientIdHeader, hasClientId } from '@/lib/clientId';
 import { suppressed as suppressedLocal } from '@/lib/internalBrowser';
 import { track as gaTrack, type AnalyticsEvent } from '@/lib/analytics';
+import { pageKey, sourceKey } from '@/lib/visitKeys';
 
 /**
  * Reporting an action that happens in the browser only (print, share,
@@ -113,6 +114,70 @@ export function trackEvent(kind: AppEvent): void {
   } catch {
     /* a failed counter is not an event */
   }
+}
+
+/**
+ * ---------- Visits ----------
+ *
+ * Page views and the two funnel steps that nothing counted: starting to plan,
+ * and opening the sign-up window. Unlike `trackEvent` this sends **no
+ * identifier at all**, not even the quota's browser id, and no cookies. The
+ * address and the referring site are reduced to names from a closed list here,
+ * before anything is sent (`visitKeys.ts`).
+ *
+ * Not sent to Google: it has page views of its own.
+ */
+function sendVisit(body: Record<string, string>): void {
+  try {
+    // A browser driven by a program is not a visitor
+    if (suppressedLocal() || navigator.webdriver) return;
+    void fetch('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      credentials: 'omit',
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    /* a failed counter is not an event */
+  }
+}
+
+/** Runs once the page has loaded, is really on screen, and the browser is free. */
+function whenSettled(fn: () => void): void {
+  const idle = () =>
+    typeof window.requestIdleCallback === 'function'
+      ? window.requestIdleCallback(fn, { timeout: 2000 })
+      : window.setTimeout(fn, 300);
+  // A page the browser prepared in advance is 'hidden' until somebody opens it
+  const visible = () => {
+    if (document.visibilityState === 'visible') return void idle();
+    const onChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', onChange);
+      idle();
+    };
+    document.addEventListener('visibilitychange', onChange);
+  };
+  if (document.readyState === 'complete') visible();
+  else window.addEventListener('load', visible, { once: true });
+}
+
+let lastPage: string | null = null;
+
+/** One page view. The first one since the page loaded also says where the visitor came from. */
+export function trackPageView(pathname: string): void {
+  if (typeof window === 'undefined' || lastPage === pathname) return;
+  const from =
+    lastPage === null ? sourceKey(document.referrer, window.location.hostname, window.location.search) : null;
+  lastPage = pathname;
+  const page = pageKey(pathname);
+  if (page) whenSettled(() => sendVisit({ kind: 'view', page, ...(from ? { from } : {}) }));
+}
+
+/** A funnel step. The server counts it once a day for each visitor. */
+export function trackStep(kind: 'trip_started' | 'login_opened'): void {
+  if (typeof window !== 'undefined') sendVisit({ kind });
 }
 
 /** Local date (not UTC): "a different day" in the visitor's human sense */

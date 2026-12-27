@@ -65,6 +65,11 @@ with expected(file, kind, obj) as (
     -- that look like a quiet week. fnbody checks that the body contains the new kind.
     ('supabase-admin-dash.sql','fnbody', 'public.bump_event:trip_created'),
 
+    -- supabase-visits.sql (the visit counter on the admin page)
+    ('supabase-visits.sql',    'table',  'public.site_visits'),
+    ('supabase-visits.sql',    'func',   'public.bump_visit'),
+    ('supabase-visits.sql',    'func',   'public.visit_breakdown'),
+
     -- supabase-paypal-subs.sql (premium subscription via PayPal)
     ('supabase-paypal-subs.sql','column', 'public.profiles.paypal_subscription_id'),
 
