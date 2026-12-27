@@ -45,6 +45,7 @@
  * A founder testing his own site is not a visitor, and without this the first
  * month of data is mostly him.
  */
+import { addressForReport, addressIsClean, cleanAfterBack, onceAddressIsClean, recheckAddress } from '@/lib/addressGuard';
 import { suppressed } from '@/lib/internalBrowser';
 
 export const CONSENT_KEY = 'tiyul-plus:analytics-consent';
@@ -398,21 +399,52 @@ export function analyticsActive(): boolean {
 }
 
 /**
- * An invite code opens the trip's outline to whoever holds it, so it stays out
- * of the address we report. One path for every invite is also the useful report.
+ * Google's own off switch for one property. On while the address holds a sign-in
+ * value, for the case where the tag is already running: the Back button.
  */
-export const redactInvite = (address: string): string =>
-  address.replace(/(\/join\/)[^/?#]+/, '$1[code]');
+function holdTag(): void {
+  const id = gaId();
+  if (id) (window as unknown as Record<string, unknown>)[`ga-disable-${id}`] = !addressIsClean();
+}
+
+/** Runs `fn` once the tag may read the page address. Returns a way to stop waiting. */
+export function whenTagMayRun(fn: () => void): () => void {
+  return onceAddressIsClean(() => {
+    // The first page view switched it off if the address was not clean yet.
+    holdTag();
+    fn();
+  });
+}
+
+/**
+ * Keeps the tag off an address with sign-in values after it has loaded. In the
+ * capture phase and registered before gtag.js exists, so it runs ahead of the
+ * tag's own history listeners.
+ */
+export function watchAddress(): () => void {
+  const onHistory = () => {
+    cleanAfterBack();
+    holdTag();
+  };
+  window.addEventListener('popstate', onHistory, true);
+  window.addEventListener('hashchange', onHistory, true);
+  return () => {
+    window.removeEventListener('popstate', onHistory, true);
+    window.removeEventListener('hashchange', onHistory, true);
+  };
+}
 
 /** A manual page_view. The loader disables the automatic one - see Analytics.tsx. */
 export function pageview(path: string): void {
   const id = gaId();
   if (!id || !analyticsActive()) return;
-  const location = redactInvite(window.location.href);
-  // Events after this one would otherwise carry the raw address by default.
-  push('set', { page_location: location });
+  holdTag();
+  recheckAddress();
+  const location = addressForReport(window.location.href);
+  // Events after this one, the tag's own included, would otherwise carry the raw addresses.
+  push('set', { page_location: location, page_referrer: addressForReport(document.referrer) });
   push('event', 'page_view', {
-    page_path: redactInvite(path),
+    page_path: addressForReport(path),
     page_location: location,
     page_title: document.title,
     send_to: id,

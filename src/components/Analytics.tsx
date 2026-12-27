@@ -4,7 +4,7 @@ import Script from 'next/script';
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useReportWebVitals } from 'next/web-vitals';
-import { analyticsActive, gaId, pageview, track } from '@/lib/analytics';
+import { analyticsActive, gaId, pageview, track, watchAddress, whenTagMayRun } from '@/lib/analytics';
 
 /**
  * Loads GA4 and reports page views and Web Vitals.
@@ -108,10 +108,15 @@ export default function Analytics() {
     next/script's strategies are exactly the two choices this is replacing.
   */
   useEffect(() => {
-    if (!id) return;
+    /*
+      Not on a browser or a host we do not count. The tag sends some events by
+      itself, and there nothing has told it which address to report.
+    */
+    if (!id || !analyticsActive()) return;
     if (document.getElementById('ga-loader')) return;
 
     let cancelled = false;
+    let stopWaiting = () => {};
     let waits = 0;
     const start = () => {
       if (cancelled) return;
@@ -148,13 +153,24 @@ export default function Analytics() {
       }
     };
 
-    // One frame past the first paint, then idle.
-    const raf = window.requestAnimationFrame(() => window.setTimeout(idle, 0));
+    /*
+      One frame past the first paint, then idle - and never while the address
+      still holds the values from an email sign-in link: the tag reads the page
+      address by itself. What we push meanwhile waits in dataLayer.
+    */
+    const raf = window.requestAnimationFrame(() =>
+      window.setTimeout(() => {
+        if (!cancelled) stopWaiting = whenTagMayRun(idle);
+      }, 0),
+    );
     return () => {
       cancelled = true;
+      stopWaiting();
       window.cancelAnimationFrame(raf);
     };
   }, [id]);
+
+  useEffect(() => watchAddress(), []);
 
   useEffect(() => {
     if (!id) return;
@@ -227,8 +243,16 @@ export default function Analytics() {
         href={`https://www.googletagmanager.com/gtag/js?id=${id}`}
         fetchPriority="low"
       />
+      {/*
+        Three of the tag's automatic events read the page address by themselves
+        and send it whatever `page_location` says: a second page view on every
+        address change (which put the invite code from /join/ in the report, and
+        counted each page twice), the site search that reports `?q=`, and the form
+        events. `gtm.blocklist` is Google's own setting for leaving them out, and
+        it has to be in dataLayer before gtag.js runs.
+      */}
       <Script id="ga-init" strategy="afterInteractive">
-        {`window.dataLayer=window.dataLayer||[];function gtag(){window.dataLayer.push(arguments)}window.gtag=gtag;gtag('js',new Date());gtag('config','${id}',{send_page_view:false,anonymize_ip:true});`}
+        {`window.dataLayer=window.dataLayer||[];window.dataLayer.push({'gtm.blocklist':['ccd_em_page_view','ccd_em_site_search','ccd_em_form']});function gtag(){window.dataLayer.push(arguments)}window.gtag=gtag;gtag('js',new Date());gtag('config','${id}',{send_page_view:false,anonymize_ip:true});`}
       </Script>
     </>
   );

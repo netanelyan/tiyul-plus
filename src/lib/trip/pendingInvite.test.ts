@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { isEmailLinkHash, rememberInvite, takeInvite } from './pendingInvite';
-import { redactInvite } from '@/lib/analytics';
+import { redactCodes } from '@/lib/addressGuard';
 
 const CODE = 'grabcdefghjkmn';
 const KEY = 'tiyul-plus:pending-invite';
@@ -51,8 +51,8 @@ test('only the login email link counts as arriving from it', () => {
 
 test('analytics never receives an invite code', () => {
   assert.equal(
-    redactInvite(`https://www.tiyulplus.com/join/${CODE}?utm_source=x`),
+    redactCodes(`https://www.tiyulplus.com/join/${CODE}?utm_source=x`),
     'https://www.tiyulplus.com/join/[code]?utm_source=x',
   );
-  assert.equal(redactInvite('/planner?q=1'), '/planner?q=1');
+  assert.equal(redactCodes('/planner?q=1'), '/planner?q=1');
 });

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
+import { authHasReadAddress } from '@/lib/addressGuard';
 import { authHeader, getSupabase } from './client';
 import { friendlyAuthError } from './errors';
 import { EMPTY_PROFILE, fetchProfile, recordTermsAcceptance, upsertProfile, type UserProfile } from './profile';
@@ -89,14 +90,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!supabase) {
+      authHasReadAddress(false);
       setReady(true);
       return;
     }
+    // Both paths clean the address before `user` is set, because setting it can navigate.
     supabase.auth.getSession().then(({ data }) => {
+      authHasReadAddress(Boolean(data.session));
       setUser(data.session?.user ?? null);
       setReady(true);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      authHasReadAddress(Boolean(session));
       setUser(session?.user ?? null);
     });
     return () => sub.subscription.unsubscribe();
