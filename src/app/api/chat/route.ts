@@ -33,6 +33,7 @@ import {
   draftDecision,
   draftFollowUp,
   lengthNote,
+  listHe,
   draftSummary,
   firstDraftBlock,
   statedBrief,
@@ -82,7 +83,7 @@ import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } f
 import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
 import { isPlainAnswer } from '@/lib/server/plainText';
 import { statesTripLength } from '@/lib/server/tripBrief';
-import { answerSummary, buttonWorks, datesFollow, draftFromCatalog, freeAnswerReply, salvagePlan, settleAnswer } from '@/lib/server/draftAnswer';
+import { answerSummary, buttonWorks, datesFollow, draftFromCatalog, freeAnswerReply, salvagePlan, settleAnswer, withoutClosed } from '@/lib/server/draftAnswer';
 import { severeAmong } from '@/lib/severeWarnings';
 import {
   confirmedInstruction,
@@ -1841,12 +1842,13 @@ async function runAgent(
 
   /* An answer in free words: what is said about the trip is read off the trip */
   if (freeAnswer && clientTrip && !answeredHere) {
-    const after = datesFollow(clientTrip, working ?? clientTrip);
+    const { trip: after, dropped } = withoutClosed(clientTrip, datesFollow(clientTrip, working ?? clientTrip), messages, explored);
     if (after !== working) {
       working = after;
       touched = true;
     }
-    const reply = freeAnswerReply(clientTrip, after, freeText, messages, explored, actions);
+    const closed = dropped.length > 0 ? ` לא הוספתי את ${listHe(dropped)}, כי ייתכן שזה סגור באותו יום.` : '';
+    const reply = freeAnswerReply(clientTrip, after, freeText, messages, explored, actions) + closed;
     const text = `${full.trim() ? '\n\n' : ''}${reply}`;
     send({ type: 'text', text });
     full += text;

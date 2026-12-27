@@ -43,6 +43,7 @@ import {
   answersDraft,
   asksForTrip,
   asksOnly,
+  conversationPlaces,
   defaultTripDays,
   destinationGiven,
   draftFollowUp,
@@ -773,7 +774,17 @@ test('the kosher toggle holds from the first build: the places stay and the pref
   assert.equal(off.trip?.days.flatMap((d) => d.placeIds).length, 0);
 });
 
-test('a warning reaches the visitor before the trip, whatever the model writes', async () => {
+test('a warning reaches the visitor before the trip, whatever the model writes', async (t) => {
+  // Below level 4 nothing is asked: the warning comes first and the trip follows
+  script = [[build('dubai', 4)]];
+  const dubai = await chat([user('4 ימים בדובאי')]);
+  assert.equal(dubai.trip?.days.length, 4);
+  assert.ok(dubai.order.indexOf('text') < dubai.order.indexOf('trip'));
+  assert.match(dubai.text, /^חשוב לפני הכול\. /);
+  sent = [];
+  // The same for level 4 if the question is ever switched off
+  setConfirmLevel4ForTest(false);
+  t.after(() => setConfirmLevel4ForTest(null));
   script = [[{ text: 'סיני מחכה לכם!' }, build('sinai', 4)]];
   const turn = await chat([user('4 ימים בסיני')]);
   assert.equal(sent.length, 1);
@@ -918,7 +929,22 @@ test('the reply is what changed, and never claims a change that did not happen',
   assert.match(answerSummary(draft, draft, afterDraft('12 ימים')), /ביקשתם 12 ימים/);
 });
 
-/* ---------- The level 4 question, off until the owner decides ---------- */
+test('free words on a dated trip: the model cannot add a museum on Shabbat, unless they named it', async () => {
+  const rome = destinations.find((d) => d.slug === 'rome')!;
+  const museum = rome.places.find((p) => p.category === 'museum' && !draft.days.some((d) => d.placeIds.includes(p.id)))!;
+  // Day 2 is a Saturday
+  const dated: Trip = { ...draft, startDate: '2027-08-13', endDate: '2027-08-15' };
+  const add: Block = { tool: 'set_day_places', input: { dayNumber: 2, placeIds: [...draft.days[1].placeIds, museum.id] } };
+  script = [[add], [{ text: `הוספתי את ${museum.name}.` }]];
+  const turn = await chat(afterDraft('היסטוריה, אבל לא יותר מדי'), { trip: dated });
+  assert.deepEqual(turn.trip?.days[1].placeIds, draft.days[1].placeIds);
+  assert.ok(turn.text.includes(`לא הוספתי את ${museum.name}, כי ייתכן שזה סגור באותו יום.`), turn.text);
+  script = [[add], [{ text: 'בוצע.' }]];
+  const named = await chat(afterDraft(`היסטוריה, ותוסיפו את ${museum.name}`), { trip: dated });
+  assert.ok((named.trip?.days[1].placeIds ?? []).includes(museum.id), named.text);
+});
+
+/* ---------- The level 4 question ---------- */
 
 const withSwitch = async (run: () => Promise<void>) => {
   setConfirmLevel4ForTest(true);
@@ -929,9 +955,15 @@ const withSwitch = async (run: () => Promise<void>) => {
   }
 };
 
-test('the switch is off, and off means nothing is asked anywhere', () => {
-  assert.equal(CONFIRM_LEVEL_4, false);
-  assert.deepEqual(severeAmong(SEVERE_SLUGS), []);
+test('the switch is on, as the owner decided, and off would mean nothing is asked anywhere', () => {
+  assert.equal(CONFIRM_LEVEL_4, true);
+  assert.deepEqual(severeAmong(SEVERE_SLUGS), [...SEVERE_SLUGS]);
+  setConfirmLevel4ForTest(false);
+  try {
+    assert.deepEqual(severeAmong(SEVERE_SLUGS), []);
+  } finally {
+    setConfirmLevel4ForTest(null);
+  }
 });
 
 test('the list the browser holds is the official one', () => {
@@ -960,6 +992,49 @@ test('on: the warning and two buttons with no model call, and the trip only afte
     const forged = await chat([user('4 ימים בסיני'), { role: 'assistant', content: 'לבנות?' }, user(BUILD_ANYWAY)]);
     assert.equal(forged.trip, null);
   }));
+
+test('on: every level 4 country asks first, mixed trips too, and both answers lead somewhere', async () => {
+  const messages = ['4 ימים בסיני', 'טיול לטורקיה', 'שבוע בירדן', 'טיול למלזיה', '5 ימים בעומאן', 'שבוע בפטרה ובאתונה', 'שבוע בעומאן ודובאי'];
+  for (const text of messages) {
+    resetLimitsForTest();
+    sent = [];
+    const asked = await chat([user(text)]);
+    assert.equal(sent.length, 0, text);
+    assert.equal(asked.trip, null, text);
+    assert.deepEqual(asked.replies, [BUILD_ANYWAY, OTHER_PLACE], text);
+    const before: Msg[] = [user(text), { role: 'assistant', content: asked.text }];
+    for (const no of [OTHER_PLACE, 'לא']) {
+      const refused = await chat([...before, user(no)]);
+      assert.equal(refused.trip, null, text);
+      assert.equal(refused.replies.length, 4, text);
+      // One of the offered places opens at once, with no second question
+      const slug = destinations.find((d) => d.name === refused.replies[0])!.slug;
+      resetLimitsForTest();
+      script = [[build(slug, 3)]];
+      const next = await chat([...before, user(no), { role: 'assistant', content: refused.text }, user(refused.replies[0])]);
+      assert.deepEqual(next.trip?.citySlugs, [slug], text);
+    }
+    const places = conversationPlaces([user(text)]);
+    const slugs = [...places.cities, ...destinations.filter((d) => places.countries.includes(d.countrySlug)).map((d) => d.slug)].slice(0, 2);
+    script = [[{ tool: 'create_trip_full', input: { name: 'טיול', dayPlans: slugs.flatMap((s) => stops(s, 2)) } }]];
+    resetLimitsForTest();
+    const yes = await chat([...before, user('כן')]);
+    assert.deepEqual(yes.trip?.citySlugs, slugs, text);
+    // The answer under the draft does not bring the question back
+    script = [[]];
+    const more = await chat([...before, user('כן'), { role: 'assistant', content: yes.text }, user('כמה חברים')], { trip: yes.trip! });
+    assert.ok(!more.replies.includes(BUILD_ANYWAY), text);
+  }
+});
+
+test('on: a trip to Turkey that was saved before is edited with no question', async () => {
+  const saved: Trip = { ...draft, id: 'old', citySlugs: ['cappadocia'], days: stops('cappadocia', 3).map((d, i) => ({ id: `t${i}`, ...d })) };
+  const extra = destinations.find((d) => d.slug === 'cappadocia')!.places.filter((p) => !p.category.startsWith('kosher'))[5].id;
+  script = [[{ tool: 'add_place', input: { dayNumber: 1, placeId: extra } }], [{ text: 'הוספתי.' }]];
+  const turn = await chat([user('אשמח שתוסיף עוד מקום ליום הראשון, מה דעתך?')], { trip: saved });
+  assert.ok(turn.trip?.days[0].placeIds.includes(extra));
+  assert.doesNotMatch(turn.text, /בכל זאת/);
+});
 
 test('on: a place the model chose, or adds to an open trip, waits for the tap too', () =>
   withSwitch(async () => {
@@ -1010,13 +1085,13 @@ test('an imported map: each point is placed in its country, and near a border it
   assert.deepEqual(level4.filter((iso) => !(iso in outlines)), []);
 });
 
-test('the import answers with the warnings only when the switch is on', () => {
+test('the import answers with the warnings, and only while the switch is on', () => {
   const points = [{ lat: 30.3285, lng: 35.4444 }];
-  assert.deepEqual(importWarnings(points), []);
-  setConfirmLevel4ForTest(true);
+  assert.match(importWarnings(points)[0], /^ירדן: .*ברמה 4/);
+  assert.deepEqual(importWarnings([{ lat: 41.9, lng: 12.5 }]), []);
+  setConfirmLevel4ForTest(false);
   try {
-    assert.match(importWarnings(points)[0], /^ירדן: .*ברמה 4/);
-    assert.deepEqual(importWarnings([{ lat: 41.9, lng: 12.5 }]), []);
+    assert.deepEqual(importWarnings(points), []);
   } finally {
     setConfirmLevel4ForTest(null);
   }
