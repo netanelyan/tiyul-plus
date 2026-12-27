@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { eq, pgQuery, pgSelect } from '@/lib/server/pgrest';
+import { endStripe, startSubscription } from '@/lib/server/planLedger';
+import { adminInsert } from '@/lib/server/supabaseAdmin';
 import type { Plan } from '@/lib/plans';
 
 /**
@@ -93,31 +95,13 @@ function serviceHeaders(): Record<string, string> {
   };
 }
 
-/** Updates a user's plan (service role - bypasses the column permissions) */
-export async function setUserPlan(
-  userId: string,
-  plan: Plan,
-  stripeCustomerId?: string,
-): Promise<boolean> {
-  try {
-    const patch: Record<string, unknown> = { plan };
-    // A subscription has no end date. One left over from a pass that ended would make it read as expired.
-    if (plan !== 'free') Object.assign(patch, { plan_until: null, plan_source: 'stripe' });
-    if (stripeCustomerId) patch.stripe_customer_id = stripeCustomerId;
-    // upsert: the user may not have a profile row yet (paid before filling in details)
-    const res = await fetch(
-      `${supaUrl()}/rest/v1/profiles?on_conflict=user_id`,
-      {
-        method: 'POST',
-        headers: { ...serviceHeaders(), Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify({ user_id: userId, ...patch }),
-        signal: AbortSignal.timeout(8000),
-      },
-    );
-    return res.ok;
-  } catch {
-    return false;
+/** A Stripe subscription started or ended. Goes through the same transaction as every other plan change. */
+export async function setUserPlan(userId: string, plan: Plan, stripeCustomerId?: string): Promise<boolean> {
+  if (stripeCustomerId) {
+    const row = { user_id: userId, stripe_customer_id: stripeCustomerId };
+    if (!(await adminInsert('profiles', row, { upsert: true }))) return false;
   }
+  return plan === 'free' ? endStripe(userId) : startSubscription(userId, null, plan, 'stripe');
 }
 
 /** Finds a user by their Stripe customer id (for subscription cancellations) */

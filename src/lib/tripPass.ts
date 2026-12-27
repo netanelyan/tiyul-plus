@@ -137,12 +137,20 @@ export const tripPassPriceLabel = () => `${ils(TRIP_PASS_PRICE_ILS)} ₪`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Plans made of days with an end: a pass, or a promo code. These days wait while Pro runs. */
+/** Plans whose days can come from a pass: a refund may take from these and from nothing else. */
 export const PASS_DAY_SOURCES: readonly string[] = [TRIP_PASS_PLAN_SOURCE, 'promo'];
 
-/** `profiles.pass_hold`: the time left on a pass while Pro runs, and when Pro ran. */
+/** Plans made of days with an end. The days wait while a subscription runs. */
+export const DATED_SOURCES: readonly string[] = [...PASS_DAY_SOURCES, 'grant'];
+
+/** `profiles.pass_hold`: what waits while Pro runs (the days of a pass, a code or a grant), and when Pro ran. */
 export interface PassHold {
   ms: number;
+  /** What the days continue as. Left out: premium, from a pass. */
+  plan?: PaidPlan;
+  source?: string;
+  /** A grant without an end that comes back when everything before it is over. */
+  unlimited?: PaidPlan;
   pauses: { from: string; to?: string }[];
 }
 

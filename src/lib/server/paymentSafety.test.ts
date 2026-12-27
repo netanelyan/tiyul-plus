@@ -162,8 +162,19 @@ beforeEach(() => {
     const body = init.body ? (JSON.parse(String(init.body)) as Row) : null;
     if (failOn?.(table, method, body)) return Response.json({ code: '57P01' }, { status: 503 });
     const rows = (db[table] ??= []);
-    if (gate && ['purchases', 'profiles', 'commit_plan_change'].includes(table)) await gate();
+    if (gate && ['purchases', 'profiles', 'commit_plan_change', 'redeem_promo_plan'].includes(table)) await gate();
     else if (!gate) await new Promise((r) => setTimeout(r, Math.random() * 3)); // let two requests interleave
+    if (table === 'redeem_promo_plan') {
+      const b = body!;
+      const c = (db.promo_codes ??= []).find((r) => r.code === b.p_code);
+      const used = (db.promo_redemptions ??= []);
+      const said = !c || Number(c.redeemed) >= Number(c.max_redemptions) ? 'invalid_code'
+        : used.some((r) => r.code === b.p_code && r.user_id === b.p_user) ? 'already_redeemed'
+        : c.days !== b.p_days ? 'changed'
+        : commitPlanChange(b);
+      if (said === 'done') { c!.redeemed = Number(c!.redeemed) + 1; used.push({ code: b.p_code, user_id: b.p_user }); }
+      return loseReplyOn?.(table, method) ? Promise.reject(new Error('timeout')) : Response.json(said);
+    }
     if (table === 'commit_plan_change') {
       const said = commitPlanChange(body!);
       return loseReplyOn?.(table, method) ? Promise.reject(new Error('timeout')) : Response.json(said);
@@ -1054,4 +1065,147 @@ test('14: an unpaid order is let go, an expired one is closed, and one under rev
   assert.ok(asked > 3 && asked < 30, `asked ${asked} times in a day`);
   assert.equal(review.note, 'capturing');
   assert.equal(await heard(), 0);
+});
+
+/* ---------- 15. Promo codes, passes, Pro and the owner's grants, in every order ---------- */
+
+const gifts = () => import('./planGifts.ts');
+let codeNo = 0;
+const promo = async (days = 30, plan = 'premium') => {
+  const code = `CODE${(codeNo += 1)}`;
+  (db.promo_codes ??= []).push({ code, days, plan, redeemed: 0, max_redemptions: 5 });
+  return (await gifts()).redeemPromo(USER, code);
+};
+const owner = async (days: number | null, plan: 'premium' | 'pro' = 'premium') => (await gifts()).ownerGrant(USER, { days, plan });
+const stopPro = () => ends('SUSPENDED', { last_payment: { time: ago(40 * DAY) } });
+
+test('15: a code redeemed during Pro waits, and cancelling still ends Pro', async () => {
+  subscribed();
+  const got = await promo(30);
+  assert.ok('waits' in got && got.waits);
+  assert.deepEqual([me().plan, me().plan_source], ['pro', 'paypal']);
+  await stopPro();
+  assert.deepEqual([me().plan, me().plan_source], ['premium', 'promo']);
+  near(daysLeft(), 30);
+});
+
+test('15: Pro that a code had marked as stripe can be cancelled again', async () => {
+  profile({ plan: 'pro', plan_until: null, plan_source: 'stripe', paypal_subscription_id: 'I-1' });
+  const { existingSubscription } = await import('./paypalSubs.ts');
+  assert.equal((await existingSubscription(USER))?.source, 'paypal');
+  await ends('CANCELLED', { last_payment: { time: ago(DAY) } });
+  assert.ok(daysLeft()! > 27);
+});
+
+test('15: every order of a pass, a code, a grant and Pro keeps every day and leaves nothing without an end', async () => {
+  const days: Record<string, number> = { pass: 60, promo: 30, grant: 20, pro: 0, forever: 0 };
+  const act: Record<string, () => Promise<unknown>> = {
+    pass: () => completed(pass()), promo: () => promo(30), grant: () => owner(20), pro: () => starts(), forever: () => owner(null),
+  };
+  const orders = (left: string[]): string[][] => (left.length ? left.flatMap((x) => orders(left.filter((y) => y !== x)).map((o) => [x, ...o])) : [[]]);
+  const sets = [['pass', 'promo', 'grant', 'pro'], ['pass', 'promo', 'pro', 'forever'], ['grant', 'pro', 'forever'], ['promo', 'grant'], ['pass', 'grant'], ['pass', 'promo'], ['pass', 'pro'], ['promo', 'pro'], ['grant', 'pro'], ['pass', 'forever'], ['promo', 'forever']];
+  for (const order of sets.flatMap(orders)) {
+    db.purchases = []; db.profiles = []; db.promo_codes = []; db.promo_redemptions = [];
+    let want = 0;
+    for (const [i, x] of order.entries()) {
+      const before = order.slice(0, i);
+      const covered = before.includes('forever') && x === 'promo' && !before.includes('pro');
+      // A pass is not sold while something without an end runs. If it was paid anyway, the owner is told to return the money.
+      const refused = x === 'pass' && (before.includes('pro') || before.includes('forever'));
+      await act[x]();
+      if (!covered && !refused) want += days[x];
+    }
+    const name = order.join(' > ');
+    if (order.includes('pro')) {
+      assert.equal(me().plan, 'pro', name);
+      assert.equal(me().plan_source, 'paypal', name);
+      await stopPro();
+    }
+    if (order.includes('forever')) assert.deepEqual([me().plan, me().plan_until, me().plan_source], ['premium', null, 'grant'], name);
+    else if (want) near(daysLeft(), want, name);
+    else assert.deepEqual([me().plan, me().plan_until], ['free', null], name);
+  }
+});
+
+test('15: a better plan runs first, and what it replaced comes back after it', async () => {
+  profile({ plan: 'premium', plan_until: null, plan_source: 'grant' });
+  await promo(30, 'pro');
+  assert.equal(me().plan, 'pro');
+  near(daysLeft(), 30);
+  wait(31);
+  await sweep();
+  assert.deepEqual([me().plan, me().plan_until, me().plan_source], ['premium', null, 'grant']);
+
+  profile({ plan: 'pro', plan_until: at(10), plan_source: 'grant' });
+  await owner(null, 'premium');
+  assert.equal(me().plan, 'pro');
+  near(daysLeft(), 10);
+  wait(11);
+  await sweep();
+  assert.deepEqual([me().plan, me().plan_until], ['premium', null]);
+
+  profile({ plan: 'pro', plan_until: at(10), plan_source: 'promo' });
+  await starts(); await stopPro();
+  assert.equal(me().plan, 'pro', 'days of Pro come back as Pro');
+  near(daysLeft(), 10);
+});
+
+test('15: a code that adds nothing is not used up', async () => {
+  profile({ plan: 'pro', plan_until: null, plan_source: 'grant' });
+  assert.deepEqual(await promo(30), { error: 'already_unlimited' });
+  assert.equal(db.promo_codes.at(-1)!.redeemed, 0);
+});
+
+test('15: a refund after a code or a grant takes the days of the pass and leaves the gift', async () => {
+  for (const [give, left] of [[() => promo(30), 30], [() => owner(20), 20]] as const) {
+    db.purchases = []; db.profiles = [];
+    const p = pass();
+    await completed(p);
+    wait(10);
+    await give();
+    near(daysLeft(), 50 + left);
+    await refund(p, 49);
+    near(daysLeft(), left);
+  }
+});
+
+test('15: one code redeemed twice at once, or next to an activation, in every order, counts once', async () => {
+  const { redeemPromo } = await gifts();
+  const fresh = () => {
+    db.purchases = []; db.profiles = []; db.promo_redemptions = [];
+    db.promo_codes = [{ code: 'ONCE', days: 30, plan: 'premium', redeemed: 0, max_redemptions: 5 }];
+  };
+  await everyOrder(async () => {
+    fresh();
+    return { tasks: [() => redeemPromo(USER, 'ONCE'), () => redeemPromo(USER, 'ONCE')], check: async (o) => near(daysLeft(), 30, o) };
+  });
+  await everyOrder(async () => {
+    fresh();
+    return {
+      tasks: [() => redeemPromo(USER, 'ONCE'), () => starts()],
+      check: async (o) => { assert.equal(me().plan_source, 'paypal', o); near(held(), 30, o); },
+    };
+  });
+});
+
+test('15: a code is not used up when the days could not be written, and a lost answer is not an error', async () => {
+  profile();
+  db.promo_codes = [{ code: 'X1', days: 30, plan: 'premium', redeemed: 0, max_redemptions: 5 }];
+  const { redeemPromo } = await gifts();
+  failOn = (t) => t === 'redeem_promo_plan';
+  assert.deepEqual(await redeemPromo(USER, 'X1'), { error: 'unavailable' });
+  failOn = null;
+  loseReplyOn = (t) => t === 'redeem_promo_plan';
+  assert.ok(!('error' in (await redeemPromo(USER, 'X1'))));
+  near(daysLeft(), 30);
+});
+
+test('15: the owner cannot take away a plan that PayPal still bills for', async () => {
+  const { ownerRevoke } = await gifts();
+  subscribed();
+  assert.equal(await ownerRevoke(USER), 'subscription');
+  assert.equal(me().plan, 'pro');
+  profile({ plan: 'premium', plan_until: at(10), plan_source: 'grant', pass_hold: { ms: DAY, pauses: [] } });
+  assert.equal(await ownerRevoke(USER), 'done');
+  assert.deepEqual([me().plan, me().plan_until, me().pass_hold], ['free', null, null]);
 });

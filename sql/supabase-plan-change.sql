@@ -3,8 +3,8 @@
 --  Run BEFORE the deploy. Safe to run twice.
 -- ============================================================
 --
---  What this file does: adds one column (profiles.pass_hold), one function
---  (public.commit_plan_change), and then the flag that lets the new code sell trip passes.
+--  What this file does: adds one column (profiles.pass_hold), two functions
+--  (public.commit_plan_change and public.redeem_promo_plan), and then the flag that lets the new code sell trip passes.
 --
 --  Starting or ending a subscription goes through it too, because the days left on a pass
 --  wait while Pro runs and continue after it.
@@ -22,7 +22,9 @@
 --  Without it the new code refuses to sell passes, and paid passes and subscriptions wait.
 
 -- The days of a pass that wait while a Pro subscription runs:
---   {"ms": time left, "pauses": [{"from": Pro began, "to": Pro ended}]}
+--   {"ms": time left, "plan", "source", "unlimited", "pauses": [{"from": Pro began, "to": Pro ended}]}
+-- The days of a promo code or of an owner's grant wait the same way. `unlimited` is a grant
+-- without an end that comes back afterwards.
 -- `pauses` stays afterwards: a later refund needs it to know where each pass's days lie.
 -- Signed-in users cannot write it, because their UPDATE right is given per column.
 alter table public.profiles add column if not exists pass_hold jsonb;
@@ -102,6 +104,50 @@ revoke execute on function public.commit_plan_change(uuid, timestamptz, text, te
   from public, anon, authenticated;
 grant execute on function public.commit_plan_change(uuid, timestamptz, text, text, uuid, jsonb, jsonb)
   to service_role;
+
+-- Uses up a promo code and gives its days, or does neither. `redeem_promo` counts and locks as
+-- before. If the plan changed meanwhile, the exception undoes the redemption too.
+create or replace function public.redeem_promo_plan(
+  p_code text,
+  p_user uuid,
+  p_days integer,  -- the days the caller worked with
+  p_was  jsonb,
+  p_next jsonb
+) returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  got integer;
+begin
+  got := public.redeem_promo(p_code, p_user);
+  if got = -1 then
+    return 'already_redeemed';
+  end if;
+  if got is null or got <= 0 then
+    return 'invalid_code';
+  end if;
+  if got <> p_days or public.commit_plan_change(null, null, null, null, p_user, p_was, p_next) <> 'done' then
+    raise exception using errcode = 'PLNCH';
+  end if;
+  return 'done';
+exception
+  when sqlstate 'PLNCH' then
+    return 'changed';
+end
+$$;
+
+revoke execute on function public.redeem_promo_plan(text, uuid, integer, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.redeem_promo_plan(text, uuid, integer, jsonb, jsonb) to service_role;
+-- It runs with the rights of its caller, so the caller needs this one as well
+do $$
+begin
+  if to_regprocedure('public.redeem_promo(text, uuid)') is not null then
+    grant execute on function public.redeem_promo(text, uuid) to service_role;
+  end if;
+end
+$$;
 
 -- PostgREST learns about new functions only when it reloads
 notify pgrst, 'reload schema';

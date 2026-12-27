@@ -1,16 +1,9 @@
-import {
-  PROMO_ATTEMPTS_PER_DAY,
-  PROMO_ATTEMPTS_PER_HOUR,
-  effectivePlan,
-  grantedPlanFor,
-  planAtLeast,
-  type PaidPlan,
-} from '@/lib/plans';
-import { eq, pgLimit, pgQuery, pgSelect } from '@/lib/server/pgrest';
+import { PROMO_ATTEMPTS_PER_DAY, PROMO_ATTEMPTS_PER_HOUR } from '@/lib/plans';
 import { actorFrom } from '@/lib/server/admin';
 import { checkLimit } from '@/lib/server/limits';
-import { invalidatePlanCache, requestIp } from '@/lib/server/identity';
-import { adminInsert, adminRpc, adminSelect, adminUpdate } from '@/lib/server/supabaseAdmin';
+import { requestIp } from '@/lib/server/identity';
+import { redeemPromo } from '@/lib/server/planGifts';
+import { adminInsert } from '@/lib/server/supabaseAdmin';
 
 /**
  * Redemption of a promo code by the traveller themself. **Not** an admin
@@ -19,7 +12,7 @@ import { adminInsert, adminRpc, adminSelect, adminUpdate } from '@/lib/server/su
  *
  * - The identity comes from the token, not the body. A code cannot be
  *   redeemed "on behalf of" somebody else.
- * - The check and the update happen in one atomic RPC (`redeem_promo`), with
+ * - The check and the update happen in one atomic RPC (`redeem_promo_plan`), with
  *   a row lock. A read-then-write from the server would let two concurrent
  *   requests both redeem the last slot in a code.
  * - Double redemption is blocked by a composite primary key in the database,
@@ -32,9 +25,8 @@ import { adminInsert, adminRpc, adminSelect, adminUpdate } from '@/lib/server/su
  *   one works. Counted both per account and per IP, because a new account is
  *   free and one email away - the address is what does not change easily.
  *
- * A grant via a code **extends** existing premium and never shortens it:
- * somebody who already has a month gets an additional month, and somebody
- * with a dateless Stripe subscription does not lose it.
+ * What a code does to an existing plan is in `server/planGifts.ts`: it adds
+ * days, and during a subscription they wait until it is over.
  */
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -75,66 +67,11 @@ export async function POST(req: Request) {
   const userDay = checkLimit('promo-day', actor.userId, PROMO_ATTEMPTS_PER_DAY, 24 * 60 * 60_000);
   if (!userHour.ok || !userDay.ok) return tooMany(userHour.ok ? userDay : userHour);
 
-  const days = await adminRpc<number>('redeem_promo', { p_code: code, p_user: actor.userId });
-  if (days === null) return json({ ok: false, error: 'unavailable' }, 503);
-  if (days === -1) return json({ ok: false, error: 'already_redeemed' }, 409);
-  if (days <= 0) return json({ ok: false, error: 'invalid_code' }, 404);
-
-  // Extend from the existing date if it is in the future, otherwise from now
-  const current = await adminSelect<{ plan?: string; plan_until?: string | null }>(
-    'profiles',
-    pgQuery(eq('user_id', actor.userId), pgSelect(['plan', 'plan_until']), pgLimit(1)),
-  );
-  const row = current?.[0];
-  const currentPlan = effectivePlan(row ?? null);
-  const stripeForever = planAtLeast(currentPlan, 'premium') && !row?.plan_until;
-
-  /*
-    Which plan this code hands out. Read AFTER the RPC and from the same row -
-    the atomic part (may this code still be redeemed) is `redeem_promo`'s job
-    and is untouched; this is only asking what was on the code.
-
-    Falls back to premium when the column does not exist yet (the SQL has not
-    been run) or the read fails, which is both the safe direction and exactly
-    what every existing code granted before the column was added.
-  */
-  let codePlan: PaidPlan = 'premium';
-  try {
-    const codeRows = await adminSelect<{ plan?: string }>(
-      'promo_codes',
-      pgQuery(eq('code', code), pgSelect(['plan']), pgLimit(1)),
-    );
-    if (codeRows?.[0]?.plan === 'pro') codePlan = 'pro';
-  } catch {
-    /* stay on premium */
+  const got = await redeemPromo(actor.userId, code);
+  if ('error' in got) {
+    const status = { unavailable: 503, already_redeemed: 409, already_unlimited: 409, invalid_code: 404 }[got.error];
+    return json({ ok: false, error: got.error }, status);
   }
-
-  /*
-    **A promo may upgrade a plan, never demote one.** Written as a flat
-    `plan: 'premium'`, redeeming a code while holding an active pro subscription
-    would have quietly moved that subscriber down - and they would have been the
-    ones to discover it, having just been handed what looked like a gift. So the
-    result is the better of what they have and what the code gives.
-  */
-  const grantedPlan = grantedPlanFor(currentPlan, codePlan);
-  const base =
-    row?.plan_until && Date.parse(row.plan_until) > Date.now()
-      ? Date.parse(row.plan_until)
-      : Date.now();
-  const until = stripeForever ? null : new Date(base + days * 86_400_000).toISOString();
-
-  const patch = {
-    plan: grantedPlan,
-    plan_until: until,
-    plan_source: stripeForever ? 'stripe' : 'promo',
-    updated_at: new Date().toISOString(),
-  };
-  let rows = await adminUpdate<{ user_id: string }>('profiles', eq('user_id', actor.userId), patch);
-  if (rows && rows.length === 0) {
-    rows = await adminInsert<{ user_id: string }>('profiles', { user_id: actor.userId, ...patch }, { upsert: true });
-  }
-  if (!rows) return json({ ok: false, error: 'unavailable' }, 503);
-  invalidatePlanCache(actor.userId);
 
   await adminInsert('admin_audit', {
     actor_user_id: actor.userId,
@@ -142,8 +79,8 @@ export async function POST(req: Request) {
     action: 'redeem_promo',
     target_user_id: actor.userId,
     target_email: actor.email,
-    detail: { code, days, until, plan: grantedPlan },
+    detail: { code, ...got },
   });
 
-  return json({ ok: true, days, until, plan: grantedPlan });
+  return json({ ok: true, ...got });
 }

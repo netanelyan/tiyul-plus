@@ -290,11 +290,15 @@ function UserCard({
     if (!ok) return setMsg('הפעולה נכשלה.');
     // The plan named here comes from the server's response, not from the local
     // toggle - the message has to describe what was actually written.
-    const d = data as { until: string | null; plan?: Plan };
+    const d = data as { until: string | null; plan?: Plan; waits?: boolean; blocked?: string };
     const granted = PLAN_LABEL_HE[d.plan ?? 'premium'];
     setMsg(
-      action === 'revoke'
+      d.blocked
+        ? 'לחשבון יש מנוי פעיל ב-PayPal, והחיוב היה ממשיך גם אחרי שלילה. קודם צריך לבטל את המנוי ב-PayPal.'
+        : action === 'revoke'
         ? 'המנוי נשלל.'
+        : d.waits
+        ? 'לחשבון כבר יש תוכנית פעילה. ההענקה נשמרה, ותתחיל כשהיא תיגמר.'
         : d.until
           ? `${granted} עד ${hebrewDate(d.until)}.`
           : `${granted} ללא תאריך סיום.`,
@@ -387,7 +391,9 @@ function UserCard({
             <div>
               <dt className="text-night/65">מקור</dt>
               <dd className="font-bold text-night/75">
-                {info.planSource === 'stripe'
+                {info.planSource === 'paypal'
+                  ? 'מנוי ב-PayPal'
+                  : info.planSource === 'stripe'
                   ? 'מנוי בתשלום'
                   : info.planSource === 'grant'
                     ? 'הענקה'

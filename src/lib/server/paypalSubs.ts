@@ -41,6 +41,7 @@
 import { PREMIUM_PRICE_ILS, PRO_PRICE_ILS, type PaidPlan } from '@/lib/plans';
 import { accessToken, paypalApiBase, type PaypalMode } from '@/lib/server/paypal';
 import { adminInsert, adminSelect } from '@/lib/server/supabaseAdmin';
+import { fromPaypal } from '@/lib/server/planLedger';
 import { eq, pgIn, pgQuery, pgSelect } from '@/lib/server/pgrest';
 
 /** Everything that differs between the two subscription plans, in one place. */
@@ -261,10 +262,12 @@ export interface ExistingSubscription {
   ending: boolean;
 }
 
-/** Where the plan on the account came from. */
-export async function planSource(userId: string): Promise<string | null | 'db-error'> {
-  const rows = await adminSelect<{ plan_source: string | null }>('profiles', pgQuery(eq('user_id', userId), pgSelect(['plan_source'])));
-  return rows ? (rows[0]?.plan_source ?? null) : 'db-error';
+/** Where the plan on the account came from, and whether it has an end. */
+export async function planSource(userId: string): Promise<{ source: string | null; dated: boolean } | 'db-error'> {
+  const rows = await adminSelect<{ plan_source: string | null; plan_until: string | null }>(
+    'profiles', pgQuery(eq('user_id', userId), pgSelect(['plan_source', 'plan_until'])),
+  );
+  return rows ? { source: rows[0]?.plan_source ?? null, dated: Boolean(rows[0]?.plan_until) } : 'db-error';
 }
 
 export async function existingSubscription(userId: string): Promise<ExistingSubscription | null> {
@@ -275,7 +278,7 @@ export async function existingSubscription(userId: string): Promise<ExistingSubs
   );
   const row = rows?.[0];
   if (!row?.paypal_subscription_id) return null;
-  return { subscriptionId: row.paypal_subscription_id, source: row.plan_source ?? null, ending: Boolean(row.plan_until) };
+  return { subscriptionId: row.paypal_subscription_id, source: fromPaypal(row) ? 'paypal' : row.plan_source, ending: Boolean(row.plan_until) };
 }
 
 /**

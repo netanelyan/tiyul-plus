@@ -151,10 +151,10 @@ export function sendSubscriptionEnded(input: { userId: string; plan: PaidPlan; u
         PLAN_NAME: PLAN_NAME_HE[input.plan],
         ACCESS: input.until
           ? `המנוי ממשיך לעבוד במלואו עד ${formatHebrewDate(input.until.slice(0, 10), { year: true })}.${
-              input.heldMs > 0 ? ` אחר כך ימשיך כרטיס הטיול שלכם, עוד ${daysHe(daysIn(input.heldMs))}.` : ''
+              input.heldMs > 0 ? ` אחר כך ימשיכו הימים ששמרנו לכם: עוד ${daysHe(daysIn(input.heldMs))}.` : ''
             }`
           : `המנוי הסתיים היום, ${today()}.${
-              input.passUntil ? ` כרטיס הטיול שלכם ממשיך עד ${formatHebrewDate(input.passUntil.slice(0, 10), { year: true })}.` : ''
+              input.passUntil ? ` הימים ששמרנו לכם ממשיכים עד ${formatHebrewDate(input.passUntil.slice(0, 10), { year: true })}.` : ''
             }`,
       },
     });

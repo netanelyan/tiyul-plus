@@ -497,9 +497,9 @@ function SettingsCard({ onDeletedAll }: { onDeletedAll: () => void }) {
                 ? `טיול+ פרימיום${profile.planUntil ? ` עד ${formatHebrewDate(profile.planUntil.slice(0, 10), { year: true })}` : ''} · מסלול אישי מובטח, והבדיקה לפני הנסיעה כלולה לכל טיול`
                 : 'תוכנית חינם · מספיקה לטיול מלא ועשרות עריכות ביום'}
           </p>
-          {profile.plan === 'pro' && profile.passHeldMs > 0 && (
+          {(profile.plan === 'pro' || profile.planSource === 'paypal') && profile.passHeldMs > 0 && (
             <p className="mt-1 text-xs font-semibold text-night/70">
-              אחרי המנוי ימשיך כרטיס הטיול שלכם, עוד {daysHe(daysIn(profile.passHeldMs))}.
+              אחרי המנוי ימשיכו הימים ששמרנו לכם: עוד {daysHe(daysIn(profile.passHeldMs))}.
             </p>
           )}
         </div>
@@ -730,17 +730,26 @@ function PromoRedeem() {
       const data = (await res.json()) as {
         ok?: boolean;
         days?: number;
+        plan?: string;
+        waits?: boolean;
         error?: string;
         retryAfterSec?: number;
       };
       if (data.ok) {
-        setMsg({ ok: true, text: `הקוד נפדה. ${data.days} ימי פרימיום נוספו לחשבון.` });
+        const days = daysHe(data.days ?? 0);
+        setMsg({
+          ok: true,
+          text: data.waits
+            ? `הקוד נפדה. קיבלתם ${days}, והם יתחילו אחרי שהמנוי שלכם ייגמר.`
+            : `הקוד נפדה. קיבלתם ${days} של ${data.plan === 'pro' ? 'פרו' : 'פרימיום'}.`,
+        });
         setCode('');
         await auth.reloadProfile();
       } else {
         const minutes = Math.max(1, Math.ceil((data.retryAfterSec ?? 3600) / 60));
         const byError: Record<string, string> = {
           too_many_attempts: `ניסינו כמה קודים ברצף 🙏 אפשר לנסות שוב בעוד ${minutes} דקות. אם הקוד הגיע במייל, כדאי להעתיק אותו משם במקום להקליד.`,
+          already_unlimited: 'לחשבון שלכם כבר יש גישה מלאה בלי תאריך סיום, ולכן הקוד לא נוצל.',
           already_redeemed: 'כבר פדיתם את הקוד הזה.',
           not_signed_in: 'צריך להתחבר כדי לפדות קוד.',
           unavailable: 'הפדיון לא זמין כרגע. כדאי לנסות שוב בהמשך.',

@@ -20,14 +20,14 @@ import { eq, pgFilter, pgLimit, pgQuery, pgSelect } from '@/lib/server/pgrest';
 import { purchasesFor, readPurchase, type PurchaseListRow } from '@/lib/server/purchases';
 import { adminRpc, adminSelect, adminUpdate } from '@/lib/server/supabaseAdmin';
 import { effectivePlan, type PaidPlan, type Plan } from '@/lib/plans';
-import { PASS_DAY_SOURCES, TRIP_PASS_DAYS, TRIP_PASS_PLAN_SOURCE, TRIP_PASS_PRODUCT, tripPassGrant, type PassHold, type PlanRow } from '@/lib/tripPass';
+import { DATED_SOURCES, PASS_DAY_SOURCES, TRIP_PASS_DAYS, TRIP_PASS_PLAN_SOURCE, TRIP_PASS_PRODUCT, tripPassGrant, type PassHold, type PlanRow } from '@/lib/tripPass';
 
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 /** Each retry means somebody else changed the same account in between, so a few are plenty. */
 const TRIES = 6;
 
-interface State {
+export interface State {
   plan: string;
   plan_until: string | null;
   plan_source: string | null;
@@ -234,7 +234,7 @@ function without(p: State, passes: PurchaseListRow[], id: string): { removedMs: 
     removedMs,
     // A minute of slack: what is left after taking back the only pass is rounding, not time
     next: until - now < MINUTE_MS
-      ? { ...p, plan: 'free', plan_until: null, plan_source: null }
+      ? afterPro(p, now)
       : { ...p, plan_until: new Date(until).toISOString() },
   };
 }
@@ -263,42 +263,89 @@ export async function revokePass(start: PurchaseListRow): Promise<'retry' | 'alr
 /** Pro runs now, and the days of the pass wait. */
 const openPause = (hold: PassHold | null) => hold?.pauses.find((p) => !p.to);
 
-/** The plan once a subscription is over at `end`: the days that waited, or free. */
-function afterPro(p: State, end: number): State {
-  const hold = p.pass_hold && {
-    ms: 0,
-    pauses: p.pass_hold.pauses.map((x) => (x.to ? x : { ...x, to: new Date(end).toISOString() })),
+const waiting = (hold: PassHold | null) => Boolean(hold && (openPause(hold) || hold.ms > 0 || hold.unlimited));
+
+/** The better of two plans. */
+export const better = (a: PaidPlan | undefined, b: PaidPlan): PaidPlan => (a === 'pro' ? a : b);
+
+/** Adds days to what waits. A pass anywhere in them keeps its name, so a refund still finds it. */
+export function addToHold(p: State, ms: number, plan: PaidPlan, source: string, now: number): PassHold {
+  const hold = p.pass_hold ?? { ms: 0, pauses: [] };
+  const kept = hold.ms > 0 ? hold : { plan: undefined, source: undefined };
+  return {
+    ...hold,
+    ms: hold.ms + ms,
+    plan: better(kept.plan, plan),
+    source: hold.ms > 0 && (kept.source ?? TRIP_PASS_PLAN_SOURCE) === TRIP_PASS_PLAN_SOURCE ? TRIP_PASS_PLAN_SOURCE : source,
+    pauses: openPause(hold) ? hold.pauses : [...hold.pauses, { from: new Date(now).toISOString() }],
   };
-  const ms = p.pass_hold?.ms ?? 0;
-  return ms > MINUTE_MS
-    ? { ...p, plan: 'premium', plan_until: new Date(end + ms).toISOString(), plan_source: TRIP_PASS_PLAN_SOURCE, pass_hold: hold }
-    : { ...p, plan: 'free', plan_until: null, plan_source: null, pass_hold: hold };
 }
 
-/** The plan as it should be by now: when the paid month is over, the waiting days have begun. `early` closes the gap between two timer runs. */
-function settled(p: State, early = 0): State {
+/** What waits once something without an end takes over from this plan. */
+export function setAside(p: State, now: number): PassHold | null {
+  const plan = effectivePlan(p, now);
+  if (plan === 'free') return p.pass_hold;
+  if (p.plan_until && DATED_SOURCES.includes(p.plan_source ?? ''))
+    return addToHold(p, Date.parse(p.plan_until) - now, plan, p.plan_source!, now);
+  if (!p.plan_until && p.plan_source === 'grant')
+    return { ...(p.pass_hold ?? { ms: 0, pauses: [] }), unlimited: better(p.pass_hold?.unlimited, plan) };
+  return p.pass_hold;
+}
+
+/** The plan once what runs now is over at `end`: the days that waited, then a grant without an end, then free. */
+function afterPro(p: State, end: number): State {
+  const { ms = 0, plan: heldPlan = 'premium', source = TRIP_PASS_PLAN_SOURCE, unlimited, pauses = [] } = p.pass_hold ?? {};
+  const closed = pauses.map((x) => (x.to ? x : { ...x, to: new Date(end).toISOString() }));
+  if (ms > MINUTE_MS && !(unlimited && better(heldPlan, unlimited) === unlimited)) {
+    return {
+      ...p, plan: heldPlan, plan_until: new Date(end + ms).toISOString(), plan_source: source,
+      pass_hold: { ms: 0, pauses: closed, ...(unlimited && { unlimited }) },
+    };
+  }
+  // Days that a grant without an end covers go on waiting. They matter only if a refund asks about them.
+  if (unlimited) {
+    const hold = ms > 0 ? { ms, plan: heldPlan, source, pauses } : { ms: 0, pauses: closed };
+    return { ...p, plan: unlimited, plan_until: null, plan_source: 'grant', pass_hold: hold };
+  }
+  return { ...p, plan: 'free', plan_until: null, plan_source: null, pass_hold: p.pass_hold && { ms: 0, pauses: closed } };
+}
+
+/** The plan as it should be by now: when what ran is over, what waited has begun. `early` closes the gap between two timer runs. */
+export function settled(p: State, early = 0): State {
   const end = Date.parse(p.plan_until ?? '');
-  if (!openPause(p.pass_hold) || !(end <= Date.now() + early)) return p;
+  if (!waiting(p.pass_hold) || !(end <= Date.now() + early)) return p;
   return afterPro(p, Math.max(end, Date.now()));
 }
 
 const sameState = (a: State, b: State) =>
   a.plan === b.plan && a.plan_source === b.plan_source && a.paypal_subscription_id === b.paypal_subscription_id &&
-  Date.parse(a.plan_until ?? '0') === Date.parse(b.plan_until ?? '0') && a.pass_hold?.ms === b.pass_hold?.ms;
+  Date.parse(a.plan_until ?? '0') === Date.parse(b.plan_until ?? '0') &&
+  a.pass_hold?.ms === b.pass_hold?.ms && a.pass_hold?.unlimited === b.pass_hold?.unlimited;
+
+/** A PayPal subscription is behind this plan. Codes used to rename its source to 'stripe', which was never sold here. */
+export const fromPaypal = (p: Pick<State, 'plan_source' | 'paypal_subscription_id'>): boolean =>
+  p.plan_source === 'paypal' || (p.plan_source === 'stripe' && Boolean(p.paypal_subscription_id));
 
 /** Changes a plan without a purchase, as exactly once as a pass. `decide` returns null when there is nothing to change. */
-async function changePlan(userId: string, decide: (now: State) => State | null): Promise<{ was: State; next: State } | null | 'retry'> {
+export async function changePlan<R extends string = never>(
+  userId: string,
+  decide: (now: State) => State | null,
+  /** Writes in one transaction with something else. Any answer that is not 'done' or 'changed' is passed on. */
+  write: (was: State, next: State) => Promise<'done' | 'changed' | R | null> = (was, next) =>
+    adminRpc('commit_plan_change', {
+      p_purchase: null, p_seen: null, p_note: null, p_status: null, p_user: userId, p_was: was, p_next: next,
+    }),
+): Promise<{ was: State; next: State } | null | 'retry' | R> {
   for (let i = 0; i < TRIES; i++) {
     const was = await readState(userId);
     if (was === 'db-error') return 'retry';
     const next = decide(was);
     if (!next) return null;
-    const said = await adminRpc<string>('commit_plan_change', {
-      p_purchase: null, p_seen: null, p_note: null, p_status: null, p_user: userId, p_was: was, p_next: next,
-    });
+    const said = await write(was, next);
     invalidatePlanCache(userId);
     if (said === 'done') return { was, next };
-    if (said !== 'changed') {
+    if (said !== null && said !== 'changed') return said;
+    if (said === null) {
       // The answer was lost. If the plan is what we asked for, it was written.
       const now = await readState(userId);
       return now !== 'db-error' && sameState(now, next) ? { was, next } : 'retry';
@@ -307,21 +354,22 @@ async function changePlan(userId: string, decide: (now: State) => State | null):
   return 'retry';
 }
 
-/** A subscription that PayPal activated. The days left on a pass are put on hold. */
-export async function startSubscription(userId: string, subscriptionId: string, plan: PaidPlan): Promise<boolean> {
+/** A subscription that started. What was left of a pass, a code or a grant is put on hold. */
+export async function startSubscription(userId: string, subscriptionId: string | null, plan: PaidPlan, source: 'paypal' | 'stripe' = 'paypal'): Promise<boolean> {
   const done = await changePlan(userId, (was) => {
     const p = settled(was);
-    const now = Date.now();
-    const left = PASS_DAY_SOURCES.includes(p.plan_source ?? '') ? Math.max(0, Date.parse(p.plan_until ?? '') - now) || 0 : 0;
-    const hold = p.pass_hold ?? { ms: 0, pauses: [] };
     return {
-      plan, plan_until: null, plan_source: 'paypal', paypal_subscription_id: subscriptionId,
-      pass_hold: left
-        ? { ms: hold.ms + left, pauses: openPause(hold) ? hold.pauses : [...hold.pauses, { from: new Date(now).toISOString() }] }
-        : p.pass_hold,
+      plan, plan_until: null, plan_source: source,
+      paypal_subscription_id: subscriptionId ?? p.paypal_subscription_id,
+      pass_hold: setAside(p, Date.now()),
     };
   });
   return done !== 'retry';
+}
+
+/** The same end for Stripe, which has no code selling it but still has a webhook. */
+export async function endStripe(userId: string): Promise<boolean> {
+  return (await changePlan(userId, (p) => (p.plan_source === 'stripe' && !fromPaypal(p) ? afterPro(p, Date.now()) : null))) !== 'retry';
 }
 
 /**
@@ -337,9 +385,9 @@ export async function endSubscription(
 ): Promise<{ plan: PaidPlan; until: string | null; heldMs: number; passUntil: string | null } | null | 'retry'> {
   const left = until && Date.parse(until) > Date.now() ? until : null;
   const done = await changePlan(userId, (p) => {
-    if (p.plan_source !== 'paypal' || p.plan_until) return null;
+    if (!fromPaypal(p) || p.plan_until) return null;
     if (p.paypal_subscription_id && p.paypal_subscription_id !== subscriptionId) return null;
-    return left ? { ...p, plan_until: left } : afterPro(p, Date.now());
+    return left ? { ...p, plan_source: 'paypal', plan_until: left } : afterPro(p, Date.now());
   });
   if (!done || done === 'retry') return done;
   return {
@@ -360,7 +408,7 @@ export async function continuePasses(early: number): Promise<void> {
     ),
   );
   for (const r of rows ?? []) {
-    if (!openPause(r.pass_hold)) continue;
+    if (!waiting(r.pass_hold)) continue;
     await changePlan(r.user_id, (p) => {
       const next = settled(p, early);
       return next === p ? null : next;

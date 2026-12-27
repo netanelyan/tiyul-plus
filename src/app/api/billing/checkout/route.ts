@@ -5,7 +5,7 @@ import { createSubscription, existingSubscription, planSource, reviseSubscriptio
 import { resolveCaller } from '@/lib/server/identity';
 import { checkLimit } from '@/lib/server/limits';
 import { planAtLeast, type PaidPlan } from '@/lib/plans';
-import { PASS_DAY_SOURCES } from '@/lib/tripPass';
+import { DATED_SOURCES } from '@/lib/tripPass';
 
 /**
  * POST → { url } for subscription approval, or { url: null, error }.
@@ -77,12 +77,12 @@ export async function POST(request: Request) {
     from somebody. A downgrade stays manual until that is decided.
   */
   /*
-    Days with an end, a pass or a promo code, are not a subscription: there is nothing to
+    Days with an end, from a pass, a promo code or a grant, are not a subscription: there is nothing to
     revise and nobody bills twice. A new subscription starts and the days wait for it to end.
   */
   const now = planAtLeast(caller.plan, 'premium') ? await planSource(caller.userId) : null;
   if (now === 'db-error') return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
-  const switching = planAtLeast(caller.plan, 'premium') && !PASS_DAY_SOURCES.includes(now ?? '');
+  const switching = planAtLeast(caller.plan, 'premium') && !(now?.dated && DATED_SOURCES.includes(now.source ?? ''));
   const existing = switching ? await existingSubscription(caller.userId) : null;
   if (switching && (!existing || existing.source !== 'paypal' || existing.ending)) {
     return NextResponse.json({ url: null, error: 'switch-requires-support' });
