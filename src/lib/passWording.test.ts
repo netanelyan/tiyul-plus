@@ -8,9 +8,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { PLAN_FEATURE_ROWS } from './plans.ts';
-import { PASS_CHECK_REACH_DAYS, passCheckTiming, tripPassGrant } from './tripPass.ts';
+import { PASS_CHECK_REACH_DAYS, TRIP_PASS_PRICE_ILS, passCheckTiming, passRefund, tripPassGrant } from './tripPass.ts';
 import { addDays } from './trip/dates.ts';
-import { checkOfferEligibility } from './predeparture.ts';
+import { PRICE_ILS, checkOfferEligibility } from './predeparture.ts';
 
 const flat = (s: string) => s.replace(/<[^>]*>|\{' '\}/g, ' ').replace(/\s+/g, ' ');
 const read = (p: string) => flat(readFileSync(p, 'utf8'));
@@ -94,4 +94,25 @@ test('the buyer is told before paying when the pass will not include this trip�
   for (const f of ['src/app/premium/PremiumClient.tsx', 'src/app/refunds/page.tsx', 'src/app/api/pass/create-order/route.ts'])
     assert.match(readFileSync(f, 'utf8'), /\{PASS_CHECK_REACH_DAYS\}/, f);
   assert.ok(PLAN_FEATURE_ROWS.some((r) => r.premium.includes(`עד ${PASS_CHECK_REACH_DAYS} יום`)));
+});
+
+test('the refund rule is the price minus each check taken, and every place that states it agrees', () => {
+  assert.deepEqual([0, 1, 2, 3].map(passRefund), [49, 19.1, 0, 0]);
+  assert.ok(PRICE_ILS * 2 > TRIP_PASS_PRICE_ILS, 'the pages say two checks cost more than the pass');
+  for (const f of ['src/app/refunds/page.tsx', 'src/app/premium/PremiumClient.tsx']) {
+    assert.match(read(f), /passRefund\(0\).*passRefund\(1\)/, f);
+    assert.match(read(f), /אין החזר/, f);
+  }
+  // The receipt is a built file and cannot compute the numbers
+  const mail = read('emails/trip-pass-receipt.html');
+  assert.ok(mail.includes(`${TRIP_PASS_PRICE_ILS} ₪ פחות ${PRICE_ILS.toFixed(2)} ₪`));
+  assert.ok(mail.includes(`${passRefund(1).toFixed(2)} ₪ אחרי בדיקה אחת`));
+});
+
+test('no screen says a payment arrived unless PayPal said so', () => {
+  const pass = readFileSync('src/components/TripPassButton.tsx', 'utf8');
+  assert.match(pass, /outcome === 'captured'\s*\?\s*'התשלום התקבל/);
+  assert.equal(pass.split('התשלום התקבל').length, 2);
+  for (const f of ['src/components/TripPassButton.tsx', 'src/components/PreDepartureCheck.tsx'])
+    assert.doesNotMatch(readFileSync(f, 'utf8'), /תשלום קודם על [^.]*עוד מאומת|כבר יש תשלום/, f);
 });

@@ -4,8 +4,8 @@ import PageShell from '@/components/PageShell';
 import { Gap, Section, Updated } from '@/components/PolicySection';
 import { pageMetadata } from '@/lib/seo/site';
 import { ils } from '@/lib/plans';
-import { OFFER_WINDOW_DAYS, priceLabel as checkPriceLabel } from '@/lib/predeparture';
-import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS } from '@/lib/tripPass';
+import { OFFER_WINDOW_DAYS, PRICE_ILS as CHECK_PRICE_ILS, priceLabel as checkPriceLabel } from '@/lib/predeparture';
+import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, passRefund } from '@/lib/tripPass';
 
 /**
  * Cancellations and refunds.
@@ -70,19 +70,35 @@ export default function Page() {
           שיוצא עד {PASS_CHECK_REACH_DAYS} יום מהקנייה (היא נפתחת {OFFER_WINDOW_DAYS} יום לפני היציאה), מכסות יומיות גבוהות וסוכן שלא תלוי בעומס.
         </p>
         <p className="rounded-xl bg-shell p-4 ring-1 ring-night/10">
-          <strong>אין מה לבטל, וזה לא ניסוח יפה - זאת העובדה.</strong> הכרטיס אינו מנוי: הוא לא
-          מתחדש, לא ייגבה ממנו תשלום נוסף, והוא נגמר מעצמו בתום {TRIP_PASS_DAYS} הימים. לכן גם
-          אין עליו כפתור ״ביטול״ באזור האישי - אין חיוב חוזר שאפשר לעצור, ולא שכחנו אותו שם.
+          <strong>אין חיוב חוזר שצריך לעצור.</strong> הכרטיס אינו מנוי: הוא לא מתחדש, לא ייגבה
+          עליו תשלום נוסף, והוא נגמר מעצמו בתום {TRIP_PASS_DAYS} הימים. לכן אין עליו כפתור
+          ״ביטול״ באזור האישי. מי שרוצה לבטל את הכרטיס ולקבל החזר כותב לנו, לפי הכלל שכאן למטה.
         </p>
+        <div className="space-y-3 rounded-xl bg-shell p-4 ring-1 ring-night/10">
+          <p>
+            <strong>כמה מוחזר כשמבטלים כרטיס:</strong> {ils(TRIP_PASS_PRICE_ILS)} ₪, פחות{' '}
+            {checkPriceLabel()} על כל בדיקה לפני הנסיעה שלקחתם עם הכרטיס.
+          </p>
+          <ul className="list-disc space-y-1 ps-5">
+            <li>לא לקחתם אף בדיקה: מוחזרים {ils(passRefund(0))} ₪, כל הסכום.</li>
+            <li>לקחתם בדיקה אחת: מוחזרים {ils(passRefund(1))} ₪.</li>
+            <li>
+              לקחתם שתי בדיקות או יותר: אין החזר, כי כבר שתי בדיקות עולות {ils(CHECK_PRICE_ILS * 2)} ₪,
+              יותר ממחיר הכרטיס. את ההפרש לא תצטרכו לשלם.
+            </li>
+          </ul>
+          <p>
+            כדי לבטל{' '}
+            <Link href="/contact" className="font-bold text-sunset-deep hover:underline">
+              כתבו לנו
+            </Link>{' '}
+            עם מספר ההזמנה שבקבלה. כשהכסף מוחזר הכרטיס נסגר, והבדיקות שלקחתם ושולמו מתוך הכרטיס
+            נשארות שלכם.
+          </p>
+        </div>
         <p className="rounded-xl bg-shell p-4 ring-1 ring-night/10">
-          <strong>מתי לא מגיע החזר:</strong> הגישה נפתחת מיד עם אישור התשלום, וברגע שהשתמשתם
-          בה, כלומר לקחתם את הבדיקה לפני הנסיעה, השירות סופק. <strong>מתי כן:</strong> אם
-          התשלום נכשל או לא הושלם והגישה לא נפתחה, אם נגבה חיוב כפול על אותו טיול, או אם משהו
-          מצדנו מנע מכם להשתמש בכרטיס - נחזיר את הסכום במלואו. קניתם בטעות ולא השתמשתם בכלום?{' '}
-          <Link href="/contact" className="font-bold text-sunset-deep hover:underline">
-            כתבו לנו
-          </Link>{' '}
-          ונסתכל על זה לגופו.
+          <strong>מתי מוחזר כל הסכום, גם אם לקחתם בדיקות:</strong> אם הגישה לא נפתחה אחרי ששילמתם, אם
+          חויבתם פעמיים בטעות (החיוב המיותר מוחזר במלואו), או אם תקלה אצלנו מנעה מכם להשתמש בכרטיס.
         </p>
         <p>
           קניתם כרטיס שני בזמן שהראשון עדיין פעיל - <strong>הימים מצטברים ולא מתאפסים</strong>,

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { requestLogin, takePendingLogin } from '@/components/LoginGate';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { authHeader } from '@/lib/auth/client';
+import { captureApproved } from '@/lib/billing/capture';
 import { track as gaTrack } from '@/lib/analytics';
 import { planAtLeast } from '@/lib/plans';
 import { OFFER_WINDOW_DAYS } from '@/lib/predeparture';
@@ -143,6 +144,8 @@ export default function TripPassButton({
         setNeedsLogin(true);
       } else if (data.error === 'already-covered') {
         setNotice('יש לכם כבר מנוי פעיל שכולל את הכול, אין צורך בכרטיס.');
+      } else if (data.error === 'in-progress') {
+        setNotice('ניסיון תשלום קודם על כרטיס עוד פתוח, ועל הלחיצה הזאת לא חויבתם. נסו שוב בעוד כמה דקות.');
       } else if (data.error === 'trip-not-found') {
         setNotice('לא מצאנו את הטיול הזה בחשבון שלכם. נסו לרענן את הדף.');
       } else if (data.error === 'sandbox-blocked') {
@@ -208,30 +211,21 @@ export default function TripPassButton({
     onResumeRef.current?.();
     const t0 = setTimeout(() => setVerifying(true), 0);
     void (async () => {
-      try {
-        const res = await fetch('/api/checks/capture', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
-          body: JSON.stringify({ purchaseId }),
-        });
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
-        // Each of these means this order was not charged, so there is nothing to wait for.
-        const refused =
-          data?.error === 'already-purchased'
-            ? 'כבר קניתם כרטיס, ולכן לא חויבתם שוב.'
-            : data?.error === 'in-progress'
-              ? 'תשלום קודם על כרטיס עוד מאומת, ולכן לא חויבתם שוב. רעננו את הדף בעוד כמה דקות.'
-              : data?.error === 'declined'
-                ? 'PayPal לא אישר את התשלום. אפשר לנסות שוב.'
-                : null;
-        if (refused) {
-          setVerifying(false);
-          setNotice(refused);
-          await auth.reloadProfile();
-          return;
-        }
-      } catch {
-        /* Transient - the webhook may already be on its way, so still poll. */
+      const outcome = await captureApproved(purchaseId);
+      // Nothing to wait for: this order was not charged, or PayPal is still deciding.
+      const stop = {
+        'already-purchased': 'כבר קניתם כרטיס, ולכן לא חויבתם שוב.',
+        included: 'כבר יש לכם תוכנית שכוללת את זה, ולכן לא חויבתם.',
+        'in-progress': 'ניסיון תשלום אחר על כרטיס עוד פתוח, כנראה בלשונית אחרת. על הניסיון הזה לא חויבתם. רעננו את הדף בעוד כמה דקות כדי לראות אם השני הושלם.',
+        declined: 'PayPal לא אישר את התשלום. אפשר לנסות שוב.',
+        retry: 'התשלום לא בוצע ולא חויבתם. אפשר לנסות שוב.',
+        pending: 'PayPal עוד בודק את התשלום. כשהוא יאושר הכרטיס ייפתח ותישלח קבלה במייל. אין צורך לשלם שוב.',
+      }[outcome as string];
+      if (stop) {
+        setVerifying(false);
+        setNotice(stop);
+        await auth.reloadProfile();
+        return;
       }
       /*
         Poll the profile, because the webhook is what grants and it is asynchronous.
@@ -262,7 +256,11 @@ export default function TripPassButton({
         }
       }
       setVerifying(false);
-      setNotice('התשלום התקבל. ההרשאה נכנסת לתוקף תוך רגע, רעננו את הדף.');
+      setNotice(
+        outcome === 'captured'
+          ? 'התשלום התקבל. הכרטיס ייפתח בדקות הקרובות, רעננו את הדף.'
+          : 'לא קיבלנו מ-PayPal תשובה ברורה אם התשלום עבר. רעננו את הדף בעוד כמה דקות. אם הכרטיס לא נפתח, בדקו ב-PayPal אם חויבתם לפני שמשלמים שוב.',
+      );
     })();
     return () => clearTimeout(t0);
     // The poll reads planRef rather than auth.profile (see above), so profile is not a dep
@@ -279,7 +277,7 @@ export default function TripPassButton({
           ✓ כרטיס הטיול פעיל{until ? ` עד ${until}` : ''}
         </p>
         <p className="mt-1 text-center text-[11px] font-medium text-night/70">
-          פתוח לכל הטיולים שלכם עד אז, ואין מה לבטל. הכרטיס פשוט נגמר.
+          פתוח לכל הטיולים שלכם עד אז, בלי חיוב חוזר. הוא נגמר מעצמו.
         </p>
       </div>
     );

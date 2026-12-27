@@ -9,7 +9,7 @@ import {
 import { eq, pgLimit, pgQuery, pgSelect } from '@/lib/server/pgrest';
 import { actorFrom } from '@/lib/server/admin';
 import { checkLimit } from '@/lib/server/limits';
-import { requestIp } from '@/lib/server/identity';
+import { invalidatePlanCache, requestIp } from '@/lib/server/identity';
 import { adminInsert, adminRpc, adminSelect, adminUpdate } from '@/lib/server/supabaseAdmin';
 
 /**
@@ -134,6 +134,7 @@ export async function POST(req: Request) {
     rows = await adminInsert<{ user_id: string }>('profiles', { user_id: actor.userId, ...patch }, { upsert: true });
   }
   if (!rows) return json({ ok: false, error: 'unavailable' }, 503);
+  invalidatePlanCache(actor.userId);
 
   await adminInsert('admin_audit', {
     actor_user_id: actor.userId,

@@ -15,7 +15,7 @@ import {
   type PaidPlan,
 } from '@/lib/plans';
 import { OFFER_WINDOW_DAYS, PRICE_ILS, priceLabel } from '@/lib/predeparture';
-import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS } from '@/lib/tripPass';
+import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, passRefund } from '@/lib/tripPass';
 import InView from '@/components/InView';
 import AgentEnquiryForm from './AgentEnquiryForm';
 
@@ -350,7 +350,7 @@ export default function PremiumClient() {
               לפתוח טיול ולקנות כרטיס
             </Link>
             <p className="mt-1.5 text-center text-[11px] font-medium text-cream/60">
-              נקנה מתוך מסך הטיול · תשלום דרך PayPal · אין מה לבטל, הכרטיס נגמר מעצמו
+              נקנה מתוך מסך הטיול · תשלום דרך PayPal · בלי חיוב חוזר, הכרטיס נגמר מעצמו
             </p>
           </div>
         </section>
@@ -703,6 +703,21 @@ export default function PremiumClient() {
               את הבדיקה לפני הנסיעה, מכסות גבוהות וסוכן שלא תלוי בעומס. פרו הוא מנוי חודשי, ובתוכו מקום לתכנן עד {PRO_TRIPS_PER_MONTH} טיולים
               מלאים בחודש ומכסות יומיות גבוהות יותר. אם אתם מתכננים טיול או שניים בשנה, כרטיס
               יוצא לכם זול יותר. אנחנו מעדיפים לומר את זה כאן מאשר שתגלו אחרי חודש.
+            </p>
+          </details>
+          <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
+            <summary className="cursor-pointer text-sm font-bold text-night">
+              קניתי כרטיס ואני רוצה לבטל. כמה כסף יחזור אליי?
+            </summary>
+            <p className="mt-2 text-sm leading-relaxed text-night/65">
+              {ils(TRIP_PASS_PRICE_ILS)} ₪, פחות {priceLabel()} על כל בדיקה לפני הנסיעה שלקחתם עם הכרטיס. אם
+              לא לקחתם בדיקה מוחזרים {ils(passRefund(0))} ₪, ואם לקחתם אחת מוחזרים {ils(passRefund(1))} ₪. אם
+              לקחתם שתיים או יותר אין החזר, כי הן עולות יותר מהכרטיס, וגם לא תצטרכו להוסיף תשלום. זכויות
+              הביטול שלכם לפי חוק הגנת הצרכן נשמרות בכל מקרה. הפרטים בעמוד{' '}
+              <Link href="/refunds" className="font-bold text-sunset-deep underline">
+                ביטולים והחזרים
+              </Link>
+              .
             </p>
           </details>
           <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">

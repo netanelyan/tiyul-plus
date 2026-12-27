@@ -55,6 +55,7 @@ beforeEach(() => {
       captured.push(order);
       return captureReply(order);
     }
+    if (url.pathname.includes('/v2/checkout/orders/')) return new Response('{}', { status: 503 });
     if (dbDown) return new Response('{}', { status: 500 });
     await new Promise((r) => setTimeout(r, Math.random() * 4)); // let two requests interleave
     if (init.method === 'POST') {
@@ -66,6 +67,7 @@ beforeEach(() => {
       const r = row(body); rows.push(r);
       return Response.json([{ ...r }], { status: 201 });
     }
+    if (url.pathname.endsWith('/profiles')) return Response.json([]);
     const hit = rows.filter((r) => [...url.searchParams].every(([k, v]) =>
       ['select', 'order', 'limit'].includes(k) ? true
       : v.startsWith('in.') ? v.slice(4, -1).split(',').map((x) => x.replace(/"/g, '')).includes(String(r[k]))
@@ -117,7 +119,7 @@ test('a check already taken, or paid but not yet confirmed, stops a second payme
   assert.equal(late.status, 'failed');
 
   rows = [];
-  add({ note: 'capturing' });
+  add({ note: 'capturing', updated_at: new Date().toISOString() });
   const second = add();
   assert.deepEqual(await pay(second.id as string), { ok: false, error: 'in-progress' });
   assert.equal(second.note, null, 'the losing claim is released');
@@ -140,7 +142,7 @@ test('a pass order left open in another tab is not charged after the first pass 
 test('retries: an order PayPal already captured is a success, and an unclear answer keeps the claim', async () => {
   const p = add();
   captureReply = () => new Response('{}', { status: 503 });
-  assert.deepEqual(await pay(p.id as string), { ok: false, error: 'retry' });
+  assert.deepEqual(await pay(p.id as string), { ok: false, error: 'unclear' });
   assert.deepEqual([p.status, p.note], ['pending', 'capturing']);
   assert.deepEqual(await pay(add().id as string), { ok: false, error: 'in-progress' });
   captureReply = () => Response.json({ details: [{ issue: 'ORDER_ALREADY_CAPTURED' }] }, { status: 422 });
@@ -172,10 +174,10 @@ test('a double click on the included check saves one, and a revoked one can be t
 });
 
 test('a check order that was opened and left does not count as a payment under way', async () => {
-  const { claimHeld } = await db();
-  const base = { status: 'pending' as const, updated_at: new Date().toISOString() };
-  assert.equal(claimHeld({ ...base, note: null }), false);
-  assert.equal(claimHeld({ ...base, note: 'capturing' }), true);
-  assert.equal(claimHeld({ ...base, note: 'claim:x' }), true);
-  assert.equal(claimHeld({ ...base, note: 'claim:x', updated_at: new Date(Date.now() - 180_000).toISOString() }), false);
+  const { claimed } = await db();
+  const { stillBlocks } = await import('./capturePurchase.ts');
+  assert.equal(claimed({ status: 'pending', note: null }), false);
+  assert.equal(claimed({ status: 'failed', note: 'capturing' }), false);
+  for (const [note, age, want] of [[null, 0, false], ['capturing', 0, true], ['claim:x', 0, true], ['claim:x', 180_000, false]] as const)
+    assert.equal(await stillBlocks(add({ note, updated_at: new Date(Date.now() - age).toISOString() }) as never), want, `${note} ${age}`);
 });

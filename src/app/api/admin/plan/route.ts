@@ -1,5 +1,6 @@
 import { requireRole, denied, badRequest, ok, audit } from '@/lib/server/admin';
 import { adminInsert, adminUpdate, userByEmail } from '@/lib/server/supabaseAdmin';
+import { invalidatePlanCache } from '@/lib/server/identity';
 import { eq } from '@/lib/server/pgrest';
 import type { PaidPlan } from '@/lib/plans';
 
@@ -60,6 +61,7 @@ export async function POST(req: Request) {
     rows = await adminInsert<{ user_id: string }>('profiles', { user_id: user.id, ...patch }, { upsert: true });
   }
   if (!rows) return badRequest('db_unavailable');
+  invalidatePlanCache(user.id);
 
   await audit(actor, action === 'grant' ? 'grant_premium' : 'revoke_premium', user, {
     plan: action === 'grant' ? grantPlan : undefined,

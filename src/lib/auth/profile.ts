@@ -105,6 +105,11 @@ export async function fetchProfile(supabase: SupabaseClient): Promise<UserProfil
       .select('display_name,phone,avatar,visited,prefs,is_public,plan,role,plan_until')
       .maybeSingle());
   }
+  /*
+    Without plan_until an ended pass would show as active. That read may decide the plan
+    only where the column does not exist (42703), not after a passing failure.
+  */
+  const planUnknown = Boolean(error) && error?.code !== '42703';
   if (error) {
     ({ data, error } = await supabase
       .from('profiles')
@@ -130,7 +135,7 @@ export async function fetchProfile(supabase: SupabaseClient): Promise<UserProfil
     // effectivePlan rather than a direct comparison: an expired grant
     // reverts to free in the UI too, so the screen does not promise a
     // premium the server no longer honors.
-    plan: effectivePlan(r),
+    plan: planUnknown ? 'free' : effectivePlan(r),
     role: isRole(r.role) ? r.role : 'user',
     planUntil: r.plan_until ?? null,
     termsAcceptedAt: r.terms_accepted_at ?? null,

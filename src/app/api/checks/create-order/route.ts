@@ -2,18 +2,16 @@ import { NextResponse } from 'next/server';
 import { resolveCaller } from '@/lib/server/identity';
 import { checkLimit } from '@/lib/server/limits';
 import { createOrder, paypalConfigured, paypalMode, sandboxBlocked } from '@/lib/server/paypal';
+import { buyGate } from '@/lib/server/capturePurchase';
 import {
   createPendingPurchase,
-  claimHeld,
   grantPremiumIncluded,
-  purchasesFor,
   setOrderId,
 } from '@/lib/server/purchases';
 import { findOwnTrip } from '@/lib/server/userTrips';
 import { buildPreDepartureReport } from '@/lib/server/predepartureReport';
 import { checkOfferEligibility, CURRENCY, PRICE_ILS, PRODUCT_ID } from '@/lib/predeparture';
 import { todayISO } from '@/lib/trip/dates';
-import { planAtLeast } from '@/lib/plans';
 
 /**
  * POST -> { url } to pay at PayPal, or `{ url: null, included: true }` if it is already
@@ -26,8 +24,8 @@ import { planAtLeast } from '@/lib/plans';
  *
  * ## Premium: no PayPal at all
  *
- * `caller.plan` comes from `resolveCaller`, which reads it from the database using the
- * verified token - **never from the request body**, for exactly the same reason the
+ * The plan comes from `buyGate`, which reads the profile of the verified user id from the
+ * database at that moment - **never from the request body**, for exactly the same reason the
  * amount does not come from there. A premium subscriber skips the entire PayPal path
  * (no order, no redirect, no capture/webhook) and gets the report **immediately**:
  * `grantPremiumIncluded` writes a `purchases` row with `status: 'paid'` and
@@ -55,13 +53,13 @@ export async function POST(request: Request) {
   if (!tripId) return NextResponse.json({ url: null, error: 'bad-request' }, { status: 400 });
 
   // ---------- Shared gates, before splitting into premium/PayPal ----------
-  const existing = await purchasesFor(caller.userId, PRODUCT_ID, tripId);
+  // The plan and the purchases are read now, from the database. A cached plan can be five
+  // minutes old, and would charge a pass buyer for the check the pass includes.
+  const { gate, rows: existing } = await buyGate(caller.userId, PRODUCT_ID, tripId);
   // A failed read must not pass for "nothing bought yet"
-  if (!existing) return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
-  if (existing.some((r) => r.status === 'paid')) {
-    return NextResponse.json({ url: null, error: 'already-purchased' });
-  }
-  if (existing.some(claimHeld)) return NextResponse.json({ url: null, error: 'in-progress' }, { status: 409 });
+  if (gate === 'db-unavailable') return NextResponse.json({ url: null, error: gate }, { status: 503 });
+  if (gate === 'already-purchased') return NextResponse.json({ url: null, error: gate });
+  if (gate === 'in-progress') return NextResponse.json({ url: null, error: gate }, { status: 409 });
 
   const trip = await findOwnTrip(caller.userId, tripId);
   if (!trip) {
@@ -73,7 +71,7 @@ export async function POST(request: Request) {
   }
 
   // ---------- A paid plan: included, with no PayPal at all ----------
-  if (planAtLeast(caller.plan, 'premium')) {
+  if (gate === 'included') {
     const report = buildPreDepartureReport(trip);
     const granted = await grantPremiumIncluded({
       userId: caller.userId,
@@ -123,7 +121,10 @@ export async function POST(request: Request) {
   if (!created) {
     return NextResponse.json({ url: null, error: 'paypal-failed' });
   }
-  await setOrderId(purchase.id, created.orderId);
+  // Without the order id the payment could not be matched to anybody, so nobody is sent to pay
+  if (!(await setOrderId(purchase.id, created.orderId))) {
+    return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
+  }
 
   return NextResponse.json({ url: created.approveUrl, purchaseId: purchase.id, mode });
 }

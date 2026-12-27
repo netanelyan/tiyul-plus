@@ -58,7 +58,7 @@
  * time-limited premium and none of them needed changing. The pass is, in effect,
  * a grant the customer buys.
  */
-import { OFFER_WINDOW_DAYS } from './predeparture';
+import { OFFER_WINDOW_DAYS, PRICE_ILS as CHECK_PRICE_ILS } from './predeparture';
 import { addDays, countdown } from './trip/dates';
 import { type Plan, type PaidPlan, planAtLeast, effectivePlan, ils } from './plans';
 
@@ -212,3 +212,11 @@ export function tripPassGrant(row: PlanRow | null | undefined, now: number = Dat
  */
 export const tripPassWorthBuying = (row: PlanRow | null | undefined, now: number = Date.now()): boolean =>
   tripPassGrant(row, now) !== null;
+
+/**
+ * What a cancelled pass returns: its price minus the price of each check taken with it,
+ * never below zero. The owner's rule, 2026-12-27. With two checks the checks cost more
+ * than the pass, so nothing is returned and nothing more is charged.
+ */
+export const passRefund = (checksTaken: number): number =>
+  Math.max(0, Math.round((TRIP_PASS_PRICE_ILS - checksTaken * CHECK_PRICE_ILS) * 100) / 100);

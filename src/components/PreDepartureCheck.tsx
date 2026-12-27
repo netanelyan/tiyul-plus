@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { authHeader } from '@/lib/auth/client';
+import { captureApproved } from '@/lib/billing/capture';
 import { track as gaTrack } from '@/lib/analytics';
 import PanelSection from '@/components/PanelSection';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
@@ -96,7 +97,9 @@ export default function PreDepartureCheck({
     }
   };
 
-  const pollStatus = () => {
+  const pollStatus = (
+    giveUp = 'התשלום עדיין בטיפול. אפשר לרענן את הדף בעוד כמה דקות, והבדיקה תופיע אוטומטית ברגע שהיא מוכנה.',
+  ) => {
     stopPolling();
     let attempts = 0;
     pollTimer.current = setInterval(async () => {
@@ -119,8 +122,7 @@ export default function PreDepartureCheck({
         stopPolling();
         setPhase({
           kind: 'notice',
-          message:
-            'התשלום עדיין בטיפול. אפשר לרענן את הדף בעוד כמה דקות, והבדיקה תופיע אוטומטית ברגע שהיא מוכנה.',
+          message: giveUp,
         });
       }
     }, POLL_MS);
@@ -151,26 +153,33 @@ export default function PreDepartureCheck({
         }
         if (checkReturn && purchaseId && auth.user) {
           setPhase({ kind: 'processing', note: 'משלימים את התשלום מול PayPal…' });
-          try {
-            const headers = await authHeader();
-            const res = await fetch('/api/checks/capture', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', ...headers },
-              body: JSON.stringify({ purchaseId }),
-            });
-            const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-            if (data?.error === 'declined') {
-              setPhase({ kind: 'notice', message: 'PayPal לא אישר את התשלום. אפשר לנסות שוב בכל רגע.' });
-              return;
-            }
-            // Both mean this order was not charged: another one already paid for the check.
-            if (data?.error === 'already-purchased' || data?.error === 'in-progress') {
-              setPhase({ kind: 'processing', note: 'כבר יש תשלום או בדיקה לטיול הזה, ולכן לא חויבתם שוב. טוענים…' });
-              pollStatus();
-              return;
-            }
-          } catch {
-            /* the capture itself failed for a transient reason - still worth polling, the webhook may already be on its way */
+          const outcome = await captureApproved(purchaseId);
+          if (outcome === 'included') {
+            // The plan includes it by now. The offer below shows it with no payment.
+            setError('הבדיקה כלולה בתוכנית שלכם, ולכן לא חויבתם. אפשר לפתוח אותה מכאן.');
+            await auth.reloadProfile();
+            evaluateOffer();
+            return;
+          }
+          if (outcome === 'already-purchased') {
+            setPhase({ kind: 'processing', note: 'הבדיקה כבר נקנתה לטיול הזה, ולכן לא חויבתם שוב. טוענים…' });
+            pollStatus();
+            return;
+          }
+          const stop = {
+            declined: 'PayPal לא אישר את התשלום. אפשר לרענן את הדף ולנסות שוב.',
+            retry: 'התשלום לא בוצע ולא חויבתם. אפשר לרענן את הדף ולנסות שוב.',
+            'in-progress': 'ניסיון תשלום אחר עוד פתוח, כנראה בלשונית אחרת. על הניסיון הזה לא חויבתם. רעננו את הדף בעוד כמה דקות כדי לראות אם השני הושלם.',
+            pending: 'PayPal עוד בודק את התשלום. כשהוא יאושר הבדיקה תיפתח כאן ותישלח קבלה במייל. אין צורך לשלם שוב.',
+          }[outcome as string];
+          if (stop) {
+            setPhase({ kind: 'notice', message: stop });
+            return;
+          }
+          if (outcome === 'unclear') {
+            setPhase({ kind: 'processing', note: 'מחכים לתשובה מ-PayPal אם התשלום עבר…' });
+            pollStatus('לא קיבלנו מ-PayPal תשובה ברורה אם התשלום עבר. רעננו את הדף בעוד כמה דקות. אם הבדיקה לא נפתחה, בדקו ב-PayPal אם חויבתם לפני שמשלמים שוב.');
+            return;
           }
           setPhase({ kind: 'processing', note: 'התשלום נשלח לאימות. זה יכול לקחת כמה שניות…' });
           pollStatus();
@@ -198,8 +207,8 @@ export default function PreDepartureCheck({
           return;
         }
         if (data?.status === 'pending') {
-          setPhase({ kind: 'processing', note: 'התשלום עדיין בטיפול…' });
-          pollStatus();
+          setPhase({ kind: 'processing', note: 'בודקים מול PayPal ניסיון תשלום קודם…' });
+          pollStatus('עוד אין תשובה סופית מ-PayPal על ניסיון תשלום קודם. רעננו את הדף בעוד כמה דקות. אם הבדיקה לא נפתחה, בדקו ב-PayPal אם חויבתם לפני שמשלמים שוב.');
           return;
         }
       } catch {
@@ -281,7 +290,7 @@ export default function PreDepartureCheck({
       }
       if (data?.error === 'not-configured') setError('התשלום עדיין לא מוגדר באתר. ממש בקרוב.');
       else if (data?.error === 'already-purchased') setError('הבדיקה כבר נרכשה לטיול הזה.');
-      else if (data?.error === 'in-progress') setError('תשלום קודם על הבדיקה הזאת עוד מאומת. רעננו את הדף בעוד כמה דקות.');
+      else if (data?.error === 'in-progress') setError('ניסיון תשלום קודם, על הבדיקה או על כרטיס, עוד פתוח. על הלחיצה הזאת לא חויבתם. נסו שוב בעוד כמה דקות.');
       else if (data?.error === 'sandbox-blocked') setError('הרכישה כבויה כרגע באתר החי (מצב בדיקה).');
       else if (data?.error === 'not-eligible') setError('הבדיקה רלוונטית רק בסמוך לתאריך היציאה.');
       else setError('משהו השתבש - נסו שוב עוד רגע.');

@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   if (!purchaseId) return NextResponse.json({ ok: false, error: 'bad-request' }, { status: 400 });
 
   const result = await capturePurchase(caller.userId, purchaseId);
-  if (result.ok || result.error === 'declined') return NextResponse.json(result);
-  const status = { 'not-found': 404, retry: 503 }[result.error as string] ?? 409;
+  if (result.ok || result.error === 'declined' || result.error === 'pending') return NextResponse.json(result);
+  const status = { 'not-found': 404, retry: 503, unclear: 503 }[result.error as string] ?? 409;
   return NextResponse.json(result, { status });
 }

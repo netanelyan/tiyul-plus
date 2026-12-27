@@ -111,7 +111,11 @@ with expected(file, kind, obj) as (
     -- supabase-trip-pass.sql (the trip pass - ILS 49, one trip, 60 days).
     -- Constraint-only migration, hence 'ckdef': until plan_source accepts
     -- 'trip_pass' the grant is rejected and a buyer pays for nothing.
-    ('supabase-trip-pass.sql', 'ckdef', 'public.profiles:trip_pass')
+    ('supabase-trip-pass.sql', 'ckdef', 'public.profiles:trip_pass'),
+
+    -- supabase-purchase-claims.sql (one active payment claim at a time)
+    ('supabase-purchase-claims.sql', 'index', 'public.purchases_active_check_claim_uidx'),
+    ('supabase-purchase-claims.sql', 'index', 'public.purchases_active_pass_claim_uidx')
 ),
 checked as (
   select

@@ -101,6 +101,8 @@ export async function setUserPlan(
 ): Promise<boolean> {
   try {
     const patch: Record<string, unknown> = { plan };
+    // A subscription has no end date. One left over from a pass that ended would make it read as expired.
+    if (plan !== 'free') Object.assign(patch, { plan_until: null, plan_source: 'stripe' });
     if (stripeCustomerId) patch.stripe_customer_id = stripeCustomerId;
     // upsert: the user may not have a profile row yet (paid before filling in details)
     const res = await fetch(

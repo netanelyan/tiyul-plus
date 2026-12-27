@@ -436,13 +436,14 @@ export async function activatePaypalPremium(
  * subscription would also erase a manual admin grant or a promo-code redemption
  * given after the cancellation - exactly the bug plan_source exists to prevent.
  */
-export async function cancelPaypalPremium(userId: string): Promise<boolean> {
+export async function cancelPaypalPremium(userId: string): Promise<boolean | 'db-error'> {
   if (!UUID_RE.test(userId)) return false;
   const rows = await adminSelect<{ plan_source: string | null }>(
     'profiles',
     pgQuery(eq('user_id', userId), pgSelect(['plan_source'])),
   );
-  if (!rows || rows.length === 0) return false;
+  if (!rows) return 'db-error';
+  if (rows.length === 0) return false;
   if (rows[0].plan_source !== 'paypal') return false; // Grant/promo/Stripe - not ours to downgrade
   const updated = await adminUpdate<{ user_id: string }>('profiles', eq('user_id', userId), {
     plan: 'free',
@@ -450,5 +451,5 @@ export async function cancelPaypalPremium(userId: string): Promise<boolean> {
     plan_source: null,
     updated_at: new Date().toISOString(),
   });
-  return Boolean(updated && updated.length > 0);
+  return updated ? updated.length > 0 : 'db-error';
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { resolveCaller } from '@/lib/server/identity';
 import { checkLimit } from '@/lib/server/limits';
 import { createOrder, paypalConfigured, paypalMode, sandboxBlocked } from '@/lib/server/paypal';
+import { buyGate } from '@/lib/server/capturePurchase';
 import { createPendingPurchase, setOrderId } from '@/lib/server/purchases';
 import { findOwnTrip } from '@/lib/server/userTrips';
 import { tripPassWorthBuying, PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, TRIP_PASS_PRODUCT } from '@/lib/tripPass';
@@ -93,6 +94,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ url: null, error: 'already-covered' });
   }
 
+  // A pass whose payment is still being settled: a second one now would be a second charge
+  const { gate } = await buyGate(caller.userId, TRIP_PASS_PRODUCT, tripId);
+  if (gate === 'db-unavailable') return NextResponse.json({ url: null, error: gate }, { status: 503 });
+  if (gate === 'in-progress') return NextResponse.json({ url: null, error: gate }, { status: 409 });
+
   /*
     **The interlock, before PayPal and before any money moves.**
 
@@ -145,7 +151,10 @@ export async function POST(request: Request) {
   if (!created) {
     return NextResponse.json({ url: null, error: 'paypal-failed' });
   }
-  await setOrderId(purchase.id, created.orderId);
+  // Without the order id the payment could not be matched to anybody, so nobody is sent to pay
+  if (!(await setOrderId(purchase.id, created.orderId))) {
+    return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
+  }
 
   return NextResponse.json({ url: created.approveUrl, purchaseId: purchase.id, mode });
 }

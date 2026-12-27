@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { resolveCaller } from '@/lib/server/identity';
 import { checkLimit } from '@/lib/server/limits';
-import { claimHeld, findForUserTrip } from '@/lib/server/purchases';
+import { stillBlocks } from '@/lib/server/capturePurchase';
+import { findForUserTrip } from '@/lib/server/purchases';
 import { postAlert } from '@/lib/server/alert';
 
 /**
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ status: 'paid', report: purchase.report, paidAt: purchase.paid_at });
   }
   // Pending without a claim means PayPal was opened and left: nothing was charged, so offer again.
-  if (claimHeld(purchase)) {
+  if (await stillBlocks(purchase)) {
     const ageMs = Date.now() - Date.parse(purchase.created_at);
     if (Number.isFinite(ageMs) && ageMs > POLL_ALERT_AFTER_MS && !alertedPurchases.has(purchase.id)) {
       alertedPurchases.add(purchase.id);

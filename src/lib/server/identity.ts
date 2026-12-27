@@ -81,55 +81,44 @@ async function verifyToken(token: string): Promise<string | null> {
   return userId;
 }
 
+async function readPlanRow(
+  userId: string,
+  token: string,
+  columns: string[],
+): Promise<{ plan?: string; plan_until?: string | null } | null | 'no-column' | 'failed'> {
+  try {
+    const res = await fetch(`${supaUrl()}/rest/v1/profiles?${pgQuery(eq('user_id', userId), pgSelect(columns))}`, {
+      headers: { apikey: anonKey()!, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) return ((await res.json()) as { plan?: string }[])[0] ?? null;
+    const err = (await res.json().catch(() => null)) as { code?: string } | null;
+    return err?.code === '42703' ? 'no-column' : 'failed'; // 42703: Postgres, undefined column
+  } catch {
+    return 'failed';
+  }
+}
+
 async function fetchPlan(userId: string, token: string): Promise<Plan> {
   const hit = cached(planCache, userId);
   if (hit !== undefined) return hit;
-  let plan: Plan = 'free';
-  try {
-    const key = anonKey()!;
-    const res = await fetch(
-      `${supaUrl()}/rest/v1/profiles?${pgQuery(eq('user_id', userId), pgSelect(['plan', 'plan_until']))}`,
-      {
-        headers: { apikey: key, Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(4000),
-      },
-    );
-    if (res.ok) {
-      // effectivePlan and not `plan === 'premium'`: an admin grant or a
-      // promo code carries plan_until, and without this check a 30-day
-      // grant would keep granting the premium quota forever. Single source
-      // of truth - see lib/plans.ts.
-      const rows = (await res.json()) as { plan?: string; plan_until?: string | null }[];
-      plan = effectivePlan(rows[0] ?? null);
-    }
-  } catch {
-    /* No plan read - free is the safe default */
-  }
-  if (plan === 'free') {
-    // The SQL of supabase-admin.sql may not have run yet, in which case
-    // the select with plan_until fails entirely. A second attempt without
-    // the column, exactly like the fallback in lib/auth/profile.ts, so
-    // existing premium does not vanish.
-    try {
-      const res = await fetch(
-        `${supaUrl()}/rest/v1/profiles?${pgQuery(eq('user_id', userId), pgSelect(['plan']))}`,
-        {
-          headers: { apikey: anonKey()!, Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(4000),
-        },
-      );
-      if (res.ok) {
-        const rows = (await res.json()) as { plan?: string }[];
-        // Every paid plan, not just the one named 'premium' - this fallback runs
-        // when plan_until does not exist as a column, and silently dropping a pro
-        // subscriber to free there would be indistinguishable from a lapsed grant.
-        const raw = rows[0]?.plan;
-        if (raw === 'premium' || raw === 'pro') plan = raw;
-      }
-    } catch {
-      /* stay on free */
-    }
-  }
+  /*
+    effectivePlan and not `plan === 'premium'`: a pass, an admin grant or a
+    promo code carries plan_until, and without this check a 30-day grant
+    would keep granting the premium quota forever. Single source of truth -
+    see lib/plans.ts.
+
+    The second read, without plan_until, is only for a database where that
+    column does not exist yet (supabase-admin.sql has not run). Until
+    2026-12-27 it ran whenever the first answer was "free", so every pass
+    that had ended was read again without its end date and came back premium.
+  */
+  let row = await readPlanRow(userId, token, ['plan', 'plan_until']);
+  if (row === 'no-column') row = await readPlanRow(userId, token, ['plan']);
+  // Not read: free for this request, and not remembered, so a blip does not
+  // take a paid plan away for five minutes.
+  if (row === 'failed' || row === 'no-column') return 'free';
+  const plan = effectivePlan(row);
   put(planCache, userId, plan);
   return plan;
 }

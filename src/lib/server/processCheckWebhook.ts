@@ -12,6 +12,10 @@
  * `purchases.ts` (`WHERE ... AND status='pending'`) is what turns a duplicate
  * webhook into a no-op - not a check here.
  *
+ * **A failure on our side answers 503, never 200.** PayPal delivers an event again
+ * (up to 25 times over 3 days) only when the answer is not a 2xx, so a 200 while the
+ * database is down loses a payment for good. Everything here can therefore run twice.
+ *
  * Unrecognized events get 200 (PayPal sends dozens of event types).
  */
 
@@ -22,11 +26,13 @@ import {
   parseSubscriptionCustomId,
   planIdToPlan,
 } from '@/lib/server/paypalSubs';
-import { findByOrderId, findById, markFailed, markPaid } from '@/lib/server/purchases';
+import { invalidatePlanCache } from '@/lib/server/identity';
+import { GRANT_TODO, grantStep, grantUnfinished, saveLedger } from '@/lib/server/planLedger';
+import { DECLINED_NOTE, markFailed, markPaid, purchasesFor, type PurchaseRow } from '@/lib/server/purchases';
+import { findPurchase, processRefund } from '@/lib/server/processRefund';
 import { buildPreDepartureReport } from '@/lib/server/predepartureReport';
-import { findOwnTrip } from '@/lib/server/userTrips';
+import { readOwnTrip } from '@/lib/server/userTrips';
 import { postAlert } from '@/lib/server/alert';
-import { applyTripPass } from '@/lib/server/applyTripPass';
 import { TRIP_PASS_PRODUCT, TRIP_PASS_DAYS } from '@/lib/tripPass';
 import {
   sendCheckReceipt,
@@ -40,7 +46,7 @@ import { eq, pgQuery, pgSelect } from '@/lib/server/pgrest';
 import type { PaidPlan } from '@/lib/plans';
 import type { PreDepartureReport } from '@/lib/predeparture';
 
-interface PaypalCapture {
+export interface PaypalCapture {
   id?: string;
   /** Subscription events only: which billing plan the subscription is on NOW */
   plan_id?: string;
@@ -50,6 +56,9 @@ interface PaypalCapture {
   supplementary_data?: { related_ids?: { order_id?: string } };
   /** Subscription resources: when PayPal will charge next (also the retry after a failure) */
   billing_info?: { next_billing_time?: string };
+  /** Refund events: `up` points at the capture that was refunded */
+  links?: { rel?: string; href?: string }[];
+  seller_payable_breakdown?: { total_refunded_amount?: { value?: string } };
 }
 
 interface PaypalEvent {
@@ -63,6 +72,8 @@ export interface WebhookResult {
 }
 
 const ok = (body: Record<string, unknown>): WebhookResult => ({ status: 200, body });
+/** Our side failed. PayPal delivers the event again, and the work is picked up where it stopped. */
+const retryLater = (reason: string): WebhookResult => ({ status: 503, body: { received: false, reason } });
 
 export async function processCheckWebhook(rawBody: string, headers: WebhookHeaders): Promise<WebhookResult> {
   const mode = paypalMode();
@@ -135,15 +146,17 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
     const plan = fromPlanId ?? sub.plan;
 
     const done = await activatePaypalPremium(sub.userId, subId, plan);
-    if (!done) console.warn('[checks webhook] premium activation failed', { userId: sub.userId });
-    // Email only on a real activation; a failed write must not produce a "you are premium" mail
-    if (done) {
-      sendSubscriptionActivated({
-        userId: sub.userId,
-        plan,
-        nextBillingTime: subResource?.billing_info?.next_billing_time,
-      });
+    if (!done) {
+      console.warn('[checks webhook] premium activation failed', { userId: sub.userId });
+      return retryLater('activation-failed');
     }
+    invalidatePlanCache(sub.userId);
+    // Email only on a real activation; a failed write must not produce a "you are premium" mail
+    sendSubscriptionActivated({
+      userId: sub.userId,
+      plan,
+      nextBillingTime: subResource?.billing_info?.next_billing_time,
+    });
     return ok({ received: true, premium: done, plan });
   }
   if (
@@ -156,6 +169,8 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
     // and custom_id still says premium after a revise up to pro.
     const endingPlan = (await currentPaidPlan(sub.userId)) ?? sub.plan;
     const done = await cancelPaypalPremium(sub.userId);
+    if (done === 'db-error') return retryLater('downgrade-failed');
+    if (done) invalidatePlanCache(sub.userId);
     if (done) sendSubscriptionEnded({ userId: sub.userId, plan: endingPlan });
     return ok({ received: true, downgraded: done });
   }
@@ -167,11 +182,25 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
     return ok({ received: true, notified: true });
   }
 
+  const resource = event.resource ?? {};
+
+  if (event.event_type === 'PAYMENT.CAPTURE.REFUNDED' || event.event_type === 'PAYMENT.CAPTURE.REVERSED') {
+    return processRefund(resource, event.event_type === 'PAYMENT.CAPTURE.REVERSED');
+  }
+
+  // DECLINED is the v2 name, DENIED the v1 one. Both end a payment that was held for review.
+  if (event.event_type === 'PAYMENT.CAPTURE.DECLINED' || event.event_type === 'PAYMENT.CAPTURE.DENIED') {
+    const p = await findPurchase(resource);
+    if (p === 'db-error') return retryLater('db-unavailable');
+    if (p?.status !== 'pending' || !p.paypal_order_id) return ok({ received: true });
+    if (!(await markFailed(p.paypal_order_id, `${DECLINED_NOTE}: ${event.event_type}`, event))) return retryLater('db-unavailable');
+    return ok({ received: true, declined: true });
+  }
+
   if (event.event_type !== 'PAYMENT.CAPTURE.COMPLETED') {
     return ok({ received: true });
   }
 
-  const resource = event.resource ?? {};
   const orderId = resource.supplementary_data?.related_ids?.order_id;
   const captureId = resource.id;
   const amountValue = resource.amount?.value;
@@ -182,23 +211,29 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
     return ok({ received: true, reason: 'malformed' });
   }
 
-  // The order id comes first; custom_id (= our purchase id) is a fallback if the first is missing
-  const purchase = orderId
-    ? await findByOrderId(orderId)
-    : resource.custom_id
-      ? await findById(resource.custom_id)
-      : null;
-
+  const purchase = await findPurchase(resource);
+  if (purchase === 'db-error') return retryLater('db-unavailable');
   if (!purchase) {
     console.warn('[checks webhook] no matching purchase', { orderId, customId: resource.custom_id });
     return ok({ received: true, reason: 'no-match' });
   }
-  if (purchase.status === 'failed' && purchase.paypal_capture_id !== captureId) {
+  // The pass was paid and the server stopped before the days reached the profile
+  if (purchase.status === 'paid' && purchase.product === TRIP_PASS_PRODUCT && grantUnfinished(purchase)) {
+    return finishPass(purchase);
+  }
+  // PayPal said no and then charged after all: honoured, unless the buyer has paid again meanwhile
+  let revived = false;
+  if (purchase.status === 'failed' && purchase.note?.startsWith(DECLINED_NOTE)) {
+    const others = await purchasesFor(purchase.user_id, purchase.product, purchase.trip_id);
+    if (!others) return retryLater('db-unavailable');
+    revived = purchase.product === TRIP_PASS_PRODUCT || !others.some((r) => r.status === 'paid');
+  }
+  if (purchase.status === 'failed' && !revived && purchase.paypal_capture_id !== captureId) {
     postAlert(
       `🚨 טיול+ · PayPal גבה תשלום על רכישה ${purchase.id} שמסומנת אצלנו ככושלת (הזמנה ${purchase.paypal_order_id}). לא ניתנה גישה - לבדוק ולהחזיר את הכסף או להעניק ידנית.`,
     );
   }
-  if (purchase.status !== 'pending') {
+  if (purchase.status !== 'pending' && !revived) {
     // Already paid (duplicate webhook) or failed/revoked - a deliberate no-op, not an error
     return ok({ received: true, alreadyProcessed: true });
   }
@@ -210,11 +245,12 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
   // The amount is set on our side when the order is created - this is what ensures nobody paid less
   const amountOk = Number(amountValue) === Number(purchase.amount) && currencyCode === purchase.currency;
   if (!amountOk) {
-    await markFailed(
+    const closed = await markFailed(
       realOrderId,
       `amount mismatch: expected ${purchase.amount} ${purchase.currency}, got ${amountValue} ${currencyCode}`,
       event,
     );
+    if (!closed && !revived) return retryLater('db-unavailable');
     postAlert(
       `⚠️ טיול+ · אי-התאמת סכום ברכישה ${purchase.id} (הזמנת PayPal ${realOrderId}): ציפינו ל-${purchase.amount} ${purchase.currency}, קיבלנו ${amountValue} ${currencyCode}. לא הוענקה גישה. לבדוק ידנית.`,
     );
@@ -227,54 +263,23 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
     A different product on the same money rails: there is no report to build, and
     what the buyer paid for is a window of access on their profile.
 
-    **markPaid runs BEFORE the grant, and the order is the whole correctness
-    argument.** markPaid is a conditional update on `status = 'pending'`, so it
-    matches exactly once per order - which makes it the idempotency gate. Granting
-    first and marking second would hand 120 days to anyone whose webhook PayPal
-    delivers twice, and duplicate delivery is normal rather than exceptional.
-
-    The cost of that ordering is the window where the money is recorded and the
-    grant then fails. That is why the failure path alerts loudly instead of
-    returning quietly: it is recoverable by hand (/admin grants a plan for N days),
-    but only by somebody who knows it happened.
+    **markPaid runs BEFORE the grant**, and in the same write it notes that the days
+    are still to be granted. So a duplicate delivery cannot grant twice, and one that
+    follows a crash finds the note and finishes. How that is exactly once is in
+    `planLedger.ts`.
   */
+  const from = revived ? 'failed' : 'pending';
   if (purchase.product === TRIP_PASS_PRODUCT) {
-    const passTrip = await findOwnTrip(purchase.user_id, purchase.trip_id);
-    const updatedPass = await markPaid(realOrderId, {
-      captureId,
-      payerEmail: null,
-      // No report: this product has none. markPaid omits the column rather than nulling it.
-      rawWebhook: event,
-    });
-    if (!updatedPass) {
-      console.warn('[pass webhook] markPaid affected 0 rows (already processed)', { realOrderId });
-      return ok({ received: true, ok: false, reason: 'already-processed' });
-    }
-
-    const applied = await applyTripPass(purchase.user_id);
-    if (!applied.ok) {
-      postAlert(
-        `🚨 טיול+ · כרטיס טיול ${purchase.id} שולם (הזמנת PayPal ${realOrderId}, משתמש ` +
-          `${purchase.user_id}) אבל ההרשאה לא נכתבה (${applied.reason}). הכסף התקבל והגישה לא ניתנה - ` +
-          `להעניק ידנית מ-/admin (${TRIP_PASS_DAYS} ימים) ולבדוק אם sql/supabase-trip-pass.sql רץ.`,
-      );
-      return ok({ received: true, ok: false, reason: applied.reason });
-    }
-
-    sendTripPassReceipt({
-      userId: purchase.user_id,
-      tripId: purchase.trip_id,
-      tripName: passTrip?.name ?? '(הטיול לא נמצא)',
-      trip: passTrip,
-      orderId: realOrderId,
-      amount: Number(purchase.amount),
-      currency: purchase.currency,
-      until: applied.until,
-    });
-    return ok({ received: true, ok: true, until: applied.until });
+    // No report: this product has none. markPaid omits the column rather than nulling it.
+    const paid = await markPaid(realOrderId, { captureId, payerEmail: null, rawWebhook: event, note: GRANT_TODO, from });
+    // Zero rows: another delivery has it. It may still fail, so this one is not reported as done either.
+    if (!paid || paid === 'db-error') return retryLater('not-recorded');
+    return finishPass(paid);
   }
 
-  const trip = await findOwnTrip(purchase.user_id, purchase.trip_id);
+  const trip = await readOwnTrip(purchase.user_id, purchase.trip_id);
+  // The report is saved once and never rebuilt, so an outage must not turn into an empty one
+  if (trip === 'db-error') return retryLater('db-unavailable');
   const report: PreDepartureReport = trip
     ? buildPreDepartureReport(trip)
     : {
@@ -289,24 +294,25 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
         itinerary: [],
       };
 
-  if (!trip) {
-    // They paid and we received the money, but we have nothing to build a report
-    // from - this is exactly the situation Netanel asked to know about immediately.
-    postAlert(
-      `🚨 טיול+ · רכישה ${purchase.id} שולמה אבל הטיול (${purchase.trip_id}, משתמש ${purchase.user_id}) לא נמצא ב-user_trips. הגישה ניתנה בלי דוח תקין - לבדוק ידנית.`,
-    );
-  }
-
   const updated = await markPaid(realOrderId, {
     captureId,
     payerEmail: null,
     report,
     rawWebhook: event,
+    from,
   });
+  if (updated === 'db-error') return retryLater('not-recorded');
   if (!updated) {
     // We lost a race against a duplicate webhook that arrived at almost the same moment - a valid no-op
     console.warn('[checks webhook] markPaid affected 0 rows (already processed)', { realOrderId });
   } else {
+    if (!trip) {
+      // They paid and we received the money, but we have nothing to build a report
+      // from - this is exactly the situation Netanel asked to know about immediately.
+      postAlert(
+        `🚨 טיול+ · רכישה ${purchase.id} שולמה אבל הטיול (${purchase.trip_id}, משתמש ${purchase.user_id}) לא נמצא ב-user_trips. הגישה ניתנה בלי דוח תקין - לבדוק ידנית.`,
+      );
+    }
     // The receipt rides on the conditional update, so a duplicate webhook cannot send a second one
     sendCheckReceipt({
       userId: purchase.user_id,
@@ -320,6 +326,45 @@ export async function processCheckWebhook(rawBody: string, headers: WebhookHeade
   }
 
   return ok({ received: true, ok: Boolean(updated) });
+}
+
+/** Puts the days of a paid pass on the profile, or finds that an earlier delivery already did, and closes the purchase. */
+async function finishPass(purchase: PurchaseRow): Promise<WebhookResult> {
+  const step = await grantStep(purchase);
+  if (step.kind === 'retry') return retryLater('grant-not-written');
+  const { row, ledger } = step;
+  const until = step.kind === 'made' ? step.step.next!.plan_until : null;
+  const saved = await saveLedger(row, {
+    ...ledger,
+    grant: { ...ledger.grant, state: step.kind === 'made' ? 'done' : step.kind },
+  });
+  // Whoever closes the purchase sends the receipt or the alert, so there is exactly one
+  if (!saved) return retryLater('grant-not-closed');
+
+  if (!until) {
+    const reason = step.kind === 'none' ? 'already-unlimited' : 'plan-changed';
+    postAlert(
+      `🚨 טיול+ · כרטיס טיול ${row.id} שולם (הזמנת PayPal ${row.paypal_order_id}, משתמש ${row.user_id}) ` +
+        (step.kind === 'none'
+          ? `אבל לחשבון כבר יש תוכנית בלי תאריך סיום, ולכן לא נוספו ימים. להחזיר את הכסף.`
+          : `אבל התוכנית בחשבון השתנתה באמצע, ואי אפשר לדעת אם ${TRIP_PASS_DAYS} הימים נוספו. לבדוק ב-/admin ולהשלים ידנית אם צריך.`),
+    );
+    return ok({ received: true, ok: false, reason });
+  }
+
+  const trip = await readOwnTrip(row.user_id, row.trip_id);
+  const passTrip = trip === 'db-error' ? null : trip;
+  sendTripPassReceipt({
+    userId: row.user_id,
+    tripId: row.trip_id,
+    tripName: passTrip?.name ?? '(הטיול לא נמצא)',
+    trip: passTrip,
+    orderId: row.paypal_order_id ?? '',
+    amount: Number(row.amount),
+    currency: row.currency,
+    until,
+  });
+  return ok({ received: true, ok: true, until });
 }
 
 /** The paid plan on the profile right now, or null when there is none / the read failed. */

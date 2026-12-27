@@ -122,7 +122,7 @@ beforeEach(() => {
       // **Emulates real Postgres**: a PATCH with status=eq.pending in the query fails
       // silently (0 rows) if the row is no longer pending.
       if (init.method === 'PATCH') {
-        const matchesOrder = url.includes(`paypal_order_id=eq.${purchase.paypal_order_id}`);
+        const matchesOrder = url.includes(`paypal_order_id=eq.${purchase.paypal_order_id}`) || url.includes(`id=eq.${purchase.id}`);
         const requiresPending = url.includes('status=eq.pending');
         if (matchesOrder && (!requiresPending || purchase.status === 'pending')) {
           Object.assign(purchase, JSON.parse(String(init.body)));
@@ -154,8 +154,8 @@ beforeEach(() => {
         return new Response('[]', { status: 200 });
       }
       /*
-        The upsert path. `applyTripPass` PATCHes first and falls back to an insert
-        when that matches no row, because a paying customer may genuinely have no
+        The upsert path. The grant updates an existing row, and inserts one
+        when there is none, because a paying customer may genuinely have no
         profiles row yet (the app creates one lazily). Without this branch that
         fallback would look like a database failure and a real purchase would alert
         instead of granting.

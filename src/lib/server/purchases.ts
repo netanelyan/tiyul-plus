@@ -19,6 +19,7 @@ import { adminInsert, adminSelect, adminUpdate } from '@/lib/server/supabaseAdmi
 import { eq, pgIn, pgLimit, pgOrder, pgQuery, pgSelect } from '@/lib/server/pgrest';
 import { PRODUCT_ID, type PreDepartureReport } from '@/lib/predeparture';
 import type { PaypalMode } from '@/lib/server/paypal';
+import { readLedger } from '@/lib/server/planLedger';
 
 export type PurchaseStatus = 'pending' | 'paid' | 'failed' | 'revoked';
 export type PurchaseSource = 'paypal' | 'admin_grant' | 'premium_included';
@@ -95,26 +96,19 @@ export async function setOrderId(purchaseId: string, orderId: string): Promise<b
   return Boolean(rows && rows.length > 0);
 }
 
-export async function findByOrderId(orderId: string): Promise<PurchaseRow | null> {
-  const rows = await adminSelect<PurchaseRow>(
-    'purchases',
-    pgQuery(eq('paypal_order_id', orderId), pgSelect(COLUMNS), pgLimit(1)),
-  );
-  return rows?.[0] ?? null;
-}
-
-export async function findById(purchaseId: string): Promise<PurchaseRow | null> {
-  const rows = await adminSelect<PurchaseRow>(
-    'purchases',
-    pgQuery(eq('id', purchaseId), pgSelect(COLUMNS), pgLimit(1)),
-  );
-  return rows?.[0] ?? null;
+/** One purchase, null when there is none, 'db-error' when the database did not answer. The two must never be confused. */
+export async function readPurchase(
+  by: 'id' | 'paypal_order_id' | 'paypal_capture_id',
+  value: string,
+): Promise<PurchaseRow | null | 'db-error'> {
+  const rows = await adminSelect<PurchaseRow>('purchases', pgQuery(eq(by, value), pgSelect(COLUMNS), pgLimit(1)));
+  return rows ? (rows[0] ?? null) : 'db-error';
 }
 
 /**
  * The most relevant **check** purchase for (user, trip): `paid` always first - that is
  * what decides "already purchased, show a result and not an offer" -
- * otherwise the most recent row.
+ * then one whose payment is under way, otherwise the most recent row.
  *
  * The product filter is what keeps a trip pass out. A pass carries the id of the trip it
  * was bought from, and read as a check it blocked the check that the pass includes.
@@ -125,19 +119,20 @@ export async function findForUserTrip(userId: string, tripId: string): Promise<P
     pgQuery(eq('user_id', userId), eq('trip_id', tripId), eq('product', PRODUCT_ID), pgSelect(COLUMNS), pgOrder('created_at', 'desc'), pgLimit(20)),
   );
   if (!rows || rows.length === 0) return null;
-  return rows.find((r) => r.status === 'paid') ?? rows[0];
+  return rows.find((r) => r.status === 'paid') ?? rows.find(claimed) ?? rows[0];
 }
 
 /** What `note` holds on a pending row once its capture may have been sent to PayPal. */
 export const CAPTURE_WON = 'capturing';
-/** A claim that never reached PayPal (the server stopped in between) stops counting after this. */
-const CLAIM_STALE_MS = 2 * 60_000;
+/** From this age a claim is checked instead of trusted: its server may have stopped. See `stillBlocks`. */
+export const CLAIM_STALE_MS = 2 * 60_000;
 
-/** Is a payment for this row under way? A pending row alone only means PayPal was opened. */
-export const claimHeld = (r: Pick<PurchaseRow, 'status' | 'note' | 'updated_at'>): boolean =>
-  r.status === 'pending' &&
-  (r.note === CAPTURE_WON ||
-    (Boolean(r.note?.startsWith('claim:')) && Date.now() - Date.parse(r.updated_at) < CLAIM_STALE_MS));
+/** Does this row carry a payment claim? A pending row alone only means PayPal was opened. */
+export const claimed = (r: Pick<PurchaseRow, 'status' | 'note'>): boolean =>
+  r.status === 'pending' && (r.note === CAPTURE_WON || Boolean(r.note?.startsWith('claim:')));
+
+/** The start of `note` on a purchase PayPal refused. If PayPal charges it after all, it is still honoured. */
+export const DECLINED_NOTE = 'declined at paypal';
 
 /** Every live or finished purchase of a product, for one trip or for the whole account. Null = could not read. */
 export async function purchasesFor(userId: string, product: string, tripId?: string): Promise<PurchaseListRow[] | null> {
@@ -170,7 +165,8 @@ export async function casPending(
  * The real grant - **the only call site in the code that should call this is
  * the webhook route**, after signature verification. Conditional update: it
  * changes a row only if it is still `pending`, so a double call (a webhook
- * sent twice) is a no-op the second time.
+ * sent twice) is a no-op the second time. 'db-error' means it is not known
+ * whether the row changed, and PayPal must be asked to deliver again.
  */
 export async function markPaid(
   orderId: string,
@@ -188,23 +184,27 @@ export async function markPaid(
      */
     report?: PreDepartureReport;
     rawWebhook: unknown;
+    /** What to leave in `note`: for a pass, that its days are still to be granted. */
+    note?: string;
+    /** 'failed' only for a purchase PayPal declined and then charged after all. */
+    from?: 'pending' | 'failed';
   },
-): Promise<PurchaseRow | null> {
+): Promise<PurchaseRow | null | 'db-error'> {
   const rows = await adminUpdate<PurchaseRow>(
     'purchases',
-    pgQuery(eq('paypal_order_id', orderId), eq('status', 'pending')),
+    pgQuery(eq('paypal_order_id', orderId), eq('status', patch.from ?? 'pending')),
     {
       status: 'paid',
       paypal_capture_id: patch.captureId,
       paypal_payer_email: patch.payerEmail,
       ...(patch.report === undefined ? {} : { report: patch.report }),
       raw_webhook: patch.rawWebhook,
-      note: null, // the capture claim has done its job
+      note: patch.note ?? null, // the capture claim has done its job
       paid_at: nowIso(),
       updated_at: nowIso(),
     },
   );
-  return rows?.[0] ?? null;
+  return rows ? (rows[0] ?? null) : 'db-error';
 }
 
 /**
@@ -243,6 +243,17 @@ export async function grantPremiumIncluded(input: {
     report: input.report,
     paid_at: nowIso(),
   }, { ignoreDuplicates: true });
+  return rows !== null;
+}
+
+/** Revokes checks by id. Only paid ones change, so a repeat is harmless. False = could not write. */
+export async function revokeChecks(ids: string[], note: string): Promise<boolean> {
+  if (ids.length === 0) return true;
+  const rows = await adminUpdate<{ id: string }>(
+    'purchases',
+    pgQuery(pgIn('id', ids), eq('product', PRODUCT_ID), eq('status', 'paid')),
+    { status: 'revoked', note, updated_at: nowIso() },
+  );
   return rows !== null;
 }
 
@@ -340,6 +351,10 @@ export interface PurchaseStats {
 
 const STUCK_AFTER_MS = 15 * 60_000;
 
+/** What PayPal returned to the buyer, from the refunds recorded on the purchase. */
+const refundedOf = (r: PurchaseListRow): number =>
+  (readLedger(r.note).refunds ?? []).reduce((sum, x) => sum + x.amount, 0);
+
 export function computeStats(rows: PurchaseListRow[]): PurchaseStats {
   const now = Date.now();
   let revenueILS = 0;
@@ -357,7 +372,7 @@ export function computeStats(rows: PurchaseListRow[]): PurchaseStats {
       // both amount=0 by design, but not the same thing: one is human
       // support, the other an automatic subscriber perk. Two separate
       // counters so the picture stays accurate.
-      if (r.source === 'paypal') revenueILS += Number(r.amount) || 0;
+      if (r.source === 'paypal') revenueILS += (Number(r.amount) || 0) - refundedOf(r);
       else if (r.source === 'premium_included') premiumIncludedCount += 1;
       else adminGrantCount += 1;
     } else if (r.status === 'pending') {
@@ -374,6 +389,9 @@ export function computeStats(rows: PurchaseListRow[]): PurchaseStats {
       }
     } else if (r.status === 'failed') {
       failedCount += 1;
+    } else if (r.status === 'revoked' && r.source === 'paypal' && refundedOf(r) > 0) {
+      // Part of the price stays with us when a pass is refunded after checks were taken
+      revenueILS += Math.max(0, (Number(r.amount) || 0) - refundedOf(r));
     }
   }
   return {

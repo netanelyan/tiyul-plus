@@ -26,13 +26,20 @@ function looksLikeTrip(data: unknown): data is Trip {
   );
 }
 
-/** The trip, only if `userId` owns it per `user_trips`. `null` otherwise. */
+/** The trip, only if `userId` owns it per `user_trips`. `null` otherwise, also when the database is down. */
 export async function findOwnTrip(userId: string, tripId: string): Promise<Trip | null> {
+  const trip = await readOwnTrip(userId, tripId);
+  return trip === 'db-error' ? null : trip;
+}
+
+/** The same, for a caller that must tell "no such trip" from "could not read". */
+export async function readOwnTrip(userId: string, tripId: string): Promise<Trip | null | 'db-error'> {
   const rows = await adminSelect<TripRow>(
     'user_trips',
     pgQuery(eq('user_id', userId), eq('id', tripId), pgSelect(['data']), pgLimit(1)),
   );
-  const data = rows?.[0]?.data;
+  if (!rows) return 'db-error';
+  const data = rows[0]?.data;
   if (!looksLikeTrip(data)) return null;
   // Corrupt days do not crash the caller - cleaned here instead of in every consumer separately
   const days = Array.isArray(data.days)
