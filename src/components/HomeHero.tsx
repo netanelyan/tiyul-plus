@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import HeroPrompt from '@/components/HeroPrompt';
+import { FLIGHT_TRAILS } from '@/components/home/flightTrails';
 import SampleTrips from '@/components/home/SampleTrips';
 import type { SamplePreview } from '@/lib/server/homeSections';
 
@@ -25,7 +26,7 @@ export default function HomeHero({ preview }: { preview: SamplePreview | null })
         aria-hidden
         className="pointer-events-none absolute top-0 -z-20 ml-[calc(50%-50vw)] mr-[calc(50%-50vw)] h-[460px] w-screen overflow-hidden opacity-[0.12] sm:h-[560px]"
         style={{
-          backgroundImage: 'url(/patterns/flight-trails.svg)',
+          backgroundImage: FLIGHT_TRAILS,
           backgroundSize: 'cover',
           backgroundPosition: 'top center',
           backgroundRepeat: 'no-repeat',
@@ -40,7 +41,10 @@ export default function HomeHero({ preview }: { preview: SamplePreview | null })
       <h1 className="display rise-in mt-4 text-center text-4xl text-night sm:text-6xl">
         לאן טסים הפעם?
       </h1>
-      <p className="rise-in mt-4 max-w-xl text-center leading-relaxed text-night/70">
+      {/* The phone width makes this three lines in the fallback font and in Heebo alike.
+          At full width it was two, then three when Heebo arrived, and the input below
+          jumped down a line. */}
+      <p className="rise-in mt-4 max-w-[19rem] sm:max-w-xl text-center leading-relaxed text-night/70">
         במקום לגלול עוד מדריך, פשוט ספרו לי מה בא לכם. אני אבנה מסלול אמיתי,
         יום-אחרי-יום, על מפה ובעברית.
       </p>

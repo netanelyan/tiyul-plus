@@ -98,13 +98,16 @@ export default function TripPreview({
                 ),
             )}
           </svg>
-          {/* The map data's licence asks for this credit on the picture itself. */}
+          {/*
+            The map data's licence asks for this credit on the picture itself. In the
+            one corner that neither a stop nor the accessibility button reaches.
+          */}
           <a
             href="https://www.openstreetmap.org/copyright"
             target="_blank"
             rel="noopener noreferrer"
             dir="ltr"
-            className="absolute bottom-0 left-0 z-10 rounded-tr bg-shell/85 px-1.5 py-0.5 text-[10px] text-night/75"
+            className="absolute right-0 top-0 z-10 rounded-bl bg-shell/85 px-1.5 py-0.5 text-[10px] text-night/75"
           >
             © OpenStreetMap
           </a>
