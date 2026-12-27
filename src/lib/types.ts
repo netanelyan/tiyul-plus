@@ -208,6 +208,7 @@ export interface DayPlan {
 export interface DayOption {
   label: string; // Hebrew, short: the place the option is named after
   placeIds: string[];
+  notes: string; // about this option only. Advice for every option goes in DayPlan.notes
 }
 
 // Country-level facts: identical for every city in the country, so they live

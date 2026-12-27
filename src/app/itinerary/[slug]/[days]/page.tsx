@@ -225,6 +225,7 @@ export default async function ItineraryPage({
                     <h4 className="text-sm font-black text-night">
                       אפשרות {i + 1}: {o.label}
                     </h4>
+                    <p className="mt-1 text-sm text-night/70">{o.notes}</p>
                     <Stops places={o.places} />
                   </div>
                 ))

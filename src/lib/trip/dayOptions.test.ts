@@ -7,9 +7,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { destinations } from '@/data/destinations';
 import { buildGroundingDetail } from '@/lib/server/grounding';
-import { sanitizeClientTrip } from './agent';
-import { dayChoice, placesForOption } from './dayOptions';
+import { executeAgentTool, sanitizeClientTrip, serializeTripForModel } from './agent';
+import { dayChoice, optionNote, placesForOption, withOptionNote } from './dayOptions';
 import { fullRouteTrip } from './generate';
+import { encodeTripShare } from './share';
+import { decodeTripShare } from '@/lib/server/shareDecode';
 import type { Trip } from './types';
 
 const barcelona = destinations.find((d) => d.slug === 'barcelona')!;
@@ -97,4 +99,45 @@ test('no catalog day or option is empty', () => {
   for (const d of destinations)
     for (const day of d.itinerary)
       for (const o of day.options ?? [day]) assert.ok(o.placeIds.length > 0, `${d.slug} ${day.day}`);
+});
+
+test('the note follows the option, in every choice day', () => {
+  for (const { dest, day } of optionDays) {
+    const trip = fullRouteTrip(dest);
+    let tripDay = trip.days.find((d) => d.optionDay === day.day)!;
+    assert.equal(tripDay.notes, optionNote(day, day.options![0]));
+    for (const o of [...day.options!].reverse()) {
+      const placeIds = placesForOption(trip, tripDay, day.options!, o);
+      tripDay = withOptionNote({ ...tripDay, placeIds }, dest);
+      assert.equal(tripDay.notes, optionNote(day, o), `${dest.slug}: ${o.label}`);
+      if (day.notes) assert.ok(tripDay.notes!.endsWith(day.notes));
+    }
+  }
+});
+
+test("the traveller's own words survive, and a rewritten or deleted note is left alone", () => {
+  const { trip, index } = barcelonaDay();
+  const day = trip.days[index];
+  const plan = barcelona.itinerary.find((d) => d.options)!;
+  const [montserrat, girona] = plan.options!;
+  const pick = (notes?: string) =>
+    withOptionNote({ ...day, notes, placeIds: girona.placeIds }, barcelona).notes;
+  assert.equal(pick(`${optionNote(plan, montserrat)} mine`), `${optionNote(plan, girona)} mine`);
+  assert.equal(pick('mine'), 'mine');
+  assert.equal(pick(undefined), undefined);
+});
+
+test('share and the agent carry the chosen option alone, and the agent can switch it', () => {
+  const { trip, index } = barcelonaDay();
+  const plan = barcelona.itinerary.find((d) => d.options)!;
+  const [montserrat, girona] = plan.options!;
+  const input = { dayNumber: index + 1, placeIds: girona.placeIds };
+  const next = executeAgentTool(trip, 'set_day_places', input).trip!;
+  assert.equal(next.days[index].notes, girona.notes);
+  const shared = decodeTripShare(encodeTripShare(next))!;
+  assert.deepEqual(shared.days[index].placeIds, girona.placeIds);
+  assert.equal(shared.days[index].notes, girona.notes);
+  const seen = JSON.parse(serializeTripForModel(next)).days[index];
+  assert.equal(seen.notes, girona.notes);
+  assert.ok(!JSON.stringify(seen).includes(montserrat.placeIds[0]));
 });

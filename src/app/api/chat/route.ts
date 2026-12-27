@@ -237,7 +237,7 @@ function ruleBasedReply(text: string): ChatReply {
           .join(' ← ');
       // Alternatives, not one long route
       const names = d.options
-        ? d.options.map((o) => route(o.placeIds)).join(' **או** ')
+        ? d.options.map((o) => `\n- ${route(o.placeIds)}. ${o.notes}`).join('')
         : route(d.placeIds);
       return `**יום ${d.day} - ${d.title}:** ${names}${d.notes ? `\n💡 ${d.notes}` : ''}`;
     });

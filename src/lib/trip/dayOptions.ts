@@ -1,4 +1,4 @@
-import type { DayOption, Destination } from '@/lib/types';
+import type { DayOption, DayPlan, Destination } from '@/lib/types';
 import type { Trip, TripDay } from './types';
 
 /**
@@ -10,6 +10,7 @@ import type { Trip, TripDay } from './types';
  * no `optionDay`, so it stays exactly as it was.
  */
 export interface DayChoice {
+  plan: DayPlan;
   options: DayOption[];
   /** Index into `options`, or -1 when the day's stops match no single option. */
   chosen: number;
@@ -17,8 +18,9 @@ export interface DayChoice {
 
 export function dayChoice(day: TripDay, dest: Destination | undefined): DayChoice | null {
   if (!day.optionDay || !dest || dest.slug !== day.citySlug) return null;
-  const options = dest.itinerary.find((d) => d.day === day.optionDay)?.options;
-  if (!options) return null;
+  const plan = dest.itinerary.find((d) => d.day === day.optionDay);
+  const options = plan?.options;
+  if (!plan || !options) return null;
 
   const any = new Set(options.flatMap((o) => o.placeIds));
   const here = day.placeIds.filter((id) => any.has(id));
@@ -36,7 +38,7 @@ export function dayChoice(day: TripDay, dest: Destination | undefined): DayChoic
       missing = o.placeIds.length - here.length;
     }
   }
-  return { options, chosen };
+  return { plan, options, chosen };
 }
 
 /**
@@ -55,4 +57,25 @@ export function placesForOption(
     ...option.placeIds.filter((id) => !elsewhere.has(id)),
     ...day.placeIds.filter((id) => !any.has(id)),
   ];
+}
+
+/** The note a day carries for one option: the option's own, then advice for all of them. */
+export function optionNote(plan: DayPlan, option: DayOption): string {
+  return [option.notes, plan.notes].filter(Boolean).join(' ');
+}
+
+/**
+ * Swaps the catalog's note for another option with the chosen option's. Words the
+ * traveller added around it stay, and a note they rewrote or deleted is left alone.
+ */
+export function withOptionNote(day: TripDay, dest: Destination | undefined): TripDay {
+  const choice = dayChoice(day, dest);
+  const chosen = choice?.options[choice.chosen];
+  if (!choice || !chosen || !day.notes) return day;
+  const next = optionNote(choice.plan, chosen);
+  if (day.notes.includes(next)) return day;
+  const old = choice.options
+    .map((o) => optionNote(choice.plan, o))
+    .find((n) => day.notes!.includes(n));
+  return old ? { ...day, notes: day.notes.replace(old, () => next) } : day;
 }

@@ -2,7 +2,7 @@
 
 import type { Destination } from '@/lib/types';
 import type { Trip, TripDay } from '@/lib/trip/types';
-import { dayChoice, placesForOption } from '@/lib/trip/dayOptions';
+import { dayChoice, placesForOption, withOptionNote } from '@/lib/trip/dayOptions';
 
 /**
  * "Montserrat, or Girona": the options of a day that is a choice. Picking one
@@ -24,7 +24,7 @@ export default function DayOptionPicker({
   dayNumber: number;
   disabled?: boolean;
   title?: string;
-  onPick: (placeIds: string[]) => void;
+  onPick: (day: TripDay) => void;
 }) {
   const choice = dayChoice(day, dest);
   if (!choice) return null;
@@ -42,7 +42,9 @@ export default function DayOptionPicker({
               disabled={disabled}
               title={title}
               onClick={() => {
-                if (!on) onPick(placesForOption(trip, day, choice.options, o));
+                if (on) return;
+                const placeIds = placesForOption(trip, day, choice.options, o);
+                onPick(withOptionNote({ ...day, placeIds }, dest));
               }}
               className={`min-h-11 rounded-full px-4 py-2 text-sm font-semibold ring-1 transition disabled:opacity-60 ${
                 on

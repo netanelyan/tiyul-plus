@@ -647,8 +647,8 @@ export default function TripWorkspace({
             dayNumber={i + 1}
             disabled={offline}
             title={offline ? OFFLINE_HINT : undefined}
-            onPick={(placeIds) => {
-              trip.setDayPlaces(d.id, placeIds);
+            onPick={(next) => {
+              trip.setDayPlaces(d.id, next.placeIds, next.notes);
               setSelectedDayId(d.id);
             }}
           />

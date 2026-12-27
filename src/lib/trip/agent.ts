@@ -1,6 +1,7 @@
 import { destinations } from '@/data/destinations';
 import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
 import { haversineKm } from './travel';
+import { withOptionNote } from './dayOptions';
 import { buildSearchCard, SEARCH_KINDS, type BookingSearchCard, type SearchKind } from '@/lib/bookingSearch';
 import { stripClaims } from '@/lib/priceGuard';
 import { inHe } from '@/lib/hebrew';
@@ -902,7 +903,7 @@ export function executeAgentTool(
       const n = Number(input.dayNumber);
       const next: Trip = {
         ...trip,
-        days: trip.days.map((d) => (d.id === day.id ? { ...d, placeIds: ids } : d)),
+        days: trip.days.map((d) => (d.id === day.id ? withOptionNote({ ...d, placeIds: ids }, dest) : d)),
       };
       return {
         trip: next,
@@ -1058,7 +1059,9 @@ export function executeAgentTool(
       const next: Trip = {
         ...trip,
         days: trip.days.map((d) =>
-          d.id === day.id ? { ...d, placeIds: [...d.placeIds, placeId] } : d,
+          d.id === day.id
+            ? withOptionNote({ ...d, placeIds: [...d.placeIds, placeId] }, destOf(d.citySlug))
+            : d,
         ),
       };
       return {
@@ -1081,7 +1084,12 @@ export function executeAgentTool(
       const next: Trip = {
         ...trip,
         days: trip.days.map((d) =>
-          d.id === day.id ? { ...d, placeIds: d.placeIds.filter((p) => p !== placeId) } : d,
+          d.id === day.id
+            ? withOptionNote(
+                { ...d, placeIds: d.placeIds.filter((p) => p !== placeId) },
+                destOf(d.citySlug),
+              )
+            : d,
         ),
       };
       return {

@@ -5215,12 +5215,22 @@ export const destinations: Destination[] = [
         title: 'טיולי יום: מונסראט, ג׳ירונה או קדאקס',
         placeIds: ['bcn-montserrat'],
         options: [
-          { label: 'מונסראט', placeIds: ['bcn-montserrat'] },
-          { label: 'ג׳ירונה ופיגרס', placeIds: ['bcn-girona', 'bcn-figueres'] },
-          { label: 'פיגרס וקדאקס', placeIds: ['bcn-figueres', 'bcn-cadaques'] },
+          {
+            label: 'מונסראט',
+            placeIds: ['bcn-montserrat'],
+            notes: 'רכבת ואז רכבל, כשעה וחצי מברצלונה. יום שלם.',
+          },
+          {
+            label: 'ג׳ירונה ופיגרס',
+            placeIds: ['bcn-girona', 'bcn-figueres'],
+            notes: 'ברכבת המהירה צפונה לג׳ירונה ולרובע היהודי שלה, ומשם למוזיאון דאלי בפיגרס.',
+          },
+          {
+            label: 'פיגרס וקדאקס',
+            placeIds: ['bcn-figueres', 'bcn-cadaques'],
+            notes: 'עם רכב שכור: מוזיאון דאלי בפיגרס, ואז קדאקס, הכפר של דאלי. זה כבר יום שלם.',
+          },
         ],
-        notes:
-          'בוחרים כיוון אחד. מונסראט: רכבת ורכבל, כשעה וחצי. ברכבת המהירה צפונה: ג׳ירונה והרובע היהודי שלה, ומשם למוזיאון דאלי בפיגרס. עם רכב שכור: פיגרס ואז קדאקס, הכפר של דאלי, וזה כבר יום שלם.',
       },
     ],
     practical: {
@@ -16430,11 +16440,17 @@ export const destinations: Destination[] = [
         title: 'אגם באכאלפזה או שילטהורן',
         placeIds: ['int-bachalpsee', 'int-reichenbach', 'int-aare'],
         options: [
-          { label: 'אגם באכאלפזה', placeIds: ['int-bachalpsee', 'int-reichenbach', 'int-aare'] },
-          { label: 'שילטהורן', placeIds: ['int-schilthorn', 'int-iseltwald'] },
+          {
+            label: 'אגם באכאלפזה',
+            placeIds: ['int-bachalpsee', 'int-reichenbach', 'int-aare'],
+            notes: 'הליכה קלה מפירסט לאגם באכאלפזה. מי שנשאר עם זמן עוצר בנקיק האארה במיירינגן בדרך חזרה.',
+          },
+          {
+            label: 'שילטהורן',
+            placeIds: ['int-schilthorn', 'int-iseltwald'],
+            notes: 'רכבל לשילטהורן דרך הכפר מירן. באיזלטוואלד יש שביל חוף יפה לאורך האגם.',
+          },
         ],
-        notes:
-          'בוחרים תצפית אחת: הליכה קלה לאגם באכאלפזה מפירסט, או רכבל לשילטהורן. מי שנשאר עם זמן - נקיק האארה במיירינגן בדרך חזרה.',
       },
       {
         day: 5,
@@ -16975,11 +16991,18 @@ export const destinations: Destination[] = [
         title: 'קמאקורה או ניקו',
         placeIds: ['jpn-kamakura', 'jpn-daibutsu', 'tok-enoshima'],
         options: [
-          { label: 'קמאקורה', placeIds: ['jpn-kamakura', 'jpn-daibutsu', 'tok-enoshima'] },
-          { label: 'ניקו', placeIds: ['tok-nikko', 'jpn-kegon'] },
+          {
+            label: 'קמאקורה',
+            placeIds: ['jpn-kamakura', 'jpn-daibutsu', 'tok-enoshima'],
+            notes: 'דרומה לקמאקורה: מקדשים, הבודהה הגדול וחוף.',
+          },
+          {
+            label: 'ניקו',
+            placeIds: ['tok-nikko', 'jpn-kegon'],
+            notes: 'צפונה לניקו: מקדשי המורשת ומפל קגון.',
+          },
         ],
-        notes:
-          'בוחרים כיוון: דרומה לקמאקורה (מקדשים, הבודהה הגדול וחוף) או צפונה לניקו (מקדשי המורשת ומפל קגון). שניהם טיולי יום ברכבת מטוקיו.',
+        notes: 'טיול יום ברכבת מטוקיו.',
       },
     ],
     practical: {
@@ -17769,11 +17792,18 @@ export const destinations: Destination[] = [
         title: 'אגם הומנטאי או הר הקשת',
         placeIds: ['per-humantay'],
         options: [
-          { label: 'אגם הומנטאי', placeIds: ['per-humantay'] },
-          { label: 'הר הקשת', placeIds: ['per-vinicunca'] },
+          {
+            label: 'אגם הומנטאי',
+            placeIds: ['per-humantay'],
+            notes: 'הליכה לאגם הומנטאי הקרחוני.',
+          },
+          {
+            label: 'הר הקשת',
+            placeIds: ['per-vinicunca'],
+            notes: 'הליכה לוויניקונקה, ההר בצבעי הקשת.',
+          },
         ],
-        notes:
-          'יום הליכה בגובה - בוחרים אחד: אגם הומנטאי הקרחוני, או ויניקונקה בצבעי הקשת. שניהם יוצאים לפנות בוקר ודורשים התאקלמות מוקדמת.',
+        notes: 'יום הליכה בגובה. יוצאים לפנות בוקר, וצריך התאקלמות מוקדמת.',
       },
       {
         day: 6,
@@ -17883,13 +17913,13 @@ export const destinations: Destination[] = [
         name: 'מסלול רוטבורן',
         nameLocal: 'Routeburn Track',
         category: 'nature',
-        lat: -44.727,
-        lng: 168.1703,
+        lat: -44.82522,
+        lng: 168.11747,
         description:
           'אחת מעשר ״ההליכות הגדולות״ של ניו זילנד, וכנראה היפה שבהן ליום-יומיים: 32 ק״מ מקצה עמק רוטבורן ליד גלנורקי, דרך יער אשור, אחו אלפיני, אגם הריס ופסגת הריס, עד המחלק בין פארק מאונט אספיירינג לפיורדלנד. שני-שלושה ימים עם לינה בבקתות של DOC, שנמכרות חודשים מראש לעונה (אוקטובר-אפריל) - מחוץ לעונה סכנת מפולות ואין גשרים. הגרסה ליום אחד: מהצד של טה אנאו, העלייה לקי סאמיט, כשלוש שעות הלוך-חזור לנוף על שלושה עמקים. הסעות מסודרות משני הקצוות, כי הם רחוקים זה מזה שעות נסיעה.',
         rating: 4.8,
         durationMin: 480,
-        externalUrl: 'https://maps.google.com/?q=Routeburn+Track',
+        externalUrl: 'https://maps.google.com/?q=-44.82522,168.11747',
       },
       {
         id: 'nzl-queenstown',
@@ -18192,11 +18222,18 @@ export const destinations: Destination[] = [
         title: 'הליכה בפיורדלנד',
         placeIds: ['nzl-routeburn'],
         options: [
-          { label: 'מסלול רוטבורן', placeIds: ['nzl-routeburn'] },
-          { label: 'דאוטפול סאונד', placeIds: ['nzl-doubtful'] },
+          {
+            label: 'קי סאמיט',
+            placeIds: ['nzl-routeburn'],
+            notes: 'קי סאמיט, הקטע של מסלול רוטבורן שמתאים ליום אחד: כשלוש שעות הלוך ושוב. מתחילים בחניון The Divide בכביש למילפורד, 85 ק״מ מטה אנאו.',
+          },
+          {
+            label: 'דאוטפול סאונד',
+            placeIds: ['nzl-doubtful'],
+            notes: 'יום שלם בדאוטפול סאונד השקט. בעונה מזמינים את השיט מראש.',
+          },
         ],
-        notes:
-          'בוחרים: הליכת יום בקטע קי סאמיט של מסלול רוטבורן, או יום שלם בדאוטפול סאונד השקט. שניהם דורשים הזמנה מראש בעונה.',
+        notes: 'היום מתחיל בצד של טה אנאו, אז עדיף לישון שם בלילה שלפני.',
       },
       {
         day: 4,
@@ -22381,11 +22418,17 @@ export const destinations: Destination[] = [
         title: 'האיים מדוברובניק - לוקרום ומליט',
         placeIds: ['hrv-lokrum', 'hr-cavtat'],
         options: [
-          { label: 'לוקרום', placeIds: ['hrv-lokrum', 'hr-cavtat'] },
-          { label: 'מליט', placeIds: ['hr-ston', 'hrv-mljet'] },
+          {
+            label: 'לוקרום',
+            placeIds: ['hrv-lokrum', 'hr-cavtat'],
+            notes: 'בוקר ורחצה בלוקרום, עשר דקות בסירה מדוברובניק. אחר הצהריים בקבטאט, עם טיילת בין אורנים.',
+          },
+          {
+            label: 'מליט',
+            placeIds: ['hr-ston', 'hrv-mljet'],
+            notes: 'יום שלם: אופניים סביב האגמים המלוחים והמנזר על האי. יש קטמרן מדוברובניק. סטון שווה עצירה רק למי שנוסע ברכב.',
+          },
         ],
-        notes:
-          'יום ים מדוברובניק: בוקר ורחצה בלוקרום (עשר דקות בסירה), או, למי שיש יום שלם, קטמרן למליט ואופניים סביב האגמים המלוחים והמנזר על האי. שניהם ביום אחד לא מסתדר.',
       },
     ],
     practical: {
@@ -22801,11 +22844,17 @@ export const destinations: Destination[] = [
         title: 'צ׳יטוואן או אזור האוורסט',
         placeIds: ['npl-chitwan'],
         options: [
-          { label: 'צ׳יטוואן', placeIds: ['npl-chitwan'] },
-          { label: 'אזור האוורסט', placeIds: ['npl-sagarmatha', 'npl-everest'] },
+          {
+            label: 'צ׳יטוואן',
+            placeIds: ['npl-chitwan'],
+            notes: 'ספארי ג׳ונגל בשפלה, בג׳יפ, בקאנו או ברגל עם ריינג׳ר.',
+          },
+          {
+            label: 'אזור האוורסט',
+            placeIds: ['npl-sagarmatha', 'npl-everest'],
+            notes: 'טיסת תצפית לאוורסט. למי שיש שבועיים: טרק מחנה הבסיס מלוקלה.',
+          },
         ],
-        notes:
-          'בוחרים סיום: ספארי ג׳ונגל בצ׳יטוואן בשפלה, או טיסת תצפית לאוורסט - ולמי שיש שבועיים, טרק מחנה הבסיס מלוקלה.',
       },
     ],
     practical: {
@@ -23215,11 +23264,18 @@ export const destinations: Destination[] = [
         title: 'הרחבה: הא ג׳יאנג או פונג ניה',
         placeIds: ['vnm-hagiang'],
         options: [
-          { label: 'הא ג׳יאנג', placeIds: ['vnm-hagiang'] },
-          { label: 'פונג ניה', placeIds: ['vnm-phongnha'] },
+          {
+            label: 'הא ג׳יאנג',
+            placeIds: ['vnm-hagiang'],
+            notes: 'מסלול הטבעת של הא ג׳יאנג בצפון, 3-4 ימים.',
+          },
+          {
+            label: 'פונג ניה',
+            placeIds: ['vnm-phongnha'],
+            notes: 'טיסה דרומה למערות פונג ניה.',
+          },
         ],
-        notes:
-          'לבעלי זמן: מסלול הטבעת של הא ג׳יאנג בצפון (3-4 ימים), או טיסה דרומה למערות פונג ניה.',
+        notes: 'הרחבה למי שיש עוד זמן.',
       },
     ],
     practical: {
@@ -24077,11 +24133,18 @@ export const destinations: Destination[] = [
         title: 'צוקים - פרייקסטולן או טרולטונגה',
         placeIds: ['nor-preikestolen'],
         options: [
-          { label: 'פרייקסטולן', placeIds: ['nor-preikestolen'] },
-          { label: 'טרולטונגה', placeIds: ['nor-trolltunga', 'nor-latefossen'] },
+          {
+            label: 'פרייקסטולן',
+            placeIds: ['nor-preikestolen'],
+            notes: 'ההליכה לפרייקסטולן: כ-8 ק״מ, 3-4 שעות.',
+          },
+          {
+            label: 'טרולטונגה',
+            placeIds: ['nor-trolltunga', 'nor-latefossen'],
+            notes: 'ההליכה לטרולטונגה: יום שלם ותובעני, למי שבכושר.',
+          },
         ],
-        notes:
-          'בוחרים לפי כושר ומזג אוויר: פרייקסטולן (כ-8 ק"מ, 3-4 שעות) או טרולטונגה (יום שלם ותובעני). לצאת מוקדם ולבדוק תחזית.',
+        notes: 'לצאת מוקדם ולבדוק תחזית.',
       },
       {
         day: 5,
@@ -26457,12 +26520,22 @@ export const destinations: Destination[] = [
         title: 'טבע בקנסאי',
         placeIds: ['kyo-biwa'],
         options: [
-          { label: 'אגם ביווה', placeIds: ['kyo-biwa'] },
-          { label: 'אמאנוהאשידאטה', placeIds: ['kyo-amanohashidate'] },
-          { label: 'מפל נאצ׳י', placeIds: ['kyo-nachi'] },
+          {
+            label: 'אגם ביווה',
+            placeIds: ['kyo-biwa'],
+            notes: 'האגם ממש ממזרח לקיוטו, אז הנסיעה קצרה. חופים ושביל אופניים מסביב.',
+          },
+          {
+            label: 'אמאנוהאשידאטה',
+            placeIds: ['kyo-amanohashidate'],
+            notes: 'צפונה ללשון החול אמאנוהאשידאטה.',
+          },
+          {
+            label: 'מפל נאצ׳י',
+            placeIds: ['kyo-nachi'],
+            notes: 'יום ארוך דרומה: מפל נאצ׳י ושבילי קומאנו קודו.',
+          },
         ],
-        notes:
-          'בוחרים כיוון טבע: אגם ביווה הקרוב, לשון החול אמאנוהאשידאטה בצפון, או יום ארוך דרומה למפל נאצ׳י ולשבילי קומאנו קודו.',
       },
     ],
     practical: {
@@ -28813,11 +28886,17 @@ export const destinations: Destination[] = [
         title: 'פרחים או דרום המדינה',
         placeIds: ['ams-keukenhof', 'ams-haarlem'],
         options: [
-          { label: 'קויקנהוף והארלם', placeIds: ['ams-keukenhof', 'ams-haarlem'] },
-          { label: 'קינדרדייק', placeIds: ['ams-kinderdijk'] },
+          {
+            label: 'קויקנהוף והארלם',
+            placeIds: ['ams-keukenhof', 'ams-haarlem'],
+            notes: 'קויקנהוף פתוח רק בעונת הפריחה, אז בודקים תאריכים לפני. משם להארלם.',
+          },
+          {
+            label: 'קינדרדייק',
+            placeIds: ['ams-kinderdijk'],
+            notes: 'יום מלא דרומה לטחנות הרוח. עדיף ברכב שכור.',
+          },
         ],
-        notes:
-          'שני האתרים האלה הם בכיוונים שונים ובדרך כלל לא משלבים אותם באותו יום: קויקנהוף בעונת הפריחה בלבד, וקינדרדייק כיום מלא דרומה (עדיף ברכב שכור). לבחור לפי העונה.',
       },
     ],
     practical: {
@@ -33542,11 +33621,18 @@ export const destinations: Destination[] = [
         title: 'צפונה ללוי או לסארישלקה',
         placeIds: ['fla-levi'],
         options: [
-          { label: 'לוי', placeIds: ['fla-levi'] },
-          { label: 'סארישלקה', placeIds: ['fla-saariselka', 'fin-ivalo'] },
+          {
+            label: 'לוי',
+            placeIds: ['fla-levi'],
+            notes: 'לוי מתאימה למי שרוצה סקי ותשתית מלאה.',
+          },
+          {
+            label: 'סארישלקה',
+            placeIds: ['fla-saariselka', 'fin-ivalo'],
+            notes: 'בסארישלקה שקט, והסיכוי לזוהר צפוני טוב.',
+          },
         ],
-        notes:
-          'יום מעבר צפונה. לוי מתאים למי שרוצה סקי ותשתית מלאה, סארישלקה למי שמחפש שקט וסיכוי טוב יותר לזוהר צפוני. לא לנסות לעשות את שניהם באותו יום.',
+        notes: 'יום מעבר צפונה.',
       },
       {
         day: 5,
@@ -36245,12 +36331,18 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'פלמינגו',
-        notes:
-            'ריו לגרטוס אם אתם בצפון-מזרח, סלסטון אם חזרתם למרידה. אין טעם לעשות את שניהם, זו אותה חוויה משני צדי חצי האי.',
         placeIds: ['mx-rio-lagartos'],
         options: [
-          { label: 'ריו לגרטוס', placeIds: ['mx-rio-lagartos'] },
-          { label: 'סלסטון', placeIds: ['mx-celestun'] },
+          {
+            label: 'ריו לגרטוס',
+            placeIds: ['mx-rio-lagartos'],
+            notes: 'ריו לגרטוס מתאים למי שנמצא בצפון-מזרח חצי האי.',
+          },
+          {
+            label: 'סלסטון',
+            placeIds: ['mx-celestun'],
+            notes: 'סלסטון מתאים למי שחזר למרידה.',
+          },
         ],
       },
     ],
@@ -58263,10 +58355,18 @@ export const destinations: Destination[] = [
         title: 'הרחבה: טורטוגרו או קורקובדו',
         placeIds: ['cr-tortuguero'],
         options: [
-          { label: 'טורטוגרו', placeIds: ['cr-tortuguero'] },
-          { label: 'קורקובדו', placeIds: ['cri-osa-x', 'cr-corcovado'] },
+          {
+            label: 'טורטוגרו',
+            placeIds: ['cr-tortuguero'],
+            notes: 'טורטוגרו קל יחסית להגעה.',
+          },
+          {
+            label: 'קורקובדו',
+            placeIds: ['cri-osa-x', 'cr-corcovado'],
+            notes: 'קורקובדו פראי, ודורש מדריך והזמנה מראש.',
+          },
         ],
-        notes: 'שתי הרחבות שדורשות יומיים כל אחת ולא משתלבות באותו טיול קצר. טורטוגרו נגיש יותר, קורקובדו פראי יותר ודורש מדריך והזמנה מראש.',
+        notes: 'ההרחבה הזאת דורשת יומיים.',
       },
     ],
     practical: {
@@ -58685,10 +58785,20 @@ export const destinations: Destination[] = [
       },
       {
         day: 7,
-        title: 'דרומה לקנטינג',
-        placeIds: ['twn-tainan', 'tw-kaohsiung', 'tw-kenting'],
-        notes:
-          'יום ארוך דרומה. עצירה לאוכל ולמקדשים בטאינאן, רכבת לקאוסיונג, ומשם אוטובוס לקנטינג. מי שלא מחפש חופים יכול להישאר ללילה בטאינאן ולוותר על קנטינג.',
+        title: 'דרומה: טאינאן או קנטינג',
+        placeIds: ['twn-tainan', 'tw-kaohsiung'],
+        options: [
+          {
+            label: 'טאינאן',
+            placeIds: ['twn-tainan', 'tw-kaohsiung'],
+            notes: 'יורדים מההר לטאינאן, לאוכל ולמקדשים, ומשם קצר ברכבת לקאוסיונג. ישנים באחת משתי הערים.',
+          },
+          {
+            label: 'קנטינג',
+            placeIds: ['tw-kaohsiung', 'tw-kenting'],
+            notes: 'יום נסיעה ארוך: ברכבת לקאוסיונג ומשם אוטובוס לקנטינג, לחוף ולשוק הלילה. מתאים למי שיש לו עוד לילה בדרום.',
+          },
+        ],
       },
     ],
     practical: {
@@ -59383,10 +59493,17 @@ export const destinations: Destination[] = [
         title: 'מסיב פאינה מהצד המזרחי השקט',
         placeIds: ['cl-mirador-base-torres'],
         options: [
-          { label: 'תצפית בסיס המגדלים', placeIds: ['cl-mirador-base-torres'] },
-          { label: 'אגם סרמיינטו', placeIds: ['cl-cordillera-paine', 'cl-mirador-condor', 'cl-lago-sarmiento', 'cl-laguna-amarga'] },
+          {
+            label: 'תצפית בסיס המגדלים',
+            placeIds: ['cl-mirador-base-torres'],
+            notes: 'יוצאים לפני הזריחה למסלול הארוך אל תצפית בסיס המגדלים, כשמונה עד עשר שעות הלוך ושוב.',
+          },
+          {
+            label: 'אגם סרמיינטו',
+            placeIds: ['cl-cordillera-paine', 'cl-mirador-condor', 'cl-lago-sarmiento', 'cl-laguna-amarga'],
+            notes: 'יום קל באזור אגם סרמיינטו, בשוליים המזרחיים. שקט, עם סיכוי טוב לראות גואנקו ולפעמים גם פומה בשעות הבוקר המוקדמות.',
+          },
         ],
-        notes: 'מי שמסוגל לכך יוצא לפני הזריחה למסלול הארוך אל תצפית בסיס המגדלים, כשמונה עד עשר שעות הלוך ושוב. מי שמעדיף יום קל נוסע לאזור אגם סרמיינטו בשוליים המזרחיים, שקט בהרבה, עם סיכוי טוב לראות גואנקו ולעיתים גם פומה בשעות הבוקר המוקדמות.',
       },
     ],
     practical: {

@@ -206,6 +206,7 @@ function checkOptions(d, day, byId) {
     err(`${at}: placeIds must equal the first option, which is the default`);
   for (const o of day.options) {
     if (!o.label?.trim()) err(`${at}: an option has no label`);
+    if (!o.notes?.trim()) err(`${at}: option "${o.label}" has no notes`);
     if (!o.placeIds?.length) err(`${at}: option "${o.label}" has no stops`);
     for (const id of o.placeIds ?? []) {
       const p = byId.get(id);
