@@ -1,7 +1,9 @@
 import { countries } from '@/data/countries';
 import { destinations } from '@/data/destinations';
 import type { NamedPlaces } from '@/lib/server/firstDraft';
-import { tripNotices, travelNotice } from '@/lib/server/travelNotice';
+import { tokensOf } from '@/lib/server/plainText';
+import { normalizeName } from '@/lib/server/placeResolve';
+import { noticeWithoutAge, tripNotices, travelNotice } from '@/lib/server/travelNotice';
 import { BUILD_ANYWAY, OTHER_PLACE, SEVERE_SLUGS, confirmLevel4On, severeAmong } from '@/lib/severeWarnings';
 
 /**
@@ -13,6 +15,22 @@ type Message = { role: string; content: string };
 
 /** The next turn recognises a tap by this exact sentence before it */
 const QUESTION = 'לבנות לשם מסלול בכל זאת?';
+
+/*
+  The answer may be typed. Every word has to be one of these, so "yes, but Paris instead" is
+  read by the model and never taken as a yes to the warning.
+*/
+const words = (list: string) => new Set(list.split(' ').map(normalizeName));
+const YES = words('כן בטח סבבה יאללה קדימה מאשר מאשרת מאשרים אישור לבנות תבנה תבני תבנו בנה בנו בכל זאת אוקיי בסדר לי לנו את זה המסלול הטיול בבקשה אני אנחנו רוצה רוצים');
+const YES_CORE = words('כן בטח סבבה יאללה קדימה מאשר מאשרת מאשרים אישור לבנות תבנה תבני תבנו בנה בנו');
+const NO = words('לא תודה אז יעד אחר מקום משהו עזוב עזבי עזבו נוותר מוותר מוותרת מוותרים תציע תציעו לי לנו בעצם רוצה רוצים');
+const NO_CORE = words('לא אחר עזוב עזבי עזבו נוותר מוותר מוותרת מוותרים');
+const only = (text: string, all: Set<string>, core: Set<string>): boolean => {
+  const said = tokensOf(text);
+  return said.length > 0 && said.every((w) => all.has(w)) && said.some((w) => core.has(w));
+};
+const saysYes = (text: string) => only(text, YES, YES_CORE);
+const saysNo = (text: string) => only(text, NO, NO_CORE);
 
 /** Well known, covered, and offered only while they carry no warning of their own */
 const POPULAR = [
@@ -45,8 +63,8 @@ export function confirmedSevere(messages: Message[]): string[] {
   return messages.flatMap((m, i) => {
     const reply = messages[i + 1];
     if (m.role !== 'assistant' || !m.content.includes(QUESTION)) return [];
-    if (reply?.role !== 'user' || reply.content.trim() !== BUILD_ANYWAY) return [];
-    return SEVERE_SLUGS.filter((s) => m.content.includes(travelNotice(s) ?? '\0'));
+    if (reply?.role !== 'user' || !saysYes(reply.content)) return [];
+    return SEVERE_SLUGS.filter((s) => m.content.includes(noticeWithoutAge(s) ?? '\0'));
   });
 }
 
@@ -69,8 +87,12 @@ export function severeNamed(named: NamedPlaces, confirmed: string[]): string[] {
 /** They tapped "another place" under the question */
 export const wantsOtherPlace = (messages: Message[]): boolean =>
   confirmLevel4On() &&
-  messages[messages.length - 1]?.content.trim() === OTHER_PLACE &&
+  saysNo(messages[messages.length - 1]?.content ?? '') &&
   Boolean(messages[messages.length - 2]?.content.includes(QUESTION));
+
+/** This very message is the yes */
+export const justConfirmed = (messages: Message[]): boolean =>
+  confirmedSevere(messages.slice(-2)).length > 0;
 
 export const confirmedInstruction = (slugs: string[]): string =>
   `WARNING CONFIRMED - the traveller read the official travel warning and tapped "build anyway" for: ${slugs.join(', ')}. ` +

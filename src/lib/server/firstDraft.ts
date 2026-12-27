@@ -14,6 +14,7 @@ import {
   statesParty,
   statesTripLength,
 } from '@/lib/server/tripBrief';
+import { MAX_TRIP_DAYS, allKnown, isKnownWord, lengthOf, requestedDays, tokensOf } from '@/lib/server/plainText';
 import type { Trip } from '@/lib/trip/types';
 
 /**
@@ -70,6 +71,8 @@ const ALIASES: Record<string, { city?: string; country?: string }> = {
   'אנגליה': { country: 'united-kingdom' },
   'סקוטלנד': { city: 'edinburgh' },
   'טוסקנה': { city: 'florence' },
+  'תל אביב': { city: 'tel-aviv' },
+  'ים המלח': { city: 'dead-sea' },
   'קפריסינ': { country: 'cyprus' },
 };
 
@@ -91,15 +94,12 @@ const GENERIC = new Set(
   ].map(normalizeName),
 );
 
-const wordsOf = (text: string): string[] =>
-  (text ?? '')
-    .replace(/[-–—,/().:;!?\n]/g, ' ')
-    .split(/\s+/)
-    .map(normalizeName)
-    .filter(Boolean);
+const wordsOf = tokensOf;
 
 interface Phrase {
   words: string[];
+  /** A word that opens a compound name ("Tokyo and Mount Fuji"), and not one from inside it */
+  head?: true;
   city?: string;
   country?: string;
 }
@@ -115,12 +115,13 @@ function phrases() {
     if (words.length === 0 || words.join('').length < 3) return;
     whole.push({ words, ...target });
     if (!compound || words.length < 2) return;
-    for (const w of words) {
+    for (const [i, w] of words.entries()) {
       // "and Krabi" inside a name is how the traveller's "Krabi" is written there
       const bare = /^[וה]/.test(w) && w.length >= 5 ? [w, w.slice(1)] : [w];
       for (const form of bare) {
-        if (form.length < 4 || GENERIC.has(w) || GENERIC.has(form)) continue;
-        partial.set(form, [...(partial.get(form) ?? []), { words: [form], ...target }]);
+        // Nor a word that means something by itself: "in the spring" is not the second half of Tel Aviv
+        if (form.length < 4 || [w, form, form.replace(/^ה/, '')].some((x) => GENERIC.has(x)) || isKnownWord(form)) continue;
+        partial.set(form, [...(partial.get(form) ?? []), { words: [form], ...target, ...(i === 0 ? { head: true as const } : {}) }]);
       }
     }
   };
@@ -140,32 +141,57 @@ function phrases() {
   return phraseCache;
 }
 
-/** The catalog destinations named in one message, in the order they were written */
-export function namedPlaces(text: string): NamedPlaces {
-  const tokens = wordsOf(text).map((w) => nameForms(w));
+interface Hit {
+  at: number;
+  length: number;
+  city?: string;
+  country?: string;
+  /** What is written before the name: "to", "in", "and", "from", or nothing */
+  prefix: string;
+  /** Matched only a word from inside a longer name */
+  weak: boolean;
+}
+
+/** Every name in a message, with what is needed to tell how sure the reading is */
+function readPlaces(text: string): { named: NamedPlaces; hits: Hit[]; words: string[]; used: Set<number> } {
+  const words = wordsOf(text);
+  const tokens = words.map((w) => nameForms(w));
   const used = new Set<number>();
-  const hits: { at: number; city?: string; country?: string }[] = [];
+  const hits: Hit[] = [];
   const { whole, partial } = phrases();
+  const prefixOf = (i: number, name: string) => words[i].slice(0, Math.max(0, words[i].length - name.length));
 
   for (const p of whole) {
     for (let i = 0; i + p.words.length <= tokens.length; i++) {
       const fits = p.words.every(
-        (w, k) => (k === 0 ? tokens[i].includes(w) : tokens[i + k][0] === w) && !used.has(i + k),
+        (w, k) =>
+          // "To Tel Aviv" is written with a first word of three letters, too short for nameForms
+          (k === 0 ? tokens[i].includes(w) || (p.words.length > 1 && /^[לב]/.test(words[i]) && words[i].slice(1) === w) : tokens[i + k][0] === w) &&
+          !used.has(i + k),
       );
       if (!fits) continue;
       // A city-state is a city: Singapore, Malta
       const twin = whole.filter((q) => q.words.join(' ') === p.words.join(' '));
       const best = twin.find((q) => q.city) ?? p;
-      hits.push({ at: i, city: best.city, country: best.city ? undefined : best.country });
+      hits.push({
+        at: i,
+        length: p.words.length,
+        city: best.city,
+        country: best.city ? undefined : best.country,
+        prefix: prefixOf(i, p.words[0]),
+        weak: false,
+      });
       p.words.forEach((_, k) => used.add(i + k));
     }
   }
   // Before the parts of compound names: "the Balkans" is not the one Bulgarian range we cover
   const regions = Object.entries(REGIONS).flatMap(([name, list]) => {
-    const words = wordsOf(name);
-    const at = tokens.findIndex((_, i) => words.every((w, k) => !used.has(i + k) && tokens[i + k]?.includes(w)));
-    if (at >= 0) words.forEach((_, k) => used.add(at + k));
-    return at >= 0 ? list : [];
+    const regionWords = wordsOf(name);
+    const at = tokens.findIndex((_, i) => regionWords.every((w, k) => !used.has(i + k) && tokens[i + k]?.includes(w)));
+    if (at < 0) return [];
+    regionWords.forEach((_, k) => used.add(at + k));
+    hits.push({ at, length: regionWords.length, prefix: prefixOf(at, regionWords[0]), weak: false });
+    return list;
   });
   tokens.forEach((forms, i) => {
     if (used.has(i)) return;
@@ -173,7 +199,18 @@ export function namedPlaces(text: string): NamedPlaces {
     if (found.length === 0) return;
     used.add(i);
     const country = found.find((f) => f.country);
-    for (const f of country ? [country] : found) hits.push({ at: i, city: f.city, country: f.country });
+    const form = forms.find((f) => partial.has(f)) ?? forms[0];
+    const chosen = country ? [country] : found;
+    for (const f of chosen) {
+      hits.push({
+        at: i,
+        length: 1,
+        city: f.city,
+        country: f.country,
+        prefix: prefixOf(i, form),
+        weak: !f.head || chosen.length > 1,
+      });
+    }
   });
 
   hits.sort((a, b) => a.at - b.at);
@@ -184,9 +221,62 @@ export function namedPlaces(text: string): NamedPlaces {
   );
   // A country or city named beside its region says more than the region does
   if (regions.length > 0 && cities.length === 0 && named.length === 0) {
-    return { cities, countries: regions, region: true };
+    return { named: { cities, countries: regions, region: true }, hits, words, used };
   }
-  return { cities, countries: named };
+  return { named: { cities, countries: named }, hits, words, used };
+}
+
+/** The catalog destinations named in one message, in the order they were written */
+export const namedPlaces = (text: string): NamedPlaces => readPlaces(text).named;
+
+/** Words of wanting or of oneself, beside which a bare name may be a person: "I'm Sofia, I want a trip" */
+const PERSONAL = new Set(
+  'אני אנחנו רוצה רוצים רוצות בא לי לנו אשמח נשמח שלי שלנו היי הי שלום אהלן תודה חבר חברה'.split(' ').map(normalizeName),
+);
+
+/**
+ * Is it beyond doubt that this message asks for a trip to the places in it?
+ *
+ * Every other word must be one the server knows (`plainText.ts`), the name must be a
+ * whole name, and it must be written the way a destination is: "to Rome", "in Rome", or a
+ * bare "Rome 4 days" with nobody speaking about themselves next to it. Anything else, and
+ * it is the model that reads the sentence.
+ */
+export function unmistakable(text: string): boolean {
+  const length = lengthOf(text);
+  // "We have 5 days" states a length. "I have a friend in Rome" keeps its unknown word.
+  const plain = (length?.rest ?? text).replace(/(?<![א-ת])יש ל(?:נו|י)(?![א-ת])/, length ? ' ' : '$&');
+  const { hits, words, used } = readPlaces(plain);
+  if (hits.length === 0 || hits.length > 3 || hits.some((h) => h.weak)) return false;
+  if (statesTripLength(text) && !length) return false;
+  const others = words.filter((_, i) => !used.has(i));
+  if (!allKnown(others)) return false;
+  const first = hits[0];
+  const direction = /^ו?[לב]$/.test(first.prefix) || ['to', 'in'].includes(words[first.at - 1]);
+  if (hits.some((h) => !/^ו?[לבה]?$/.test(h.prefix))) return false;
+  if (direction) return true;
+  const latin = /^[a-z]/.test(words[first.at]);
+  return !others.some((w) => PERSONAL.has(w) || (latin && !/^\d+$/.test(w)));
+}
+
+/** What the server does with a conversation that has no trip yet */
+export type DraftDecision = 'order' | 'model' | 'none';
+
+/**
+ * `order`: build this. `model`: names were seen, and the model decides what they mean.
+ * `none`: no catalog name at all.
+ */
+export function draftDecision(messages: Message[]): DraftDecision {
+  const last = messages.length - 1;
+  for (let i = last; i >= 0; i--) {
+    if (messages[i].role !== 'user' || isEmpty(namedPlaces(messages[i].content))) continue;
+    if (!unmistakable(messages[i].content)) return 'model';
+    // Named earlier, so what they write now must be just as clear
+    const now = messages[last].content;
+    if (i < last && !allKnown(wordsOf(lengthOf(now)?.rest ?? now), true)) return 'model';
+    return 'order';
+  }
+  return 'none';
 }
 
 /**
@@ -445,17 +535,30 @@ export function firstDraftBlock(messages: Message[], trip: Trip | null): string 
     ].join('\n');
   }
   if (!wantsDraft(messages)) return '';
+  const sure = draftDecision(messages) === 'order';
+  const asked = messages.filter((m) => m.role === 'user').map((m) => requestedDays(m.content)).findLast((n) => n !== null) ?? null;
   const stated = statedBrief(messages, trip);
   const relaxed = wantsRelaxed(messages, trip);
   const pace = relaxed ? 'a relaxed pace, because of the small children' : 'a medium pace (3-4 stops a day)';
   const assumed = [stated.party ? '' : 'a couple', stated.pace ? '' : pace].filter(Boolean);
   const refused = refusedKinds(messages).map((k) => k.category);
   return [
-    `FIRST DRAFT - computed by the server. There is no trip yet, and the traveller named ${placeLabel(named)}.`,
-    '- Unless this message only asks for information, call create_trip_full NOW, in this response. Ask nothing first, and write no text with it.',
+    ...(sure
+      ? [
+          `FIRST DRAFT - computed by the server. There is no trip yet, and the traveller named ${placeLabel(named)}.`,
+          '- Unless this message only asks for information, call create_trip_full NOW, in this response. Ask nothing first, and write no text with it.',
+        ]
+      : [
+          `FIRST DRAFT - computed by the server. There is no trip yet. Catalog names that appear in the traveller's words: ${placeLabel(named)}.`,
+          '- The server does not know what these names mean here. One may be where they want to go, a place they ruled out, have already been to, live in or leave from, the name of a person, or an ordinary word. Read their own words and decide.',
+          '- When it is clear where they want to go: call create_trip_full NOW, in this response, for that place and no other, by the lines below. Ask nothing first, and write no text with it. A place they asked for that is not in the DATA goes in notIncluded.',
+          '- When it is not clear, or they only said where NOT to go: do not build. Ask one short question about where to go, offer two or three concrete destinations from the DATA that fit what they wrote, and call suggest_quick_replies with those names in this same response. Do not ask how long or who is travelling.',
+        ]),
     named.region ? '- That is a region. A route through two or three neighbouring countries of it is enough.' : '',
     stated.length
-      ? '- Length: the traveller stated it. Use exactly that.'
+      ? asked !== null && asked > MAX_TRIP_DAYS
+        ? `- Length: they asked for ${asked} days. One trip holds ${MAX_TRIP_DAYS} at most, so build ${MAX_TRIP_DAYS}, or as many full days as the places allow. The app tells them.`
+        : '- Length: the traveller stated it. Use exactly that.'
       : `- Length: not stated. Build ${defaultTripDays(named)} days.`,
     assumed.length > 0
       ? `- Not stated, so plan for ${assumed.join(' and ')}. These are working assumptions: do not store them with set_preferences.`
@@ -608,6 +711,15 @@ function namesFromMessages(raw: unknown, messages: Message[]): string[] {
     .slice(0, 3);
 }
 
+/** Fewer days than they asked for is said, with the reason. Empty when the length is right. */
+export function lengthNote(trip: Trip, messages: Message[]): string {
+  const asked = messages.filter((m) => m.role === 'user').map((m) => requestedDays(m.content)).findLast((n) => n !== null);
+  if (!asked || asked <= trip.days.length) return '';
+  return trip.days.length >= MAX_TRIP_DAYS
+    ? `ביקשתם ${daysText(asked)}. טיול אחד אצלי הוא עד ${MAX_TRIP_DAYS} ימים, אז בניתי ${MAX_TRIP_DAYS}.`
+    : `ביקשתם ${daysText(asked)}, אבל אין לי במאגר מספיק מקומות ליותר מ-${trip.days.length}.`;
+}
+
 /**
  * The whole reply to a plain build, from the trip itself. Every part is a fact the
  * server holds, so there is nothing here to get wrong and no model call to pay for.
@@ -626,12 +738,14 @@ export function draftSummary(trip: Trip, messages: Message[], notIncluded: unkno
     ? possiblePlaces(last).find((p) => trip.citySlugs.includes(p.slug))
     : undefined;
   const missing = namesFromMessages(notIncluded, messages);
+  const short = lengthNote(trip, messages);
   const placed = cities.flatMap((c) => c.places).filter((p) => stops.includes(p.id));
   // Said only when it is true of every place in the trip
   const without = refusedKinds(messages).filter((k) => !placed.some((p) => isRefused(p, [k])));
   return [
     typo ? `הבנתי שהתכוונתם ${hePrefix('ל', typo.label)}.` : '',
     `הנה טיוטה: ${daysText(trip.days.length)} ${where}, ${stops.length} עצירות.`,
+    short,
     without.length > 0 ? `בלי ${without.map((k) => k.label).join(' ובלי ')}, כמו שביקשתם.` : '',
     first && final && first !== final ? `פותחים עם ${first} ומסיימים עם ${final}.` : '',
     missing.length > 0 ? `ביקשתם גם ${missing.join(', ')}. את זה לא מצאתי במאגר שלנו, אז זה לא בטיול.` : '',
@@ -664,12 +778,18 @@ export function answersDraft(messages: Message[], trip: Trip | null): boolean {
   if (text.length > 80 || asksOnly(text)) return false;
   const named = namedPlaces(text);
   if (named.cities.some((s) => !trip.citySlugs.includes(s)) || named.countries.length > 0) return false;
-  return statesTripLength(text) || statesParty(text) || statesPace(text) || statesInterests(text);
+  return statesTripLength(text) || lengthOf(text) !== null || statesParty(text) || statesPace(text) || statesInterests(text);
 }
 
 export const DRAFT_ANSWER_INSTRUCTION =
   'DRAFT ANSWER - the traveller is answering the question the app put under the first draft. ' +
   'Call create_trip_full ONCE, with ALL the days of the updated plan: here it replaces the open trip. ' +
   'Keep the stops that still fit and change only what the answer calls for. Same cities, and the same number of days unless the answer is a number of days. ' +
-  'In the same response, set_preferences for what they said. No other tool: there is no second round, and small edits one by one are lost. ' +
+  'In the same response, set_preferences for what they said, and set_trip_dates if they gave dates. No other tool: there is no second round, and small edits one by one are lost. ' +
   'Write no text: the app writes the reply. No question.';
+
+/** The same answer in words the server does not fully understand: the model carries it out */
+export const DRAFT_ANSWER_FREE =
+  'DRAFT ANSWER - the traveller is answering, in their own words, the question the app put under the first draft. ' +
+  'Do everything they wrote, including what they do NOT want. create_trip_full replaces the open trip here and never adds a second one; send the whole updated plan in one call when more than one day changes. ' +
+  'Store with set_preferences only what they said they do want. Then one or two short sentences on what changed. If something cannot be done, say so. No question unless you cannot go on without the answer.';

@@ -20,6 +20,7 @@ import {
 } from '@/lib/server/chatMessages';
 import {
   DESTINATION_GATE_MESSAGE,
+  DRAFT_ANSWER_FREE,
   DRAFT_ANSWER_INSTRUCTION,
   DRAFT_RESULT_NOTE,
   FREE_CHAT_INSTRUCTION,
@@ -29,7 +30,9 @@ import {
   asksForTrip,
   asksOnly,
   destinationGiven,
+  draftDecision,
   draftFollowUp,
+  lengthNote,
   draftSummary,
   firstDraftBlock,
   statedBrief,
@@ -77,11 +80,14 @@ import { interestsOfConversation } from '@/lib/interests';
 import { exploreDestination, type ExploreScope } from '@/lib/explore/resolver';
 import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
 import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
-import { answerSummary, buttonWorks, settleAnswer } from '@/lib/server/draftAnswer';
-import { BUILD_ANYWAY, severeAmong } from '@/lib/severeWarnings';
+import { isPlainAnswer } from '@/lib/server/plainText';
+import { statesTripLength } from '@/lib/server/tripBrief';
+import { answerSummary, buttonWorks, draftFromCatalog, salvagePlan, settleAnswer } from '@/lib/server/draftAnswer';
+import { severeAmong } from '@/lib/severeWarnings';
 import {
   confirmedInstruction,
   confirmedSevere,
+  justConfirmed,
   safeAlternatives,
   severeNamed,
   severeQuestion,
@@ -644,6 +650,9 @@ async function runClaudeTurn(
   return { blocks, stopReason, text, usage, model };
 }
 
+/** The visitor closed the page, so no further call is worth paying for */
+class ClientGone extends Error {}
+
 /** The agent loop: model calls <-> tool execution on a copy of the trip, until a text reply */
 async function runAgent(
   messages: ChatMessage[],
@@ -655,6 +664,8 @@ async function runAgent(
   caller: Caller,
   /** The message came from /ask, where a trip is built only on request */
   freeChat: boolean,
+  /** The browser is no longer listening */
+  isGone: () => boolean,
 ): Promise<void> {
   let working = clientTrip;
   /**
@@ -807,7 +818,9 @@ async function runAgent(
   const firstBuild = (working?.days.length ?? 0) === 0;
   /** A draft is expected this turn: a place was named, and this is not a question about it */
   const onlyTalking = freeChat && firstBuild && !asksForTrip(messages);
-  const draftExpected = firstBuild && !onlyTalking && wantsDraft(messages);
+  /** `order`: the server is sure of the place. `model`: it only saw names, and the model reads the sentence. */
+  const decision = firstBuild && !onlyTalking && wantsDraft(messages) ? draftDecision(messages) : 'none';
+  const draftExpected = decision !== 'none';
   let draftBuilt = false;
 
   /*
@@ -821,7 +834,7 @@ async function runAgent(
     send({ type: 'quickReplies', replies: safeAlternatives() });
     return;
   }
-  const severeFirst = draftExpected ? severeNamed(conversationPlaces(messages), confirmed) : [];
+  const severeFirst = decision === 'order' ? severeNamed(conversationPlaces(messages), confirmed) : [];
   if (severeFirst.length > 0) {
     const question = severeQuestion(severeFirst);
     send({ type: 'text', text: question.text });
@@ -933,6 +946,8 @@ async function runAgent(
     : { light: false, reason: 'ניתוב כבוי' };
   /** The reply to the question under the draft: it changes that trip, never opens another */
   const draftAnswer = !route.light && answersDraft(messages, clientTrip);
+  /** Every word of it is one the server knows, so the server can guarantee the result by itself */
+  const plainAnswer = draftAnswer && isPlainAnswer(lastUser, statesTripLength(lastUser));
 
   /*
     ---------- Two decisions the server computes, not the model ----------
@@ -953,8 +968,8 @@ async function runAgent(
     verdictBlock(nameVerdicts),
     correction.correction ? CORRECTION_INSTRUCTION : '',
     onlyTalking ? FREE_CHAT_INSTRUCTION : firstBuild ? firstDraftBlock(messages, working) : '',
-    draftAnswer ? DRAFT_ANSWER_INSTRUCTION : '',
-    confirmed.length > 0 && lastUser.trim() === BUILD_ANYWAY ? confirmedInstruction(confirmed) : '',
+    plainAnswer ? DRAFT_ANSWER_INSTRUCTION : draftAnswer ? DRAFT_ANSWER_FREE : '',
+    justConfirmed(messages) ? confirmedInstruction(confirmed) : '',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -1075,6 +1090,16 @@ async function runAgent(
     suppressActions = true;
   };
 
+  /**
+   * How many times the model may be called for this message. A real first build is one or
+   * two calls, three with a place to explore, and an edit is two; a model that kept repeating a
+   * refused call used to get sixteen.
+   */
+  const maxCalls = firstBuild ? 5 : draftAnswer ? 4 : 8;
+  /** The calls ran out, or the model stopped answering, before the turn was finished */
+  let cutShort = false;
+  let failedBuilds = 0;
+
   const runLoop = async () => {
   if (!light) await ensureLookup();
   /*
@@ -1093,7 +1118,8 @@ async function runAgent(
   const serverContext = legacyLayout
     ? ''
     : serverContextText([light ? '' : lookupNote, tripBlock(working), serverVerdicts]);
-  for (let iter = 0; iter < 16; iter++) {
+  for (let iter = 0; iter < maxCalls; iter++) {
+    if (isGone()) throw new ClientGone();
     // Re-read on every iteration: `working` changes during the turn.
     const kosherOk = kosherAllowed(working, messages, kosherHint);
     // Same principle: `set_preferences` can turn kashrut on mid-turn, so the
@@ -1149,8 +1175,10 @@ async function runAgent(
       serverContext,
       legacy: legacyLayout,
     });
-    holding = !light && ((draftExpected && iter === 0) || (draftAnswer && iter === 0));
-    const turn = await runClaudeTurn(
+    holding = !light && ((draftExpected && iter === 0) || (plainAnswer && iter === 0));
+    let turn: Awaited<ReturnType<typeof runClaudeTurn>>;
+    let streamed = false;
+    const callModel = () => runClaudeTurn(
       {
         model: light
           ? fastModel()
@@ -1160,12 +1188,35 @@ async function runAgent(
         system: prompt.system,
         messages: prompt.messages,
       },
-      outSend,
+      (e) => {
+        if (e.type === 'text') streamed = true;
+        outSend(e);
+      },
       full.length > 0,
       iter,
       guardAllow,
       searchesShown > 0,
     );
+    try {
+      turn = await callModel();
+    } catch (err) {
+      /*
+        Overload in the middle of a turn. The whole turn used to start over, and since a
+        rebuilt trip gets a new id the visitor was left with two trips. So this one call is
+        tried again, and if it fails too, the trip that is already on the screen stands and
+        the reply is written from it. Nothing was changed yet: the caller decides.
+      */
+      if (light || !toolBuiltSomething) throw err;
+      console.error('[chat] call failed after the trip was changed', err);
+      const again = !streamed && isTransient(err) ? await callModel().catch(() => null) : null;
+      if (!again) {
+        holding = false;
+        held.length = 0;
+        cutShort = true;
+        break;
+      }
+      turn = again;
+    }
     /*
       A search is only known after the fact (server_tool_use in usage, see
       runClaudeTurn), so it is flattened here once before it feeds both the units
@@ -1213,6 +1264,7 @@ async function runAgent(
     if (meter.usd > MAX_TURN_USD) {
       console.warn(`[budget] turn aborted at $${meter.usd.toFixed(3)} (iter ${iter})`);
       releaseHeld();
+      cutShort = turn.stopReason === 'tool_use';
       break;
     }
     if (light) {
@@ -1222,7 +1274,7 @@ async function runAgent(
 
     if (turn.stopReason !== 'tool_use') {
       // No tool, or a call cut off in the middle. One round is what this turn gets.
-      if (draftAnswer && clientTrip) {
+      if (plainAnswer && clientTrip) {
         // Words are kept only when the message asked for some
         if (asksForMore(lastUser)) releaseHeld();
         finishAnswer(clientTrip);
@@ -1521,6 +1573,16 @@ async function runAgent(
             correction.correction || draftAnswer,
             kosherHint,
           );
+          /*
+            A plan with a place used twice, an id that does not exist or a 22nd day is
+            refused whole, and a model that repeats it builds nothing. What is good in it is
+            built when little is lost, or when it was refused once already.
+          */
+          if (!out.ok && firstBuild && block.name === 'create_trip_full') {
+            const saved = salvagePlan(input, explored, ++failedBuilds > 1);
+            const again = saved && executeAgentTool(working, block.name, saved, explored, null, false, kosherHint);
+            if (again && again.ok && again.trip) out = again;
+          }
           // The interpretation is handed to the model along with the success, so it can state it to the traveller
           if (out.ok && gate.note) out = { ...out, message: out.message + gate.note };
           // What they refused and the pace they need hold in the plan itself, not only in the prompt
@@ -1609,7 +1671,7 @@ async function runAgent(
       when the message also asked something that needs words. A refused edit or a long
       walk between two stops used to send it back for more, with no limit.
     */
-    if (draftAnswer && clientTrip && (iter >= 1 || !asksForMore(lastUser))) {
+    if (plainAnswer && clientTrip && (iter >= 1 || !asksForMore(lastUser))) {
       if (iter >= 1) releaseHeld();
       finishAnswer(clientTrip);
       break;
@@ -1687,6 +1749,7 @@ async function runAgent(
       (b) => b.type === 'text' || b.name === 'suggest_quick_replies',
     );
     if (onlyChips && quickReplies && full.trim().length > 0) break;
+    if (iter + 1 >= maxCalls) cutShort = true;
   }
   };
 
@@ -1763,6 +1826,38 @@ async function runAgent(
         }
       }
     }
+  }
+
+  /*
+    ---------- The turn was cut short ----------
+
+    Out of calls, over the cost ceiling, or the API failed after a tool had run. The trip
+    on the screen is a valid one, and what the visitor reads says what really happened.
+  */
+  if (cutShort) {
+    console.warn(`[chat] turn cut short build=${firstBuild} changed=${toolBuiltSomething}`);
+    if (firstBuild && !working?.days.length && decision === 'order') {
+      // They named a place we cover, so there is a route of ours to start from
+      const ours = draftFromCatalog(conversationPlaces(messages), messages, kosherHint);
+      if (ours) {
+        working = ours;
+        touched = draftBuilt = true;
+        announce(ours);
+        send({ type: 'trip', trip: ours, actions: [] });
+      }
+    }
+    const text =
+      firstBuild && working?.days.length
+        ? draftSummary(working, messages, [])
+        : firstBuild
+          ? 'לא הצלחתי לבנות את הטיול הזה. לאן תרצו לטוס?'
+          : toolBuiltSomething
+            ? `${actions.join(' · ')}\n\nעצרתי כאן, ומה שכבר השתנה שמור בטיול. אם חסר משהו, כתבו לי מה.`
+            : 'לא הצלחתי לעשות את השינוי הזה, והטיול נשאר כמו שהיה. אפשר לכתוב לי את זה אחרת, למשל יום אחד בכל פעם.';
+    if (firstBuild && !working?.days.length) quickReplies = safeAlternatives();
+    if (toolBuiltSomething) suppressActions = true;
+    send({ type: 'text', text: `${full.trim() ? '\n\n' : ''}${text}` });
+    full += text;
   }
 
   /*
@@ -1843,7 +1938,8 @@ async function runAgent(
       : null;
   if (followUp) {
     const asked = full.includes('?');
-    const text = [followUp.assumptions, asked ? '' : followUp.question].filter(Boolean).join(' ');
+    const note = working ? lengthNote(working, messages) : '';
+    const text = [note && !full.includes(note) ? note : '', followUp.assumptions, asked ? '' : followUp.question].filter(Boolean).join(' ');
     if (text) {
       send({ type: 'text', text: `\n\n${text}` });
       full += `\n\n${text}`;
@@ -2181,11 +2277,19 @@ export async function POST(request: Request) {
   const last = messages[messages.length - 1]?.content ?? '';
   const encoder = new TextEncoder();
 
+  /** The visitor closed or refreshed the page: finish the call that is running, and make no other */
+  let gone = false;
   const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      gone = true;
+    },
     async start(controller) {
       let emitted = false;
+      const isGone = () => gone || request.signal.aborted;
       const send: Send = (event) => {
-        if (event.type === 'text') emitted = true;
+        // A trip that went out counts too: starting over would add a second one
+        if (event.type === 'text' || event.type === 'trip') emitted = true;
+        if (isGone()) return;
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       };
 
@@ -2195,8 +2299,12 @@ export async function POST(request: Request) {
       if (process.env.ANTHROPIC_API_KEY && (await agentEnabled())) {
         const meter = { units: 0, usd: 0 };
         try {
-          await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller, freeChat);
+          await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller, freeChat, isGone);
         } catch (err) {
+          if (err instanceof ClientGone || isGone()) {
+            console.log('[chat] the visitor left, turn stopped');
+            return;
+          }
           // Must not be silenced: without this log there is no way to know what failed in production
           console.error('[chat] agent turn failed', err);
           /*
@@ -2220,7 +2328,7 @@ export async function POST(request: Request) {
           let recovered = false;
           if (!emitted && isTransient(err)) {
             try {
-              await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller, freeChat);
+              await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller, freeChat, isGone);
               recovered = true;
             } catch (retryErr) {
               console.error('[chat] agent retry failed', retryErr);
@@ -2255,7 +2363,7 @@ export async function POST(request: Request) {
         sendRuleBased(last, send);
       }
       send({ type: 'done' });
-      controller.close();
+      if (!isGone()) controller.close();
     },
   });
 

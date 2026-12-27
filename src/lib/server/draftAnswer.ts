@@ -1,8 +1,11 @@
 import { destinations } from '@/data/destinations';
 import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
-import { daysText, listHe, refusedKinds, isRefused, tidyDraft, wantsRelaxed } from '@/lib/server/firstDraft';
-import { statedPace } from '@/lib/server/tripBrief';
-import { targetTagsFromPreferences } from '@/lib/trip/generate';
+import { defaultTripDays, daysText, listHe, refusedKinds, isRefused, tidyDraft, wantsRelaxed } from '@/lib/server/firstDraft';
+import type { NamedPlaces } from '@/lib/server/firstDraft';
+import { statedPace, statesTripLength } from '@/lib/server/tripBrief';
+import { MAX_TRIP_DAYS, isPlainAnswer, requestedDays } from '@/lib/server/plainText';
+import { addDays } from '@/lib/trip/dates';
+import { openTemplate, targetTagsFromPreferences } from '@/lib/trip/generate';
 import { newId } from '@/lib/trip/types';
 import type { Trip, TripDay, TripPreferences } from '@/lib/trip/types';
 import type { Destination, Place } from '@/lib/types';
@@ -21,29 +24,9 @@ import type { Destination, Place } from '@/lib/types';
 type Message = { role: string; content: string };
 const lastText = (messages: Message[]) => messages[messages.length - 1]?.content ?? '';
 
-/** The number of days a short answer asks for; null when it is not about length */
-export function requestedDays(text: string): number | null {
-  const t = (text ?? '').trim();
-  if (/עוד|פחות|להוסיף|להוריד/.test(t)) return null;
-  const n = /^(\d{1,2})$/.exec(t) ?? /(\d{1,2})\s*(?:ימים|יום|לילות)/.exec(t);
-  const weeks = /(\d)\s*שבועות/.exec(t);
-  const days = weeks
-    ? Number(weeks[1]) * 7
-    : n
-      ? Number(n[1])
-      : /שבועיים/.test(t)
-        ? 14
-        : /יומיים/.test(t)
-          ? 2
-          : /יום אחד/.test(t)
-            ? 1
-            : /(?<![א-ת])שבוע(?![א-ת])/.test(t)
-              ? 7
-              : 0;
-  return days >= 1 && days <= 21 ? days : null;
-}
-
 function preferencesFrom(text: string, had: TripPreferences | undefined): TripPreferences {
+  // "A couple without children" is not a family: only an answer with no unknown word is stored here
+  if (!isPlainAnswer(text, statesTripLength(text))) return { ...had };
   const party = /משפח|ילד|תינוק/.test(text)
     ? 'family'
     : /(?<![א-ת])לבד(?![א-ת])|סולו/.test(text)
@@ -74,6 +57,7 @@ const sameStops = (a: Trip, b: Trip): boolean =>
 
 /** Which places answer this message. Null when it is not about a kind of place. */
 function kindWanted(text: string): ((p: Place) => boolean) | null {
+  if (!isPlainAnswer(text, statesTripLength(text))) return null;
   const tests: ((p: Place) => boolean)[] = [];
   const tagged = (p: Place, ...tags: string[]) => (p.tags ?? []).some((t) => tags.includes(t));
   if (/אוכל|קולינר|מסעד/.test(text)) {
@@ -100,8 +84,8 @@ const NEARBY_KM = 5;
 
 /** Did the trip change the way this answer asks? Any change will do for an answer about nothing we know. */
 function answered(before: Trip, after: Trip, text: string, placeOf: (id: string) => Place | undefined): boolean {
-  const days = requestedDays(text);
-  if (days !== null) return after.days.length === days;
+  const days = requestedDays(text, before.days.length);
+  if (days !== null) return after.days.length === Math.min(days, MAX_TRIP_DAYS);
   const had = before.days.flatMap((d) => d.placeIds);
   const has = after.days.flatMap((d) => d.placeIds);
   const pace = statedPace(text);
@@ -130,7 +114,7 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
   const preferences = preferencesFrom(text, (got ?? before).preferences);
   const kosher = preferences.kosher === true;
   const relaxed = wantsRelaxed(messages, got ?? before);
-  const target = requestedDays(text) ?? before.days.length;
+  const target = Math.min(requestedDays(text, before.days.length) ?? before.days.length, MAX_TRIP_DAYS);
   const counted = (ids: string[]) => ids.filter((id) => !isKosher(placeOf(id)?.category ?? 'attraction')).length;
 
   const spare = (days: TripDay[], slug: string): Place[] => {
@@ -255,7 +239,9 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
   };
 
   const finish = (from: Trip, days: TripDay[]): Trip => {
-    const next = { ...from, id: before.id, createdAt: before.createdAt, days, preferences };
+    // Dates follow the length, or the trip would end on a day it does not have
+    const endDate = from.startDate && days.length !== before.days.length ? addDays(from.startDate, days.length - 1) : null;
+    const next = { ...from, ...(endDate ? { endDate } : {}), id: before.id, createdAt: before.createdAt, days, preferences };
     const cities = [...new Set(days.map((d) => d.citySlug))];
     return tidyDraft(cities.join() === from.citySlugs.join() ? next : { ...next, citySlugs: cities }, messages, explored);
   };
@@ -289,6 +275,45 @@ export function buttonWorks(trip: Trip, messages: Message[], reply: string, expl
   return answered(trip, settleAnswer(trip, null, said, explored), reply, (id) => places.get(id));
 }
 
+/**
+ * What can be built from a refused plan: known cities, known places, each once, and as
+ * many days as a trip holds. Null when too much would be lost and the model has another try.
+ */
+export function salvagePlan(
+  input: Record<string, unknown>,
+  explored: Destination[],
+  lastChance: boolean,
+): Record<string, unknown> | null {
+  const cityOf = cityIn(explored);
+  const plans = (Array.isArray(input.dayPlans) ? input.dayPlans : []) as { citySlug?: unknown; placeIds?: unknown }[];
+  const used = new Set<string>();
+  let lost = 0;
+  let all = 0;
+  const dayPlans = plans.slice(0, MAX_TRIP_DAYS).flatMap((d) => {
+    const city = cityOf(String(d?.citySlug ?? ''));
+    const ids = (Array.isArray(d?.placeIds) ? d.placeIds : []).map(String);
+    all += ids.length;
+    const good = ids.filter((id) => city?.places.some((p) => p.id === id) && !used.has(id));
+    good.forEach((id) => used.add(id));
+    lost += ids.length - good.length;
+    return city && good.length > 0 ? [{ ...d, placeIds: good }] : [];
+  });
+  if (dayPlans.length === 0 || (!lastChance && lost > all / 4)) return null;
+  return { ...input, name: typeof input.name === 'string' && input.name.trim() ? input.name : 'הטיול שלי', dayPlans };
+}
+
+/** Our own written route for the one city they named, at the length they asked for */
+export function draftFromCatalog(named: NamedPlaces, messages: Message[], kosher: boolean): Trip | null {
+  const city = named.cities.length === 1 && named.countries.length === 0 ? cityIn([])(named.cities[0]) : undefined;
+  if (!city) return null;
+  const asked = messages.filter((m) => m.role === 'user').map((m) => requestedDays(m.content)).findLast((n) => n !== null);
+  const days = Math.min(asked ?? defaultTripDays(named), MAX_TRIP_DAYS);
+  const start = openTemplate(city, { kosher, days });
+  if (start.days.length === 0) return null;
+  const fitted = settleAnswer(start, null, [...messages, { role: 'user', content: String(days) }]);
+  return tidyDraft(fitted, messages);
+}
+
 /** What changed, from the two trips. When nothing did, it says that. */
 export function answerSummary(before: Trip, after: Trip, messages: Message[], explored: Destination[] = []): string {
   const all = [...before.citySlugs, ...after.citySlugs, ...before.days.map((d) => d.citySlug)].flatMap(
@@ -301,11 +326,13 @@ export function answerSummary(before: Trip, after: Trip, messages: Message[], ex
   const removed = names(had.filter((id) => !has.includes(id)));
   const some = (list: string[]) =>
     list.length > 4 ? `${list.slice(0, 3).join(', ')} ועוד ${list.length - 3}` : listHe(list);
-  const asked = requestedDays(lastText(messages));
+  const asked = requestedDays(lastText(messages), before.days.length);
   const lines = [
     after.days.length !== before.days.length ? `עכשיו הטיול הוא ${daysText(after.days.length)}.` : '',
     asked !== null && asked > after.days.length
-      ? `ביקשתם ${daysText(asked)}, אבל אין לי במאגר מספיק מקומות ליותר מזה.`
+      ? after.days.length >= MAX_TRIP_DAYS
+        ? `ביקשתם ${daysText(asked)}, וטיול אחד אצלי הוא עד ${MAX_TRIP_DAYS} ימים.`
+        : `ביקשתם ${daysText(asked)}, אבל אין לי במאגר מספיק מקומות ליותר מזה.`
       : '',
     added.length > 0 ? `הוספתי את ${some(added)}.` : '',
     removed.length > 0
