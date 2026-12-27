@@ -3,12 +3,8 @@ import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
 import { asksForMore, defaultTripDays, daysText, listHe, refusedKinds, isRefused, tidyDraft, wantsRelaxed } from '@/lib/server/firstDraft';
 import type { NamedPlaces } from '@/lib/server/firstDraft';
 import { statedPace, statesTripLength } from '@/lib/server/tripBrief';
-<<<<<<< HEAD
-import { MAX_TRIP_DAYS, isPlainAnswer, rangeNote, requestedDays } from '@/lib/server/plainText';
-import { mixesOptions, withOptionNote } from '@/lib/trip/dayOptions';
-=======
 import { MAX_TRIP_DAYS, isPlainAnswer, rangeNote, requestedDays, withoutRefusals } from '@/lib/server/plainText';
->>>>>>> feat/draft-first
+import { mixesOptions, withOptionNote } from '@/lib/trip/dayOptions';
 import { closedOnDay } from '@/lib/trip/closedDays';
 import { datesFollowDays, formatHebrewRange } from '@/lib/trip/dates';
 import { openTemplate, targetTagsFromPreferences } from '@/lib/trip/generate';
@@ -271,13 +267,8 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
 
   const finish = (from: Trip, days: TripDay[]): Trip => {
     // Dates follow the length, or the trip would end on a day it does not have
-<<<<<<< HEAD
-    const endDate = from.startDate && days.length !== before.days.length ? addDays(from.startDate, days.length - 1) : null;
     const noted = days.map((d) => withOptionNote(d, cityOf(d.citySlug)));
-    const next = { ...from, ...(endDate ? { endDate } : {}), id: before.id, createdAt: before.createdAt, days: noted, preferences };
-=======
-    const next = datesFollowDays(before, { ...from, id: before.id, createdAt: before.createdAt, days, preferences });
->>>>>>> feat/draft-first
+    const next = datesFollowDays(before, { ...from, id: before.id, createdAt: before.createdAt, days: noted, preferences });
     const cities = [...new Set(days.map((d) => d.citySlug))];
     return tidyDraft(cities.join() === from.citySlugs.join() ? next : { ...next, citySlugs: cities }, messages, explored);
   };
