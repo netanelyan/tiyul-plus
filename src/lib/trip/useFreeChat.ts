@@ -14,13 +14,12 @@ import type { TripChat } from './useTripChat';
 
 /**
  * Free conversation - `/ask`, with no trip. The same agent, the same honesty
- * rules, the same quotas (identical to `/api/chat` in every parameter - see
- * route.ts, there is no branch there that depends on a trip existing), except
- * that it **never sends an existing trip to the server**: `trip: null` on
+ * rules, the same quotas, with two differences: `freeChat: true` tells the
+ * server that a named place is not yet a request for a trip (elsewhere the first
+ * message is drafted at once, see `firstDraft.ts`), and it **never sends an existing trip to the server**: `trip: null` on
  * every request, for the whole conversation. The agent answers, recommends,
  * explores - and creates nothing, until the user asks for a trip explicitly
- * or accepts its offer (see SYSTEM_PROMPT, "CREATING THE FIRST TRIP NEEDS A
- * CLEAR YES").
+ * or accepts its offer (see `asksForTrip`).
  *
  * **What happens when a trip IS created, the moment the user asks or
  * approves.** The `trip` event from the server is caught, the whole
@@ -107,6 +106,7 @@ export function useFreeChat(): FreeChat {
           // existing trip in this request - that is what guarantees the agent
           // is not "editing" something we never saw it create.
           trip: null,
+          freeChat: true,
           explored: exploredRef.current.length > 0 ? exploredRef.current : undefined,
         }),
       });

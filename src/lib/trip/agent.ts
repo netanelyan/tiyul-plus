@@ -638,7 +638,7 @@ const PREF_LABELS: Record<keyof TripPreferences, string> = {
 function filterKosherUnlessOptedIn(
   ids: string[],
   destSlug: string,
-  trip: Trip | null,
+  trip: Pick<Trip, 'preferences'> | null,
 ): { ids: string[]; dropped: string[]; mode: 'not-opted-in' | 'kosher-only' } {
   const optedIn = trip?.preferences?.kosher === true;
   const mode = optedIn ? 'kosher-only' : 'not-opted-in';
@@ -757,6 +757,12 @@ export function executeAgentTool(
    * client adds instead of replacing.
    */
   isCorrection = false,
+  /**
+   * The traveler's own kosher toggle was on before a trip existed. Without it the
+   * first build ran as "did not opt in": the kosher places were stripped, and the
+   * preference was stored only afterwards, on a plan that no longer had any.
+   */
+  kosherChosen = false,
 ): AgentToolResult {
   sessionExplored = exploredDestinations;
   switch (name) {
@@ -792,6 +798,7 @@ export function executeAgentTool(
       const used = new Set<string>();
       const days: TripDay[] = [];
       const errors: string[] = [];
+      const kosherPrefs = kosherChosen ? { preferences: { ...trip?.preferences, kosher: true } } : null;
       const droppedKosher: string[] = [];
       let dropMode: 'not-opted-in' | 'kosher-only' = 'not-opted-in';
       plans.forEach((raw, i) => {
@@ -803,7 +810,7 @@ export function executeAgentTool(
         }
         const requested = [...new Set((Array.isArray(dp.placeIds) ? dp.placeIds : []).map(String))];
         // kosher only by explicit choice - otherwise filtered here, before all the other checks
-        const gated = filterKosherUnlessOptedIn(requested, dest.slug, trip);
+        const gated = filterKosherUnlessOptedIn(requested, dest.slug, kosherPrefs ?? trip);
         droppedKosher.push(...gated.dropped);
         dropMode = gated.mode;
         const ids = gated.ids;
@@ -840,6 +847,7 @@ export function executeAgentTool(
       const replacing = isCorrection && trip ? trip : null;
       const next: Trip = {
         ...(replacing ?? {}),
+        ...(kosherChosen ? { preferences: { ...replacing?.preferences, kosher: true } } : {}),
         id: replacing?.id ?? newId(),
         name: tripName,
         citySlugs: [...new Set(days.map((d) => d.citySlug))],
@@ -871,7 +879,7 @@ export function executeAgentTool(
       return {
         trip: next,
         ok: true,
-        message: `${built}: ${days.length} ימים, ${totalStops} עצירות.${kosherNote}${emptyNote}${replacing ? ' זה תור של תיקון, ולכן הטיול הקיים עודכן במקומו ולא נוצר טיול שני. אמור למטייל שתיקנת את הטיול הקיים, לא שיצרת חדש.' : ''}${routeSummary(days)}${PROSE_DISCIPLINE}`,
+        message: `${built}: ${days.length} ימים, ${totalStops} עצירות.${kosherNote}${emptyNote}${replacing ? ' הטיול הקיים עודכן במקומו ולא נוצר טיול שני. אמור למטייל שעדכנת את הטיול הקיים, לא שיצרת חדש.' : ''}${routeSummary(days)}${PROSE_DISCIPLINE}`,
         action: replacing
           ? `עדכנתי את הטיול: "${tripName}" (${days.length} ימים, ${totalStops} עצירות)`
           : `יצרתי טיול חדש: "${tripName}" (${days.length} ימים, ${totalStops} עצירות)`,

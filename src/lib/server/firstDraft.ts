@@ -1,0 +1,513 @@
+import { countries } from '@/data/countries';
+import { hePrefix } from '@/lib/hebrew';
+import { destinations } from '@/data/destinations';
+import { WORLD_COUNTRIES } from '@/data/worldCountries';
+import { nameForms, normalizeName, resolveMessage } from '@/lib/server/placeResolve';
+import {
+  conversationStates,
+  statesInterests,
+  statesPace,
+  statesParty,
+  statesTripLength,
+} from '@/lib/server/tripBrief';
+import type { Trip } from '@/lib/trip/types';
+
+/**
+ * ---------- A first draft at once, the question afterwards (2026-12-27) ----------
+ *
+ * From 2026-08-18 the agent refused to build until it knew how long the trip was
+ * and who was coming. That was a deliberate decision of Netanel's, made after a
+ * 4-day trip nobody had asked for. The owner has now reversed it: a
+ * visitor who typed "3 days in Rome" got a question where a trip should have been.
+ *
+ * What was wrong with those four days was that they were **silent**. So the draft
+ * is built on defaults, and the defaults are said out loud, right under the answer,
+ * with one question whose buttons change the same trip.
+ *
+ * The parts that must be right are written here and not by the model: how many
+ * days to use, which assumptions were made, the question, its buttons. The model
+ * picks the places and writes a sentence about them. That also keeps the turn at
+ * two calls: it has no reason to call `suggest_quick_replies` in a round of its own.
+ *
+ * Kashrut and Shabbat are not mentioned anywhere in this file, on purpose: they are
+ * the traveller's own toggles, never an assumption and never a question.
+ */
+
+type Message = { role: string; content: string };
+
+const citySlugsBySlug = new Map(destinations.map((d) => [d.slug, d]));
+
+/* ------------------------------------------------------------------ *
+ * Which destinations did the traveller name?
+ * ------------------------------------------------------------------ */
+
+export interface NamedPlaces {
+  cities: string[];
+  /** Countries named without any of their cities */
+  countries: string[];
+}
+
+/** What people call a place, where the catalog calls it something else */
+const ALIASES: Record<string, { city?: string; country?: string }> = {
+  'ארהב': { country: 'usa' },
+  'אנגליה': { country: 'united-kingdom' },
+  'סקוטלנד': { city: 'edinburgh' },
+  'טוסקנה': { city: 'florence' },
+  'קפריסינ': { country: 'cyprus' },
+};
+
+/**
+ * Words inside a compound catalog name ("the Tatra mountains", "north Albania")
+ * that say nothing about which place it is. Without this list "a trip up north"
+ * would be a trip to Albania.
+ */
+const GENERIC = new Set(
+  [
+    'הרי', 'עמק', 'עמקי', 'צפון', 'דרום', 'מערב', 'מזרח', 'מרכז', 'המרכז', 'אגם', 'אגמים', 'האגמים',
+    'האי', 'האיים', 'ואיי', 'חוף', 'החוף', 'וחוף', 'אזור', 'והאזור', 'קניון', 'וקניון', 'מפרץ', 'ומפרץ',
+    'מדבר', 'ומדבר', 'ומדברי', 'ארץ', 'כביש', 'חצי', 'רכס', 'ורכס', 'מישור', 'ומישור', 'הצפוני', 'הדרומי',
+    'הדרומית', 'המזרח', 'הגדול', 'הגבוהים', 'הקטנים', 'האדום', 'הענן', 'ויערות', 'יערות', 'הגעש', 'הקפת',
+    'המשולש', 'התרבותי', 'המפורז', 'הערבה', 'והערבה', 'שמעבר', 'התעלה', 'רמת', 'פארקי', 'הארקטי', 'ארצות',
+    'הברית', 'איחוד', 'אפריקה', 'חדש', 'אוויר', 'זילנד', 'אינגלנד', 'והריביירה', 'קוסטה', 'גראנד', 'הגרנד',
+    'המערב', 'והאלפים', 'האלפים', 'והרי', 'השוודית', 'הפינית', 'המלזית', 'היפניים', 'האלבניים', 'הקנדיים',
+    'הסקסונית', 'הליקי', 'התה', 'הגן',
+  ].map(normalizeName),
+);
+
+const wordsOf = (text: string): string[] =>
+  (text ?? '')
+    .replace(/[-–—,/().:;!?\n]/g, ' ')
+    .split(/\s+/)
+    .map(normalizeName)
+    .filter(Boolean);
+
+interface Phrase {
+  words: string[];
+  city?: string;
+  country?: string;
+}
+
+let phraseCache: { whole: Phrase[]; partial: Map<string, Phrase[]> } | null = null;
+
+function phrases() {
+  if (phraseCache) return phraseCache;
+  const whole: Phrase[] = [];
+  const partial = new Map<string, Phrase[]>();
+  const add = (raw: string, target: Omit<Phrase, 'words'>, compound: boolean) => {
+    const words = wordsOf(raw);
+    if (words.length === 0 || words.join('').length < 3) return;
+    whole.push({ words, ...target });
+    if (!compound || words.length < 2) return;
+    for (const w of words) {
+      // "and Krabi" inside a name is how the traveller's "Krabi" is written there
+      const bare = /^[וה]/.test(w) && w.length >= 5 ? [w, w.slice(1)] : [w];
+      for (const form of bare) {
+        if (form.length < 4 || GENERIC.has(w) || GENERIC.has(form)) continue;
+        partial.set(form, [...(partial.get(form) ?? []), { words: [form], ...target }]);
+      }
+    }
+  };
+  for (const [name, target] of Object.entries(ALIASES)) add(name, target, false);
+  for (const c of countries) {
+    add(c.name, { country: c.slug }, true);
+    for (const part of (c.nameLocal ?? '').split('/')) add(part, { country: c.slug }, false);
+  }
+  for (const d of destinations) {
+    add(d.name, { city: d.slug }, true);
+    for (const part of (d.nameLocal ?? '').split('/')) add(part, { city: d.slug }, false);
+    add(d.slug, { city: d.slug }, false);
+  }
+  // Longest first, so "South Holland" the region is not read as Holland the country
+  whole.sort((a, b) => b.words.length - a.words.length);
+  phraseCache = { whole, partial };
+  return phraseCache;
+}
+
+/** The catalog destinations named in one message, in the order they were written */
+export function namedPlaces(text: string): NamedPlaces {
+  const tokens = wordsOf(text).map((w) => nameForms(w));
+  const used = new Set<number>();
+  const hits: { at: number; city?: string; country?: string }[] = [];
+  const { whole, partial } = phrases();
+
+  for (const p of whole) {
+    for (let i = 0; i + p.words.length <= tokens.length; i++) {
+      const fits = p.words.every(
+        (w, k) => (k === 0 ? tokens[i].includes(w) : tokens[i + k][0] === w) && !used.has(i + k),
+      );
+      if (!fits) continue;
+      // A city-state is a city: Singapore, Malta
+      const twin = whole.filter((q) => q.words.join(' ') === p.words.join(' '));
+      const best = twin.find((q) => q.city) ?? p;
+      hits.push({ at: i, city: best.city, country: best.city ? undefined : best.country });
+      p.words.forEach((_, k) => used.add(i + k));
+    }
+  }
+  tokens.forEach((forms, i) => {
+    if (used.has(i)) return;
+    const found = forms.flatMap((f) => partial.get(f) ?? []);
+    if (found.length === 0) return;
+    used.add(i);
+    const country = found.find((f) => f.country);
+    for (const f of country ? [country] : found) hits.push({ at: i, city: f.city, country: f.country });
+  });
+
+  hits.sort((a, b) => a.at - b.at);
+  const cities = [...new Set(hits.flatMap((h) => (h.city ? [h.city] : [])))];
+  const covered = new Set(cities.map((s) => citySlugsBySlug.get(s)?.countrySlug));
+  const named = [...new Set(hits.flatMap((h) => (h.country ? [h.country] : [])))].filter(
+    (c) => !covered.has(c),
+  );
+  return { cities, countries: named };
+}
+
+/**
+ * Words that may be a misspelled destination.
+ *
+ * Kept apart from `namedPlaces` because the resolver is generous: run over our own
+ * texts it reads "pool" as Riga, "near" as Krakow and "in the country" as Vienna.
+ * That is harmless where it only checks a city the model chose, but here it would
+ * order a trip to Riga for somebody who asked for a hotel pool. So the model is
+ * told what the word might be, and decides whether it is a place at all.
+ */
+function possiblePlaces(text: string): { typed: string; label: string; slug: string; named: NamedPlaces }[] {
+  return resolveMessage(text).flatMap((v) => {
+    if (v.kind !== 'one') return [];
+    const { slug, label } = v.options[0];
+    return [{ typed: v.typed, label, slug, named: namedPlaces(label) }];
+  });
+}
+
+const isEmpty = (n: NamedPlaces) => n.cities.length === 0 && n.countries.length === 0;
+
+/** The most recent destination the traveller named - their messages only */
+export function conversationPlaces(messages: Message[]): NamedPlaces {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role !== 'user') continue;
+    const named = namedPlaces(messages[i].content);
+    if (!isEmpty(named)) return named;
+  }
+  return { cities: [], countries: [] };
+}
+
+/* ------------------------------------------------------------------ *
+ * How long, when nobody said
+ * ------------------------------------------------------------------ */
+
+/** Outside Europe, but a flight Israelis do take for a few days */
+const SHORT_FLIGHT = new Set([
+  'israel', 'jordan', 'egypt', 'cyprus', 'uae', 'oman', 'georgia', 'azerbaijan', 'armenia', 'turkey',
+  'north-macedonia',
+]);
+
+const isFar = (countrySlug: string): boolean => {
+  if (SHORT_FLIGHT.has(countrySlug)) return false;
+  const name = countries.find((c) => c.slug === countrySlug)?.name;
+  return WORLD_COUNTRIES.find((c) => c.name === name)?.continent !== 'אירופה';
+};
+
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+
+/**
+ * The length of a draft when the traveller gave none.
+ *
+ * One city: as many days as our own written itinerary fills, but no more than a
+ * short break (4) for a nearby one and a week for a far one - nobody flies to
+ * New York for a weekend. A country gets a week nearby and ten days far away.
+ */
+export function defaultTripDays(named: NamedPlaces): number {
+  const { cities } = named;
+  if (named.countries.length > 0) {
+    const base = named.countries.some(isFar) ? 10 : 7;
+    return clamp(base + (named.countries.length - 1 + cities.length) * 3, 7, 12);
+  }
+  const written = (slug: string) => citySlugsBySlug.get(slug)?.itinerary.length ?? 3;
+  if (cities.length === 1) {
+    const far = isFar(citySlugsBySlug.get(cities[0])?.countrySlug ?? '');
+    return clamp(written(cities[0]), 3, far ? 7 : 4);
+  }
+  return clamp(
+    cities.reduce((n, s) => n + Math.min(3, written(s)), 0),
+    4,
+    10,
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * What the model is told before it answers
+ * ------------------------------------------------------------------ */
+
+/** Practical subjects: asked about, not travelled to - unless a trip is mentioned too */
+const PRACTICAL = /ויזה|דרכון|מזג ה?אוויר|טיסות|מלון|מלונות|מטבע|מחיר|עולה|עולים|תחבורה|eSIM/i;
+const TRIP_WORDS = /טיול|מסלול|חופשה|ימים|יומיים|לילות|שבוע|סופ/;
+const QUESTION_WORD = /(?:^|\s)(?:מה|איפה|לאן|מתי|איך|האם|למה|איזה|איזו|אילו|כדאי|שווה|מומלץ)(?=\s|\?|$)/;
+const BUILD_WORDS = /תבנ|(?:^|\s)בנ[הוי] לי|תכנ|לבנות|לתכנן|תכינ|תעש|תסדר|אפשר טיול|אפשר מסלול|build|plan/i;
+const HANDS_OFF = /אל תבנ|בלי לבנות|רק תראה|רק להתייעץ|רק לשאול|בלי לשמור/;
+
+/** A request for information, or an explicit "don't build". Everything else that names a place is a trip. */
+export function asksOnly(text: string): boolean {
+  const t = text ?? '';
+  if (HANDS_OFF.test(t)) return true;
+  if (BUILD_WORDS.test(t)) return false;
+  if (QUESTION_WORD.test(t)) return true;
+  return (t.includes('?') || PRACTICAL.test(t)) && !TRIP_WORDS.test(t);
+}
+
+const ACCEPTS = /^\s*(?:כן|בטח|סבבה|קדימה|מעולה|אחלה|בשמחה|לגמרי|יאללה|נשמע טוב)(?![א-ת])/;
+
+/**
+ * Is this the message to build on? It names a catalog destination, or it adds to
+ * one named earlier ("5 days", "with the kids", "yes, build it"). A bare "thanks"
+ * after an answer about Rome is not a request for a trip to Rome.
+ */
+export function wantsDraft(messages: Message[]): boolean {
+  const last = messages[messages.length - 1]?.content ?? '';
+  if (asksOnly(last) || isEmpty(conversationPlaces(messages))) return false;
+  return (
+    !isEmpty(namedPlaces(last)) ||
+    BUILD_WORDS.test(last) ||
+    ACCEPTS.test(last) ||
+    [statesTripLength, statesParty, statesPace, statesInterests].some((states) => states(last))
+  );
+}
+
+/**
+ * On `/ask` a named place is not yet a request. That page says, in so many words,
+ * that a trip is built only when the visitor wants one, so there it takes a build
+ * verb, a yes, or the word "trip" itself.
+ */
+export function asksForTrip(messages: Message[]): boolean {
+  const last = messages[messages.length - 1]?.content ?? '';
+  return !asksOnly(last) && (BUILD_WORDS.test(last) || ACCEPTS.test(last) || /טיול|מסלול|חופשה/.test(last));
+}
+
+export const FREE_CHAT_INSTRUCTION =
+  'FREE CONVERSATION PAGE - the page promises that no trip is opened until the visitor asks for one, and this message does not ask. ' +
+  'THE FIRST TRIP: DRAFT FIRST does not apply. Answer about the place in a few sentences and create nothing. ' +
+  'If you have not offered yet in this conversation, end with the short offer to build it, with its two quick replies.';
+
+export interface StatedBrief {
+  length: boolean;
+  party: boolean;
+  pace: boolean;
+  interests: boolean;
+}
+
+/** What is known without assuming anything: the traveller's own words, or the trip itself */
+export function statedBrief(messages: Message[], trip: Trip | null): StatedBrief {
+  const p = trip?.preferences;
+  return {
+    length: Boolean(trip?.startDate && trip?.endDate) || conversationStates(messages, statesTripLength),
+    party: Boolean(p?.party) || conversationStates(messages, statesParty),
+    pace: Boolean(p?.pace) || conversationStates(messages, statesPace),
+    interests: (p?.interests?.length ?? 0) > 0 || conversationStates(messages, statesInterests),
+  };
+}
+
+const placeLabel = (named: NamedPlaces): string =>
+  [
+    ...named.cities.map((s) => `${citySlugsBySlug.get(s)?.name} (${s})`),
+    ...named.countries.map((s) => `${countries.find((c) => c.slug === s)?.name} (country)`),
+  ].join(', ');
+
+/**
+ * The block that rides in the server context while there is no trip yet. It is in
+ * the traveller's current message and not in `system`, so it costs the shared
+ * cache nothing.
+ */
+export function firstDraftBlock(messages: Message[], trip: Trip | null): string {
+  const last = messages[messages.length - 1]?.content ?? '';
+  const named = conversationPlaces(messages);
+  if (asksOnly(last)) return '';
+  if (isEmpty(named)) {
+    const typos = possiblePlaces(last).map(
+      (p) =>
+        `- "${p.typed}" may be a misspelling of ${p.label}. If a place is what they meant, build it now with create_trip_full${statesTripLength(last) ? '' : ` (${defaultTripDays(p.named)} days)`}, for a couple at a medium pace unless they said otherwise. If it is an ordinary word, ignore any name match for it.`,
+    );
+    return [
+      'FIRST DRAFT - computed by the server. There is no trip yet, and no destination from the catalog was recognised in the traveller\'s own words.',
+      '- If they did name a place or a region, follow GROUNDING: covered by the DATA - build it now; not covered - the usual honest handling.',
+      ...typos,
+      '- If they are accepting a destination you offered earlier, build that now.',
+      '- Otherwise do NOT build, and never choose a destination for them. Ask one short question about where to go. When their message gives you something to go on, offer two or three concrete destinations from the DATA that fit it. Either way call suggest_quick_replies with destination names in this same response. Do not ask how long or who is travelling.',
+    ].join('\n');
+  }
+  if (!wantsDraft(messages)) return '';
+  const stated = statedBrief(messages, trip);
+  const assumed = [stated.party ? '' : 'a couple', stated.pace ? '' : 'a medium pace (3-4 stops a day)'].filter(Boolean);
+  return [
+    `FIRST DRAFT - computed by the server. There is no trip yet, and the traveller named ${placeLabel(named)}.`,
+    '- Unless this message only asks for information, call create_trip_full NOW, in this response. Ask nothing first.',
+    stated.length
+      ? '- Length: the traveller stated it. Use exactly that.'
+      : `- Length: not stated. Build ${defaultTripDays(named)} days.`,
+    assumed.length > 0
+      ? `- Not stated, so plan for ${assumed.join(' and ')}. These are working assumptions: do not store them with set_preferences.`
+      : '',
+    '- What they did state about themselves: one set_preferences call in the SAME response, after create_trip_full.',
+    '- The app writes the assumptions and one question with buttons under your reply. Do not write them yourself and do not call suggest_quick_replies.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/* ------------------------------------------------------------------ *
+ * The destination gate
+ * ------------------------------------------------------------------ */
+
+const mentions = (text: string, slug: string): boolean => {
+  const named = namedPlaces(text);
+  return named.cities.includes(slug) || named.countries.includes(citySlugsBySlug.get(slug)?.countrySlug ?? '');
+};
+
+/**
+ * "Never invent a destination", where it does not depend on the model reading it.
+ *
+ * A first trip may be built only for a place somebody mentioned: the traveller, or
+ * the agent in an earlier reply they are now answering. Explored places pass,
+ * because exploring starts from a name. The caller lets a second attempt through
+ * in the same turn: the catalog does not know every way to say a region ("the
+ * Balkans"), and refusing such a trip for good would be worse.
+ */
+export function destinationGiven(messages: Message[], chosen: string[]): boolean {
+  if (!isEmpty(conversationPlaces(messages))) return true;
+  const typed = messages.filter((m) => m.role === 'user').flatMap((m) => possiblePlaces(m.content));
+  if (typed.some((p) => chosen.some((s) => s === p.slug || mentions(p.label, s)))) return true;
+  if (chosen.some((s) => !citySlugsBySlug.has(s))) return true;
+  return messages.some((m) => m.role === 'assistant' && chosen.some((s) => mentions(m.content, s)));
+}
+
+export const DESTINATION_GATE_MESSAGE =
+  'לא בוצע. לא זוהה בדברי המטייל שם של יעד, ואסור לבחור יעד במקומו. ' +
+  'אם הוא כן כתב מקום או אזור שהערים האלה נמצאות בו - קרא לכלי שוב, בדיוק אותו דבר. ' +
+  'אם לא - אל תבנה: שאל בשאלה קצרה אחת לאן, או הצע שניים-שלושה יעדים מהקטלוג שמתאימים למה שכתב, וקרא ל-suggest_quick_replies עם השמות.';
+
+/* ------------------------------------------------------------------ *
+ * What goes under the answer
+ * ------------------------------------------------------------------ */
+
+/** "2" is a word of its own in Hebrew, and "1 days" is not Hebrew at all */
+export function daysText(n: number): string {
+  if (n === 1) return 'יום אחד';
+  if (n === 2) return 'יומיים';
+  return `${n} ימים`;
+}
+
+/** The questions, as constants: the next turn recognises an answer by finding one of them */
+export const DRAFT_QUESTIONS = {
+  length: 'כמה ימים יש לכם?',
+  party: 'מי נוסע?',
+  interests: 'מה הכי חשוב לכם בטיול?',
+  pace: 'הקצב מתאים לכם?',
+} as const;
+
+export interface DraftFollowUp {
+  /** One sentence naming what was assumed. Empty when nothing was. */
+  assumptions: string;
+  question: string;
+  replies: string[];
+}
+
+/**
+ * The sentence and the single question under a first draft, or null when the
+ * traveller said everything we would have asked.
+ *
+ * The question is about the assumption most likely to be wrong, in the order it
+ * changes the plan: how long, who, then taste. The buttons are only answers that
+ * change something - "yes, a couple" would pay for a turn that does nothing.
+ */
+export function draftFollowUp(stated: StatedBrief, days: number): DraftFollowUp | null {
+  const parts = [
+    stated.length ? '' : daysText(days),
+    stated.party ? '' : 'זוג',
+    stated.pace ? '' : 'קצב בינוני',
+  ].filter(Boolean);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${hePrefix('ו', parts[parts.length - 1])}` : parts[0];
+  const assumptions = list ? `בינתיים הלכתי על ${list}.` : '';
+
+  if (!stated.length) {
+    const options = [days - 1, days + 1, days + 3].filter((n) => n >= 2 && n <= 21);
+    return { assumptions, question: DRAFT_QUESTIONS.length, replies: options.map(daysText) };
+  }
+  if (!stated.party) {
+    return {
+      assumptions,
+      question: DRAFT_QUESTIONS.party,
+      replies: ['משפחה עם ילדים', 'כמה חברים', 'נוסעים לבד'],
+    };
+  }
+  if (!stated.interests) {
+    return {
+      assumptions,
+      question: DRAFT_QUESTIONS.interests,
+      replies: ['אוכל טוב', 'היסטוריה ואמנות', stated.pace ? 'טבע ונופים' : 'קצב רגוע יותר'],
+    };
+  }
+  if (!stated.pace) {
+    return { assumptions, question: DRAFT_QUESTIONS.pace, replies: ['יותר רגוע', 'יותר עמוס'] };
+  }
+  return null;
+}
+
+/**
+ * Places where an Israeli reads the warning before the plan. Found in our own
+ * country and city texts, so a changed text changes this too. A warning about a
+ * region the route does not enter ("not part of the tourist route") is not one.
+ */
+const ENTRY_OR_WARNING = /אין [^.]{0,40}יחסים דיפלומטיים|ואין יחסים דיפלומטיים|אזהר(?:ת|ות) ה?מסע/;
+
+export function placesWithWarning(citySlugs: string[]): string[] {
+  const out = new Set<string>();
+  for (const slug of citySlugs) {
+    const d = citySlugsBySlug.get(slug);
+    if (!d) continue;
+    const c = countries.find((x) => x.slug === d.countrySlug);
+    const sentences = [...Object.values(d.practical ?? {}), d.summary, ...Object.values(c?.practical ?? {})]
+      .filter((v): v is string => typeof v === 'string')
+      .flatMap((v) => v.split(/(?<=\.)\s/));
+    if (sentences.some((s) => ENTRY_OR_WARNING.test(s) && !/אינם חלק/.test(s))) out.add(d.name);
+  }
+  return [...out];
+}
+
+/** Appended to the result of the tool that built the draft - the spot with the best record of being followed */
+export function draftResultNote(citySlugs: string[]): string {
+  const warned = placesWithWarning(citySlugs);
+  return (
+    (warned.length > 0
+      ? ` לפני הכול: בדאטה של ${warned.join(' ושל ')} כתובה אזהרת מסע או מגבלת כניסה לישראלים. זה המשפט הראשון בתשובה, לפי מה שכתוב בדאטה.`
+      : '') +
+    ' זו טיוטה ראשונה. כתוב משפט אחד או שניים על מה שבנית. אל תכתוב מה הנחת, אל תשאל שאלה ואל תקרא ל-suggest_quick_replies: האפליקציה מוסיפה את אלה מתחת לתשובה.'
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * The answer to that question
+ * ------------------------------------------------------------------ */
+
+/**
+ * Is this message the answer to the question under a draft?
+ *
+ * It decides whether a rebuild replaces the open trip, so it is narrow: the last
+ * reply carried one of our own questions, the message is short, it says something
+ * the question was about, and it does not name a destination the trip lacks.
+ */
+export function answersDraft(messages: Message[], trip: Trip | null): boolean {
+  if (!trip || trip.days.length === 0) return false;
+  const last = messages[messages.length - 1];
+  const prev = messages[messages.length - 2];
+  if (last?.role !== 'user' || prev?.role !== 'assistant') return false;
+  if (!Object.values(DRAFT_QUESTIONS).some((q) => prev.content.includes(q))) return false;
+  const text = last.content.trim();
+  if (text.length > 80 || asksOnly(text)) return false;
+  const named = namedPlaces(text);
+  if (named.cities.some((s) => !trip.citySlugs.includes(s)) || named.countries.length > 0) return false;
+  return statesTripLength(text) || statesParty(text) || statesPace(text) || statesInterests(text);
+}
+
+export const DRAFT_ANSWER_INSTRUCTION =
+  'DRAFT ANSWER - the traveller is answering the question the app put under the first draft. Update the open trip in this one response; never start a second trip. ' +
+  'More days: add_day and set_day_places for each new day. Fewer days: remove_day from the end - this answer is the confirmation. ' +
+  'Who is travelling, pace or interests: set_preferences, and set_day_places only for days that should really change. ' +
+  'Then one short sentence on what changed. No new question.';
+

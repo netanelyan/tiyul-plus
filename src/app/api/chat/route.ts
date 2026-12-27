@@ -19,10 +19,19 @@ import {
   type ChatMessage,
 } from '@/lib/server/chatMessages';
 import {
-  agentAlreadyAsked,
-  conversationStatesBrief,
-  conversationStatesLength,
-} from '@/lib/server/tripBrief';
+  DESTINATION_GATE_MESSAGE,
+  DRAFT_ANSWER_INSTRUCTION,
+  FREE_CHAT_INSTRUCTION,
+  answersDraft,
+  asksForTrip,
+  asksOnly,
+  destinationGiven,
+  draftFollowUp,
+  draftResultNote,
+  firstDraftBlock,
+  statedBrief,
+  wantsDraft,
+} from '@/lib/server/firstDraft';
 import {
   buildLightGrounding,
   buildExploredGrounding,
@@ -262,7 +271,7 @@ const OUTPUT_DISCIPLINE = `OUTPUT DISCIPLINE - re-read this before every reply, 
 2. NO LISTS OF PLACES OR DESTINATIONS. Asked what you cover: the real counts from the index, then at most four or five example cities in ONE line, then ask where they want to go. Never a breakdown by continent or region, never bullets of city names, never a second or third line of them. This is the single most common way your answer becomes unreadable.
 3. NEVER RE-WRITE THE PLAN. If a tool changed the trip this turn, the panel already shows every day and stop. One sentence about what changed. No day list, no **יום N** lines.
 4. NO CLOSING OFFER. Don't end with "אם תרצו, אשמח..." or a menu of what else you could do. The user knows they can ask. Stop at the answer.
-5. EVERY CLOSED-SET QUESTION GETS BUTTONS. If your reply ends with a question that has a short, nameable set of likely answers - how many days, which city, yes/no, pick one of a few options you just listed - call suggest_quick_replies with those exact options as short Hebrew chips, in the SAME turn. This is not optional and not just for one scenario: an open-ended question ("מה דעתך על המסלול?") stays free text, but a question you could answer yourself with a short list doesn't get left as typing-only.`;
+5. EVERY CLOSED-SET QUESTION GETS BUTTONS. If your reply ends with a question that has a short, nameable set of likely answers - how many days, which city, yes/no, pick one of a few options you just listed - call suggest_quick_replies with those exact options as short Hebrew chips, in the SAME turn. The one exception is a first draft you just built: there the app adds the question and its buttons itself, so you ask nothing. This is not optional and not just for one scenario: an open-ended question ("מה דעתך על המסלול?") stays free text, but a question you could answer yourself with a short list doesn't get left as typing-only.`;
 
 
 /** Real progress text based on the tool running right now - not rotating dummy messages */
@@ -431,7 +440,7 @@ const LIGHT_PREFIX: SystemBlock[] = [
 
 /** Kosher toggle from the UI before any trip exists: passed to the agent quietly in the server context */
 const KOSHER_TOGGLE_NOTE =
-  '\n\nUI PREFERENCE TOGGLE: the user switched ON "אוכל כשר" in the interface before any trip exists. Treat kosher=true from your first plan (include a kosher-food place per day where the city has one, with the usual verify-before-visiting reminder), and call set_preferences {kosher: true} immediately after creating a trip. Never ask about it.';
+  '\n\nUI PREFERENCE TOGGLE: the user switched ON "אוכל כשר" in the interface before any trip exists. Treat kosher=true from your first plan (include a kosher-food place per day where the city has one, with the usual verify-before-visiting reminder). The app stores the preference on the new trip itself, so do not call set_preferences for it. Never ask about it.';
 
 interface AgentCall {
   model: string;
@@ -625,6 +634,8 @@ async function runAgent(
   explored: Destination[],
   meter: { units: number; usd: number },
   caller: Caller,
+  /** The message came from /ask, where a trip is built only on request */
+  freeChat: boolean,
 ): Promise<void> {
   let working = clientTrip;
   /**
@@ -735,8 +746,8 @@ async function runAgent(
       lastUser,
     );
   /*
-    Accepting the offer to build a trip (see SYSTEM_PROMPT, "CREATING THE FIRST
-    TRIP NEEDS A CLEAR YES"): a message that is **entirely** a short
+    Accepting the offer to build a trip (see SYSTEM_PROMPT, "THE FIRST TRIP: DRAFT
+    FIRST, ASK AFTER"): a message that is **entirely** a short
     confirmation - the recommended chip ("yes, build it for me") already matches
     hasVerbIntent via its verb, and this is here for a free-form "yes" the
     traveller typed themselves. `^...$` on purpose: "yes but tell me also
@@ -764,47 +775,22 @@ async function runAgent(
   const editIntent = buildAskIntent || mentionsDaysAndDest;
 
   /*
-    ---------- The length gate ----------
+    ---------- The first draft ----------
 
-    Netanel: asked for a trip without saying how long, and got four days.
-    Nobody chose four. A length is not a detail to fill in with a sensible
-    default - it decides how many cities fit and how the days split - so a
-    guessed one is an invented fact, the same species as an invented price.
+    Until 2026-12-27 two gates here refused to build before the traveller had said
+    how long and who (the owner's decision of 2026-08-18, since reversed). Now a
+    first message that names a destination is built at once, on defaults computed in
+    `firstDraft.ts`, and the assumptions and one question go under the answer.
 
-    The prompt now says to ask. This is the half that does not rely on the
-    model reading it: with no length anywhere in the conversation,
-    `create_trip*` FAILS at dispatch and hands back an instruction to ask.
-    Same shape as the kashrut guard and the city gate - a tool call that does
-    not run cannot produce a made-up trip.
-
-    Three ways a length counts as known, and none of them is the model's own
-    suggestion: the traveller said it (user messages only), the trip carries
-    real dates, or a trip with days already exists - which is every edit, so
-    this gate touches new trips only.
+    What is still refused is a trip to a place nobody mentioned - see
+    `destinationGiven`, checked where the tool runs.
   */
-  const lengthKnown =
-    (working?.days.length ?? 0) > 0 ||
-    Boolean(working?.startDate && working?.endDate) ||
-    conversationStatesLength(messages);
-
-  /*
-    The second half of the same instruction: "even if I ask him to do a trip,
-    he should not assume, but ask for personality". A length alone is not a
-    brief - a family with small children and two friends in their twenties get
-    genuinely different itineraries out of the same six days in Vienna.
-
-    Unlike the length this one has a way out, because a traveller is allowed
-    not to care: it fires only on a FIRST build where the agent has not yet
-    asked anything (`agentAlreadyAsked`). So it costs exactly one question, and
-    a "never mind, just build it" then builds - what it prevents is an itinerary
-    shaped around an assumption about the people that nobody ever said aloud.
-  */
-  const briefKnown =
-    (working?.days.length ?? 0) > 0 ||
-    Boolean(working?.preferences?.party) ||
-    (working?.preferences?.interests?.length ?? 0) > 0 ||
-    conversationStatesBrief(messages) ||
-    agentAlreadyAsked(messages);
+  const firstBuild = (working?.days.length ?? 0) === 0;
+  /** A draft is expected this turn: a place was named, and this is not a question about it */
+  const onlyTalking = freeChat && firstBuild && !asksForTrip(messages);
+  const draftExpected = firstBuild && !onlyTalking && wantsDraft(messages);
+  let draftBuilt = false;
+  let destinationRefused = false;
 
   /*
     ---------- Live lookups: hours / admission price / existence ----------
@@ -908,6 +894,8 @@ async function runAgent(
   const route = routingOn
     ? classifyTurn(lastUser, clientTrip, Boolean(lastMsg?.image))
     : { light: false, reason: 'ניתוב כבוי' };
+  /** The reply to the question under the draft: it changes that trip, never opens another */
+  const draftAnswer = !route.light && answersDraft(messages, clientTrip);
 
   /*
     ---------- Two decisions the server computes, not the model ----------
@@ -925,6 +913,8 @@ async function runAgent(
   const serverVerdicts = [
     verdictBlock(nameVerdicts),
     correction.correction ? CORRECTION_INSTRUCTION : '',
+    onlyTalking ? FREE_CHAT_INSTRUCTION : firstBuild ? firstDraftBlock(messages, working) : '',
+    draftAnswer ? DRAFT_ANSWER_INSTRUCTION : '',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -1036,7 +1026,8 @@ async function runAgent(
     */
     const maxTokens = Math.min(
       MAX_OUTPUT_TOKENS,
-      light ? 512 : truncatedRetry ? 4096 : editIntent || iter > 0 ? 2048 : 1024,
+      // A whole trip is the longest call there is; cut off, it costs a second full call
+      light ? 512 : truncatedRetry || (firstBuild && !asksOnly(lastUser)) ? 4096 : editIntent || iter > 0 ? 2048 : 1024,
     );
     if (iter === 0) send({ type: 'status', text: 'קורא את הבקשה…' });
     const prompt = assemblePrompt({
@@ -1158,16 +1149,17 @@ async function runAgent(
       // that forces the model to make the call itself against the real data - and
       // then continue the ordinary tool_use loop.
       //
-      // Deliberately `buildAskIntent` and not the broader `editIntent`: a question
+      // `draftExpected` is the first message that names a place and is not a question.
+      // Otherwise `buildAskIntent` and not the broader `editIntent`: a question
       // that merely mentions days and a destination ("5 days in Italy, what is
       // worth seeing") may legitimately be answered in that same **Day N** format
       // as a pure recommendation - and that is exactly the legal case that must
-      // not be pushed into an actual build, see SYSTEM_PROMPT "CREATING THE FIRST
-      // TRIP NEEDS A CLEAR YES". `!quickReplies` stays: a reply with an offer
+      // not be pushed into an actual build, see SYSTEM_PROMPT "THE FIRST TRIP: DRAFT
+      // FIRST, ASK AFTER". `!quickReplies` stays: a reply with an offer
       // attached (the "yes, build it" / "no, just asking" chips) is precisely the
       // case where the model *chose* not to build yet, rather than forgot.
       const describedInsteadOfBuilding =
-        buildAskIntent &&
+        (buildAskIntent || draftExpected) &&
         !toolBuiltSomething &&
         !quickReplies &&
         !forcedBuildRetry &&
@@ -1323,31 +1315,19 @@ async function runAgent(
         };
       } else if (
         (block.name === 'create_trip_full' || block.name === 'create_trip') &&
-        lengthKnown &&
-        !briefKnown
+        firstBuild &&
+        !destinationRefused &&
+        !messages.some((m) => m.image) &&
+        !destinationGiven(messages, citySlugsOf(block.name, input))
       ) {
-        // Length given, nothing about the people. One question, then it builds -
-        // see `briefKnown`. Two separate messages on purpose: telling the model
-        // "no length was given" when the length IS given sends it to ask the one
-        // thing it already knows, which is how a guard becomes a nuisance.
-        console.log(`[chat] brief gate blocked ${block.name}`);
+        // Refused once per turn - see `destinationGiven` for why the second try passes.
+        // An attached image may be a booking that names the place, so it is not checked.
+        destinationRefused = true;
+        console.log(`[chat] destination gate blocked ${block.name}`);
         out = {
           trip: working,
           ok: false,
-          message:
-            'המטייל אמר לכמה ימים אבל לא אמר מי נוסע ומה מעניין אותו, ואסור לך להניח את זה - משפחה עם ילדים וזוג חברים מקבלים מסלול אחר לגמרי. אל תנסה שוב בתור הזה. שאל אותו בהודעה קצרה אחת בעברית: מי נוסע (זוג / משפחה עם ילדים / חברים / לבד) ומה הכי מעניין אותו בטיול הזה, והוסף suggest_quick_replies עם 3-4 אפשרויות קצרות למי נוסע. אל תשאל שוב על מספר הימים - הוא כבר נאמר. ברגע שהוא יענה, או אם יאמר שלא משנה לו, בנה מיד את הטיול המלא.',
-          action: undefined,
-          quickReplies: undefined,
-        };
-      } else if ((block.name === 'create_trip_full' || block.name === 'create_trip') && !lengthKnown) {
-        // See `lengthKnown` above. The message is a tool result: the model turns
-        // it into one short question, it is never shown to the traveller as-is.
-        console.log(`[chat] length gate blocked ${block.name}`);
-        out = {
-          trip: working,
-          ok: false,
-          message:
-            'המטייל עוד לא אמר לכמה ימים הטיול, ואסור לך להמציא מספר ימים - אורך הטיול קובע כמה ערים נכנסות ואיך מתחלקים הימים. אל תנסה שוב בתור הזה. במקום זה שאל אותו בהודעה קצרה אחת בעברית: לכמה ימים, מי נוסע (זוג / משפחה עם ילדים / חברים / לבד) ומה מעניין אותו בטיול - והוסף suggest_quick_replies עם 3-4 אפשרויות קצרות למספר הימים. ברגע שהוא יענה, בנה את הטיול המלא.',
+          message: DESTINATION_GATE_MESSAGE,
           action: undefined,
           quickReplies: undefined,
         };
@@ -1398,9 +1378,23 @@ async function runAgent(
           console.log(`[chat] city gate blocked ${block.name} -> ${chosen.join(',')}`);
           out = { trip: working, ok: false, message: gate.message, action: undefined, quickReplies: undefined };
         } else {
-          out = executeAgentTool(working, block.name, input, explored, null, correction.correction);
+          out = executeAgentTool(
+            working,
+            block.name,
+            input,
+            explored,
+            null,
+            correction.correction || draftAnswer,
+            kosherHint,
+          );
           // The interpretation is handed to the model along with the success, so it can state it to the traveller
           if (out.ok && gate.note) out = { ...out, message: out.message + gate.note };
+          if (out.ok && firstBuild && block.name.startsWith('create_trip')) {
+            draftBuilt = true;
+            if (block.name === 'create_trip_full') {
+              out = { ...out, message: out.message + draftResultNote(chosen) };
+            }
+          }
         }
       }
       if (out.ok && out.trip !== working) {
@@ -1622,6 +1616,26 @@ async function runAgent(
       send({ type: 'text', text: note });
       full += note;
     }
+  }
+
+  /*
+    The assumptions behind the draft, and one question whose buttons change it.
+    Written here and not by the model: the day count is the one that was really
+    built, and the next turn recognises the answer by the question's exact words.
+    If the model asked something anyway, ours is not added - one question at most -
+    and the buttons go out only when they answer the question that is on screen.
+  */
+  const followUp =
+    draftBuilt && working ? draftFollowUp(statedBrief(messages, working), working.days.length) : null;
+  if (followUp) {
+    const asked = full.includes('?');
+    const text = [followUp.assumptions, asked ? '' : followUp.question].filter(Boolean).join(' ');
+    if (text) {
+      send({ type: 'text', text: `\n\n${text}` });
+      full += `\n\n${text}`;
+    }
+    if (!asked) quickReplies = followUp.replies;
+    console.log(`[chat] first draft days=${working?.days.length} assumed=${followUp.assumptions ? 'yes' : 'no'}`);
   }
 
   // Deterministic safety net: if the toggle is on and the agent did not call
@@ -1874,7 +1888,7 @@ export async function POST(request: Request) {
   // Read as text first: a huge body is stopped before JSON.parse
   const rawBody = await request.text();
   if (rawBody.length > MAX_BODY_CHARS) return singleMessageStream(IMAGE_TOO_BIG_MESSAGE);
-  let body: { messages?: unknown; trip?: unknown; kosher?: unknown; explored?: unknown };
+  let body: { messages?: unknown; trip?: unknown; kosher?: unknown; explored?: unknown; freeChat?: unknown };
   try {
     body = JSON.parse(rawBody) as typeof body;
   } catch {
@@ -1925,6 +1939,7 @@ export async function POST(request: Request) {
 
   const clientTrip = sanitizeClientTrip(body.trip);
   const kosherHint = body.kosher === true;
+  const freeChat = body.freeChat === true;
 
   /*
     The topic gate. Refuses **only** when there is a clear signal of another
@@ -1961,7 +1976,7 @@ export async function POST(request: Request) {
       if (process.env.ANTHROPIC_API_KEY && (await agentEnabled())) {
         const meter = { units: 0, usd: 0 };
         try {
-          await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller);
+          await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller, freeChat);
         } catch (err) {
           // Must not be silenced: without this log there is no way to know what failed in production
           console.error('[chat] agent turn failed', err);
@@ -1986,7 +2001,7 @@ export async function POST(request: Request) {
           let recovered = false;
           if (!emitted && isTransient(err)) {
             try {
-              await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller);
+              await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller, freeChat);
               recovered = true;
             } catch (retryErr) {
               console.error('[chat] agent retry failed', retryErr);

@@ -62,7 +62,7 @@ export function normalizeName(s: string): string {
 }
 
 /** The two forms being compared: as written, and also without a leading prefix letter */
-function forms(token: string): string[] {
+export function nameForms(token: string): string[] {
   const n = normalizeName(token);
   const out = [n];
   // From 4 characters up, because a prefixed "in Japan" is four letters and
@@ -187,7 +187,7 @@ function catalogWords(): Set<string> {
 
 export function isExactName(token: string): boolean {
   const set = catalogWords();
-  return forms(token).some((f) => set.has(f));
+  return nameForms(token).some((f) => set.has(f));
 }
 
 /* ---------- Words that are not place names ---------- */
@@ -219,7 +219,7 @@ const STOPWORDS = new Set(
 );
 
 /** A stopword in any of the word's forms - a prefixed "at night" is derived to "night" and rejected thanks to it */
-const isStopword = (token: string): boolean => forms(token).some((f) => STOPWORDS.has(f));
+const isStopword = (token: string): boolean => nameForms(token).some((f) => STOPWORDS.has(f));
 
 /* ---------- The verdict ---------- */
 
@@ -234,7 +234,7 @@ export interface NameVerdict {
 /** Unique matches by slug, sorted by distance */
 function bestMatches(token: string): { slug: string; label: string; dist: number }[] {
   const byslug = new Map<string, { slug: string; label: string; dist: number }>();
-  for (const form of forms(token)) {
+  for (const form of nameForms(token)) {
     for (const e of nameEntries()) {
       /*
         **The tolerance is derived from the shorter of the two**, and without
