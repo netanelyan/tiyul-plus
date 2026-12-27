@@ -3,9 +3,9 @@ import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
 import { asksForMore, defaultTripDays, daysText, listHe, refusedKinds, isRefused, tidyDraft, wantsRelaxed } from '@/lib/server/firstDraft';
 import type { NamedPlaces } from '@/lib/server/firstDraft';
 import { statedPace, statesTripLength } from '@/lib/server/tripBrief';
-import { MAX_TRIP_DAYS, isPlainAnswer, rangeNote, requestedDays } from '@/lib/server/plainText';
+import { MAX_TRIP_DAYS, isPlainAnswer, rangeNote, requestedDays, withoutRefusals } from '@/lib/server/plainText';
 import { closedOnDay } from '@/lib/trip/closedDays';
-import { addDays, formatHebrewRange } from '@/lib/trip/dates';
+import { datesFollowDays, formatHebrewRange } from '@/lib/trip/dates';
 import { openTemplate, targetTagsFromPreferences } from '@/lib/trip/generate';
 import { newId } from '@/lib/trip/types';
 import type { Trip, TripDay, TripPreferences } from '@/lib/trip/types';
@@ -107,7 +107,8 @@ const cityIn = (explored: Destination[]) => (slug: string) =>
   destinations.find((d) => d.slug === slug) ?? explored.find((d) => d.slug === slug);
 
 export function settleAnswer(before: Trip, got: Trip | null, messages: Message[], explored: Destination[] = []): Trip {
-  const text = lastText(messages);
+  // "No museums" is carried out by `refusedKinds`; here it would read as a wish for museums
+  const text = withoutRefusals(lastText(messages));
   const cityOf = cityIn(explored);
   const all = new Map([...before.days, ...(got?.days ?? [])].flatMap((d) => cityOf(d.citySlug)?.places ?? []).map((p) => [p.id, p]));
   const placeOf = (id: string) => all.get(id);
@@ -261,8 +262,7 @@ export function settleAnswer(before: Trip, got: Trip | null, messages: Message[]
 
   const finish = (from: Trip, days: TripDay[]): Trip => {
     // Dates follow the length, or the trip would end on a day it does not have
-    const endDate = from.startDate && days.length !== before.days.length ? addDays(from.startDate, days.length - 1) : null;
-    const next = { ...from, ...(endDate ? { endDate } : {}), id: before.id, createdAt: before.createdAt, days, preferences };
+    const next = datesFollowDays(before, { ...from, id: before.id, createdAt: before.createdAt, days, preferences });
     const cities = [...new Set(days.map((d) => d.citySlug))];
     return tidyDraft(cities.join() === from.citySlugs.join() ? next : { ...next, citySlugs: cities }, messages, explored);
   };
@@ -334,14 +334,6 @@ export function draftFromCatalog(named: NamedPlaces, messages: Message[], kosher
   if (start.days.length === 0) return null;
   const fitted = settleAnswer(start, null, [...messages, { role: 'user', content: String(days) }]);
   return tidyDraft(fitted, messages);
-}
-
-/** The trip's last day follows its length, unless the same answer set the dates itself */
-export function datesFollow(before: Trip, after: Trip): Trip {
-  if (!after.startDate || after.days.length === before.days.length) return after;
-  if (after.startDate !== before.startDate || after.endDate !== before.endDate) return after;
-  const endDate = addDays(after.startDate, after.days.length - 1);
-  return endDate && endDate !== after.endDate ? { ...after, endDate } : after;
 }
 
 /**
@@ -426,7 +418,7 @@ export function answerSummary(before: Trip, after: Trip, messages: Message[], ex
   // The same line the first draft carries when a kosher restaurant is in it
   const meal = all.some((p) => isKosher(p.category) && has.includes(p.id) && !had.includes(p.id));
   if (meal) lines.push('לפני שהולכים למסעדה כשרה, ודאו מולה שהתעודה בתוקף.');
-  if (after.startDate && (after.startDate !== before.startDate || (after.endDate !== before.endDate && after.days.length === before.days.length))) {
+  if (after.startDate && (after.startDate !== before.startDate || after.endDate !== before.endDate)) {
     lines.push(`תאריכי הטיול: ${formatHebrewRange(after.startDate, after.endDate)}.`);
   }
   if (after.name !== before.name) lines.push(`שם הטיול עכשיו: ${after.name}.`);

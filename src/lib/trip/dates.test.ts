@@ -10,10 +10,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Trip } from './types';
 import {
   addDays,
   completeRange,
   countdown,
+  datesFollowDays,
   dayDate,
   formatHebrewDate,
   formatHebrewRange,
@@ -118,4 +120,16 @@ test('השלמת טווח: קצה אחד משלים את השני לפי אור�
   // and this is the form that clears an existing date instead of leaving it
   // hanging in the air.
   assert.deepEqual(completeRange(4), { startDate: undefined, endDate: undefined });
+});
+
+test('the end date follows the number of days, and only then', () => {
+  const trip = (n: number, startDate?: string, endDate?: string) => ({ days: Array(n).fill({}), startDate, endDate }) as unknown as Trip;
+  const end = (before: Trip | null, after: Trip) => datesFollowDays(before, after).endDate;
+  assert.equal(end(trip(4), trip(6, '2027-08-12', '2027-08-15')), '2027-08-17');
+  assert.equal(end(trip(4), trip(2, '2027-08-12', '2027-08-15')), '2027-08-13');
+  assert.equal(end(trip(4), trip(4, '2027-08-12', '2027-08-20')), '2027-08-20', 'a longer range they chose stays');
+  assert.equal(end(null, trip(4, '2027-08-12', '2027-08-20')), '2027-08-20');
+  assert.equal(end(null, trip(6, '2027-08-12', '2027-08-15')), '2027-08-17');
+  assert.equal(end(trip(4), trip(5)), undefined);
+  assert.equal(end(trip(1), trip(0, '2027-08-12', '2027-08-12')), '2027-08-12');
 });

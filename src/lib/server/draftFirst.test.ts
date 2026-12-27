@@ -13,7 +13,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { POST as generate } from '@/app/api/generate-trip/route';
 import { BUILD_ANYWAY, CONFIRM_LEVEL_4, OTHER_PLACE, SEVERE_SLUGS, setConfirmLevel4ForTest, severeAmong } from '@/lib/severeWarnings';
 import { answerSummary, buttonWorks, settleAnswer } from './draftAnswer';
-import { requestedDays } from './plainText';
+import { isPlainAnswer, requestedDays, statedDates } from './plainText';
+import { formatHebrewRange, rangeDays } from '@/lib/trip/dates';
 import { importWarnings, severeCountriesOf } from './severeMap';
 import outlines from '@/data/severeOutlines.json' with { type: 'json' };
 import { POST } from '@/app/api/chat/route';
@@ -942,6 +943,103 @@ test('free words on a dated trip: the model cannot add a museum on Shabbat, unle
   script = [[add], [{ text: 'בוצע.' }]];
   const named = await chat(afterDraft(`היסטוריה, ותוסיפו את ${museum.name}`), { trip: dated });
   assert.ok((named.trip?.days[1].placeIds ?? []).includes(museum.id), named.text);
+});
+
+/* ---------- The end date follows the number of days ---------- */
+
+const covers = (t: Trip | null | undefined, text: string) =>
+  assert.equal(rangeDays(t?.startDate, t?.endDate), t?.days.length, `${text}: ${t?.startDate} to ${t?.endDate} for ${t?.days.length} days`);
+
+test('dates written in the first message are saved on the draft, in the same one call', async () => {
+  script = [[build('rome', 4)]];
+  const turn = await chat([user('רומא 12/8/2027 עד 15/8/2027')]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual([turn.trip?.startDate, turn.trip?.endDate], ['2027-08-12', '2027-08-15']);
+});
+
+test('statedDates reads only dates with a day and a month at both ends', () => {
+  const now = new Date(2026, 11, 27, 12);
+  const read = (t: string) => Object.values(statedDates(t, now) ?? {}).join(' ');
+  assert.equal(read('רומא 12/8/2027 עד 15/8/2027'), '2027-08-12 2027-08-15');
+  assert.equal(read('רומא 12-15/8'), '2027-08-12 2027-08-15');
+  assert.equal(read('רומא 28.8 - 3.9.27'), '2027-08-28 2027-09-03');
+  assert.equal(read('רומא 29/12 עד 2/1'), '2026-12-29 2027-01-02');
+  assert.equal(read('רומא 29/12/2026 - 2/1/2027'), '2026-12-29 2027-01-02');
+  for (const t of ['רומא 3-4 ימים', 'רומא 12/8', 'רומא 12-15 באוגוסט', 'רומא 30/2 - 3/3', 'רומא 1/8/2020 - 4/8/2020', 'רומא']) assert.equal(read(t), '', t);
+});
+
+test('every agent tool, in every order: dates and days always agree, and the reply says the dates', async () => {
+  const dated: Trip = { ...draft, startDate: '2027-08-12', endDate: '2027-08-14' };
+  const spare = destinations.find((d) => d.slug === 'rome')!.places.filter((p) => !draft.days.some((d) => d.placeIds.includes(p.id)) && !p.category.startsWith('kosher') && p.category !== 'museum');
+  const addDay: Block = { tool: 'add_day', input: { citySlug: 'rome' } };
+  const fill = (n: number, at: number): Block => ({ tool: 'set_day_places', input: { dayNumber: n, placeIds: [spare[at].id] } });
+  const old: Block = { tool: 'set_trip_dates', input: { startDate: '2027-08-12', endDate: '2027-08-14' } };
+  const longer = build('rome', 5);
+  const plans: [string, Block[][], number][] = [
+    ['add', [[addDay, fill(4, 0), addDay, fill(5, 1)], [{ text: 'בוצע.' }]], 5],
+    ['add, then the old dates again', [[addDay, fill(4, 0), addDay, fill(5, 1), old], [{ text: 'בוצע.' }]], 5],
+    ['dates first', [[old, addDay, fill(4, 0)], [{ text: 'בוצע.' }]], 4],
+    ['dates in a later call', [[addDay, fill(4, 0)], [old], [{ text: 'בוצע.' }]], 4],
+    ['remove', [[{ tool: 'remove_day', input: { dayNumber: 3 } }], [{ text: 'בוצע.' }]], 2],
+    ['add and remove', [[addDay, fill(4, 0), { tool: 'remove_day', input: { dayNumber: 1 } }], [{ text: 'בוצע.' }]], 3],
+    ['whole plan', [[longer, old], [{ text: 'בוצע.' }]], 5],
+  ];
+  // The answer under a draft, and an ordinary edit; a trip with dates, and one that gets them now
+  for (const [name, blocks, days] of plans) {
+    for (const [kind, messages] of [
+      ['answer', afterDraft('היסטוריה, אבל לא יותר מדי')],
+      ['edit', [user('בא לי שתשנה את המסלול כמו שדיברנו, מה דעתך?')]],
+    ] as [string, Msg[]][]) {
+      if (name === 'whole plan' && kind === 'edit') continue; // another trip, not this one
+      for (const trip of [dated, draft]) {
+        const text = `${name} / ${kind} / ${trip === dated ? 'dated' : 'undated'}`;
+        resetLimitsForTest();
+        script = structuredClone(blocks);
+        const turn = await chat(messages, { trip });
+        assert.equal(turn.trip?.days.length, days, text);
+        if (!turn.trip?.startDate) continue;
+        covers(turn.trip, text);
+        if (trip === dated) assert.equal(turn.trip.startDate, '2027-08-12', text);
+        if (days !== 3) assert.ok(turn.text.includes(formatHebrewRange(turn.trip.startDate, turn.trip.endDate)), `${text}: ${turn.text}`);
+      }
+    }
+  }
+  // The light route: one tool, one call
+  resetLimitsForTest();
+  script = [[{ tool: 'remove_day', input: { dayNumber: 3 } }]];
+  const light = await chat([user('תמחק את יום 3')], { trip: dated });
+  covers(light.trip, 'light');
+  assert.ok(light.text.includes(formatHebrewRange('2027-08-12', '2027-08-13')), light.text);
+});
+
+test('six days without museums on a dated trip: one call, six days, the new dates', async () => {
+  const dated: Trip = { ...draft, startDate: '2027-08-12', endDate: '2027-08-14' };
+  const old: Block = { tool: 'set_trip_dates', input: { startDate: '2027-08-12', endDate: '2027-08-14' } };
+  for (const answer of [[build('rome', 6)], [build('rome', 3), old], [old], []] as Block[][]) {
+    resetLimitsForTest();
+    sent = [];
+    script = [answer];
+    const turn = await chat(afterDraft('שישה ימים, בלי מוזיאונים'), { trip: dated });
+    assert.equal(sent.length, 1);
+    assert.equal(turn.trip?.days.length, 6);
+    assert.equal(turn.trip?.endDate, '2027-08-17');
+    assert.ok(turn.text.includes(formatHebrewRange('2027-08-12', '2027-08-17')), turn.text);
+    const all = destinations.find((d) => d.slug === 'rome')!.places;
+    assert.ok(turn.trip!.days.flatMap((d) => d.placeIds).every((id) => all.find((p) => p.id === id)?.category !== 'museum'));
+    assert.deepEqual(turn.trip?.preferences?.interests ?? [], []);
+  }
+  // Another refusal, or a wish beside this one, still goes to the model's own reading
+  for (const t of ['בלי כנסיות', 'בלי מוזיאונים וקניות מאוחר', 'שישה ימים, בלי מוזיאונים גדולים מדי']) {
+    assert.equal(isPlainAnswer(t, false), false, t);
+  }
+});
+
+test('the browser: every edit of the open trip goes through the same rule', () => {
+  const src = readFileSync('src/lib/trip/TripContext.tsx', 'utf8');
+  assert.match(src, /\{ \.\.\.datesFollowDays\(t, fn\(t\)\), updatedAt/);
+  // No screen changes the days around it
+  const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && !f.endsWith('TripContext.tsx'));
+  for (const f of files) assert.doesNotMatch(readFileSync(`src/${f}`, 'utf8'), /upsertTrip\(\{[^}]*\bdays\b/, f);
 });
 
 /* ---------- The level 4 question ---------- */

@@ -3,6 +3,7 @@ import { countries, getCountryBySlug } from '@/data/countries';
 import { isKosher } from '@/lib/categories';
 import {
   AGENT_TOOLS,
+  datesNote,
   executeAgentTool,
   sanitizeClientTrip,
   serializeTripForModel,
@@ -81,9 +82,10 @@ import { interestsOfConversation } from '@/lib/interests';
 import { exploreDestination, type ExploreScope } from '@/lib/explore/resolver';
 import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
 import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
-import { isPlainAnswer } from '@/lib/server/plainText';
+import { isPlainAnswer, statedDates } from '@/lib/server/plainText';
+import { datesFollowDays, formatHebrewRange, rangeDays } from '@/lib/trip/dates';
 import { statesTripLength } from '@/lib/server/tripBrief';
-import { answerSummary, buttonWorks, datesFollow, draftFromCatalog, freeAnswerReply, salvagePlan, settleAnswer, withoutClosed } from '@/lib/server/draftAnswer';
+import { answerSummary, buttonWorks, draftFromCatalog, freeAnswerReply, salvagePlan, settleAnswer, withoutClosed } from '@/lib/server/draftAnswer';
 import { severeAmong } from '@/lib/severeWarnings';
 import {
   confirmedInstruction,
@@ -1605,8 +1607,18 @@ async function runAgent(
             if (block.name === 'create_trip_full') {
               out = { ...out, message: out.message + DRAFT_RESULT_NOTE };
             }
+            // The dates they wrote are saved here: a plan in one call often came without them
+            const dates = statedDates(lastUser);
+            if (dates && out.trip && !out.trip.startDate && rangeDays(dates.startDate, dates.endDate) === out.trip.days.length) {
+              out = { ...out, trip: { ...out.trip, ...dates }, message: `${out.message} תאריכי הטיול נשמרו: ${dates.startDate} עד ${dates.endDate}.` };
+            }
           }
         }
+      }
+      // The whole turn is one change: dates written after the days were added follow them too
+      if (out.ok && out.trip && out.trip !== working) {
+        const trip = datesFollowDays(clientTrip?.id === out.trip.id ? clientTrip : null, out.trip);
+        if (trip !== out.trip) out = { ...out, trip, message: `${out.message} ${datesNote(trip)}` };
       }
       if (out.ok && out.trip !== working) {
         touched = true; // suggest_quick_replies does not touch the trip
@@ -1842,7 +1854,7 @@ async function runAgent(
 
   /* An answer in free words: what is said about the trip is read off the trip */
   if (freeAnswer && clientTrip && !answeredHere) {
-    const { trip: after, dropped } = withoutClosed(clientTrip, datesFollow(clientTrip, working ?? clientTrip), messages, explored);
+    const { trip: after, dropped } = withoutClosed(clientTrip, working ?? clientTrip, messages, explored);
     if (after !== working) {
       working = after;
       touched = true;
@@ -1932,6 +1944,16 @@ async function runAgent(
     // as a chip beneath it.
     if (actions.length > 0) suppressActions = true;
     if (trimmedFull.length > 0) console.log('[chat] dangling reply completed from actions');
+  }
+
+  // Another number of days ends on another date, and whoever reads the reply is told
+  if (touched && working && clientTrip?.id === working.id && clientTrip.days.length !== working.days.length) {
+    const range = formatHebrewRange(working.startDate, working.endDate);
+    if (range && !full.includes(range)) {
+      const note = `\n\nתאריכי הטיול: ${range}.`;
+      send({ type: 'text', text: note });
+      full += note;
+    }
   }
 
   // Safety net: the loop ended with an empty day - we say so honestly, without

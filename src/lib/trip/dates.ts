@@ -72,6 +72,23 @@ export function rangeDays(startDate?: string, endDate?: string): number | null {
   return diff >= 0 ? diff + 1 : null;
 }
 
+/**
+ * **The end date follows the number of days, on every path that changes it.** The start is
+ * the traveller's and stays. A trip whose length did not change is left alone: a range
+ * longer than the plan is a state they may choose (see `completeRange`). Without a trip to
+ * compare with, only a range too short for the plan is corrected.
+ *
+ * Called for every agent tool (`executeAgentTool`), for the whole chat turn (`/api/chat`)
+ * and for every edit in the browser (`update` in TripContext).
+ */
+export function datesFollowDays<T extends Pick<Trip, 'days' | 'startDate' | 'endDate'>>(before: Pick<Trip, 'days'> | null, after: T): T {
+  const n = after.days.length;
+  if (!after.startDate || n === 0 || before?.days.length === n) return after;
+  if (!before && (rangeDays(after.startDate, after.endDate) ?? 0) >= n) return after;
+  const endDate = addDays(after.startDate, n - 1);
+  return endDate && endDate !== after.endDate ? { ...after, endDate } : after;
+}
+
 /** The date of day number `index` (0-based) in the trip, derived from the start date */
 export function dayDate(trip: Pick<Trip, 'startDate'>, index: number): string | null {
   return trip.startDate ? addDays(trip.startDate, index) : null;

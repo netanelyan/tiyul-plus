@@ -1,4 +1,5 @@
 import { normalizeName } from '@/lib/server/placeResolve';
+import { rangeDays, toISODate } from '@/lib/trip/dates';
 
 /**
  * ---------- Does the server understand every word of this message? ----------
@@ -291,6 +292,34 @@ export function requestedDays(text: string, now = 0): number | null {
   return now > 0 ? Math.max(1, now + (l.add ?? 0)) : null;
 }
 
+/** "No museums": a kind of place the plan can leave out by itself (see `refusedKinds`) */
+const REFUSAL = /(?<![א-ת])(?:בלי|ללא) (?:מוזיאו(?:ן|נים)|קניות|שופינג|קניו(?:ן|נים))(?![א-ת])/g;
+export const withoutRefusals = (text: string): string => text.replace(REFUSAL, ' ');
+
+/**
+ * The dates written in a message, only when both ends have a day and a month in digits
+ * ("12/8/2027 - 15/8/2027", "12-15/8"). Without a year it is the next time they come.
+ */
+export function statedDates(text: string, today = new Date()): { startDate: string; endDate: string } | null {
+  const YEAR = '(?:[./](\\d{4}|\\d{2}))?(?!\\d)';
+  const TO = '\\s*(?:-|–|ועד|עד|ל-?)\\s*';
+  const full = new RegExp(`(?<![\\d./])(\\d{1,2})[./](\\d{1,2})${YEAR}${TO}(\\d{1,2})[./](\\d{1,2})${YEAR}`).exec(text);
+  const short = full ? null : new RegExp(`(?<![\\d./])(\\d{1,2})${TO}(\\d{1,2})[./](\\d{1,2})${YEAR}`).exec(text);
+  const m = full ?? (short && [short[0], short[1], short[3], short[4], short[2], short[3], short[4]]);
+  if (!m) return null;
+  const [, d1, m1, y1, d2, m2, y2] = m;
+  const iso = (y: number, mo: string, d: string) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const yearOf = (y: string) => Number(y) + (y.length === 2 ? 2000 : 0);
+  const overNewYear = Number(m2) < Number(m1) ? 1 : 0;
+  const given = y1 ? yearOf(y1) : y2 ? yearOf(y2) - overNewYear : null;
+  const now = toISODate(today);
+  const thisYear = today.getFullYear();
+  const start = given ?? (iso(thisYear, m1, d1) >= now ? thisYear : thisYear + 1);
+  const startDate = iso(start, m1, d1);
+  const endDate = iso(y2 ? yearOf(y2) : start + overNewYear, m2, d2);
+  return startDate >= now && rangeDays(startDate, endDate) !== null ? { startDate, endDate } : null;
+}
+
 /**
  * An answer the server can carry out by itself: every word is known, and if it speaks of
  * days, their number is clear.
@@ -298,6 +327,6 @@ export function requestedDays(text: string, now = 0): number | null {
 export function isPlainAnswer(text: string, speaksOfDays: boolean): boolean {
   const length = lengthOf(text);
   if (speaksOfDays && !length) return false;
-  const rest = (length ? length.rest : text).replace(/(?:פחות|לא) (?=עמוס|דחוס|אינטנסיב)/g, '');
+  const rest = withoutRefusals(length ? length.rest : text).replace(/(?:פחות|לא) (?=עמוס|דחוס|אינטנסיב)/g, '');
   return allKnown(tokensOf(rest));
 }

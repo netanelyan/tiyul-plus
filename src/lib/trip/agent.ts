@@ -15,7 +15,7 @@ import {
   matchTripCalendar,
   sourceLabel,
 } from './dateWindows';
-import { addDays, completeRange, dayDate, formatHebrewRange, isISODate, rangeDays, safeDates } from './dates';
+import { completeRange, datesFollowDays, dayDate, formatHebrewRange, isISODate, rangeDays, safeDates } from './dates';
 import { newId } from './types';
 import type {
   BookingKind,
@@ -747,7 +747,21 @@ export interface ResolvedPinLocation {
   address: string;
 }
 
-export function executeAgentTool(
+/** Runs one tool. A tool that changes the number of days also moves the end date. */
+export function executeAgentTool(...args: Parameters<typeof runTool>): AgentToolResult {
+  const [before] = args;
+  const out = runTool(...args);
+  if (!out.trip || out.trip === before) return out;
+  const trip = datesFollowDays(before?.id === out.trip.id ? before : null, out.trip);
+  if (trip === out.trip) return out;
+  return { ...out, trip, message: `${out.message} ${datesNote(trip)}` };
+}
+
+/** What the model is told when the server moved the end date */
+export const datesNote = (trip: Trip): string =>
+  `תאריך הסיום עבר יחד עם מספר הימים. תאריכי הטיול עכשיו: ${trip.startDate} עד ${trip.endDate}. אל תשנה אותם.`;
+
+function runTool(
   trip: Trip | null,
   name: string,
   input: Record<string, unknown>,
@@ -860,10 +874,6 @@ export function executeAgentTool(
         days,
         createdAt: replacing?.createdAt ?? Date.now(),
       };
-      // Another length ends on another date. The start is theirs and stays.
-      if (replacing?.startDate && replacing.endDate && days.length !== replacing.days.length) {
-        next.endDate = addDays(replacing.startDate, days.length - 1) ?? next.endDate;
-      }
       const totalStops = days.reduce((n, d) => n + d.placeIds.length, 0);
       const kosherNote = kosherDropNote(droppedKosher, dropMode);
       /*
