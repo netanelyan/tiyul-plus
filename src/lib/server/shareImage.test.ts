@@ -12,8 +12,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { shareImage } from './photoCredit.ts';
-import { MIRROR_WIDTH } from '../photoMirror.ts';
+import { SHARE_WIDTH, shareImage } from './photoCredit.ts';
+import { promotedMembers } from '@/lib/seo/hubData';
+import { leadPhotos } from '@/lib/seo/hubLead';
+import { HUBS } from '@/lib/seo/hubs';
 import { destinations } from '@/data/destinations';
 import { countries } from '@/data/countries';
 import credits from '../../../scripts/photo-credits.json' with { type: 'json' };
@@ -31,7 +33,8 @@ const U500 =
 
 const fileOf = (url: string) => decodeURIComponent(url.split('/').slice(-2, -1)[0] ?? '');
 const widthOf = (url: string) => {
-  const m = /\/(\d+)px-/.exec(url);
+  // Decoded, because a heavy photograph is wrapped in the image optimiser's URL.
+  const m = /\/(\d+)px-/.exec(decodeURIComponent(url));
   return m ? Number(m[1]) : null;
 };
 
@@ -41,10 +44,11 @@ test('no photograph means no image, not an empty one', () => {
 });
 
 test('a non-Commons photograph passes through with no invented dimensions', () => {
-  // The Unsplash heroes are already requested at 1600px. We do not know their
-  // aspect ratio, and a guessed height is worse for a scraper than none.
-  const u = 'https://images.unsplash.com/photo-123?w=1600';
-  assert.deepEqual(shareImage(u, 'alt'), { url: u, alt: 'alt' });
+  // We do not know an Unsplash hero's aspect ratio, and a guessed height is worse
+  // for a scraper than none. Its width is capped through the host's own parameter.
+  const at = (w: number) => `https://images.unsplash.com/photo-123?auto=format&w=${w}&q=70`;
+  assert.deepEqual(shareImage(at(1600), 'alt'), { url: at(SHARE_WIDTH), alt: 'alt' });
+  assert.deepEqual(shareImage(at(800), 'alt'), { url: at(800), alt: 'alt' });
 });
 
 test('the alt text is carried through untouched', () => {
@@ -84,9 +88,51 @@ test('the declared size describes the file, not the original', () => {
   }
 });
 
-test('and never past our own ceiling', () => {
-  const huge = shareImage(U500, 'x');
-  assert.ok((widthOf(huge!.url) ?? 0) <= MIRROR_WIDTH);
+test('no share image is wider than the cap that keeps it light enough for WhatsApp', () => {
+  // At 1280px Greece's photo was 836KB, over the 600KB WhatsApp accepts.
+  const photos = [...destinations, ...countries].map((p) => p.photo).filter((u): u is string => !!u);
+  photos.push(U500.replace('/500px-', '/1280px-'));
+  const wide = photos.filter((u) => {
+    const { url } = shareImage(u, 'x')!;
+    return (widthOf(url) ?? Number(/[?&]w=(\d+)/.exec(url)?.[1] ?? 0)) > SHARE_WIDTH;
+  });
+  assert.deepEqual(wide, []);
+});
+
+test('a photograph too heavy even at the cap is re-encoded by our own optimiser', () => {
+  const photo = countries.find((c) => c.slug === 'malaysia')!.photo;
+  const image = shareImage(photo, 'x')!;
+  assert.match(image.url, /^https:\/\/www\.tiyulplus\.com\/_next\/image\?url=https%3A.*&w=1080&q=75$/);
+  assert.equal(image.width, SHARE_WIDTH);
+  // The optimiser answers 400 for a width it is not configured with.
+  assert.match(readFileSync('next.config.ts', 'utf8'), /deviceSizes: \[[^\]]*\b1080\b/);
+});
+
+test('every collection has a photograph of its own to share, large enough for a card', () => {
+  const lead = leadPhotos(promotedMembers());
+  for (const hub of HUBS) {
+    const image = shareImage(lead.get(hub.slug), hub.title);
+    assert.ok(image, `/collections/${hub.slug} has no share image`);
+    const width = widthOf(image.url);
+    assert.ok(width === null || width >= LARGE_CARD_MIN, `${hub.slug}: ${width}px`);
+  }
+});
+
+test('every page that declares openGraph by hand also declares its image', () => {
+  // The collection pages shipped without one: a page's openGraph replaces the root
+  // layout's rather than merging, so a missing `images` is a preview with no picture.
+  const walk = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const full = join(dir, name);
+      return statSync(full).isDirectory() ? walk(full) : name === 'page.tsx' ? [full] : [];
+    });
+  const missing = walk(join(process.cwd(), 'src', 'app')).filter((file) => {
+    const src = readFileSync(file, 'utf8');
+    if (!/openGraph:\s*\{/.test(src) || /\bimages:/.test(src)) return false;
+    // A route may supply its card as a file instead.
+    return !readdirSync(join(file, '..')).some((f) => f.startsWith('opengraph-image'));
+  });
+  assert.deepEqual(missing, []);
 });
 
 test('every catalog page whose original allows it now gets a large card', () => {
@@ -154,7 +200,8 @@ test('no route hands a raw catalog photo to openGraph', () => {
       else if (name.endsWith('.tsx') || name.endsWith('.ts')) {
         const src = readFileSync(full, 'utf8');
         // `images: [ ... .photo` - the raw field, rather than a ShareImage.
-        const m = /images:\s*\[[^\]]*\.photo\b/.exec(src);
+        // The second shape is the one the itinerary page used: `x.photo ? [{ url: x.photo`.
+        const m = /images:\s*(?:\[[^\]]*\.photo\b|[\w.]*\.photo\s*\?)/.exec(src);
         if (m) offenders.push(`${relative(process.cwd(), full).split(sep).join('/')}`);
       }
     }

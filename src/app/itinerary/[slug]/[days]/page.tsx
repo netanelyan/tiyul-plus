@@ -22,7 +22,7 @@ import ItineraryLinks from '@/components/seo/ItineraryLinks';
 import { breadcrumbLd } from '@/lib/seo/jsonLd';
 import JsonLd from '@/components/seo/JsonLd';
 import PhotoCredits from '@/components/PhotoCredits';
-import { creditsFor } from '@/lib/server/photoCredit';
+import { creditsFor, shareImage } from '@/lib/server/photoCredit';
 import CatalogImage from '@/components/CatalogImage';
 import { categoryMeta } from '@/lib/categories';
 import type { Place } from '@/lib/types';
@@ -97,11 +97,13 @@ export async function generateMetadata({
   */
   const { title, description } = itinerarySnippet(dest, country, days);
 
+  const image = shareImage(dest.photo, dest.name);
+
   return pageMetadata({
     path: `/itinerary/${dest.slug}/${days}`,
     title,
     description,
-    images: dest.photo ? [{ url: dest.photo, alt: dest.name }] : undefined,
+    images: image ? [image] : undefined,
   });
 }
 
