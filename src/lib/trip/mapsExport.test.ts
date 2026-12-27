@@ -130,11 +130,14 @@ test('Tel Aviv day 1 is a walk: the promenade is on the city shore, not in Herzl
 
 test('island day: every day of the Crete route is a drive - the reported bug', () => {
   const crete = destinations.find((x) => x.slug === 'crete')!;
-  for (const { day } of crete.itinerary) {
+  // The Samaria day is a single stop, so it has no hop to measure.
+  const days = crete.itinerary.filter((d) => d.placeIds.length > 1);
+  assert.ok(days.length >= 4);
+  for (const { day } of days) {
     const { mode, because } = dayTravel(catalogDay('crete', day), 'walking');
     assert.equal(mode, 'driving', `day ${day}`);
     assert.equal(because?.kind, 'hop');
-    assert.ok(because!.km >= 40, `day ${day}: ${because!.km}`);
+    assert.ok(because!.km > WALK_MAX_HOP_KM, `day ${day}: ${because!.km}`);
   }
 });
 
