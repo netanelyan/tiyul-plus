@@ -13,6 +13,7 @@ import TransitionPanel from '@/components/TransitionPanel';
 import { PARTY_LABELS } from '@/lib/trip/label';
 
 import { hePrefix } from '@/lib/hebrew';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 /**
  * A guided structured questionnaire: a few simple steps that collect the trip's
  * basics per the existing preferences model (WizardPrefs + TripPreferences) -
@@ -143,6 +144,8 @@ export default function QuizWizard({ cities }: { cities: City[] }) {
   const isLast = step === STEPS.length - 1;
 
   const finish = async () => {
+    const severe = severeAmong(citySlugs);
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     setBuilding(true);
     // Only the chosen cities - the wizard ranks places only within them
     const chosen = await fetchCities(citySlugs);

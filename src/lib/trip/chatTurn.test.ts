@@ -4,12 +4,28 @@ import {
   AgentTurnError,
   CUT_AFTER_TRIP_CHANGE,
   HttpError,
+  TurnLock,
   currentFailure,
   failureFrom,
   settleLoaded,
   turnPhase,
 } from './chatTurn.ts';
 import { clearDraft, loadDraft, saveDraft, type StoredChatMessage } from './chatStorage.ts';
+
+test('two sends in the same frame start one turn, and the next one can start after it', async () => {
+  const lock = new TurnLock();
+  let requests = 0;
+  const send = async () => {
+    if (!lock.take()) return;
+    requests++;
+    await new Promise((r) => setTimeout(r, 5));
+    lock.release();
+  };
+  await Promise.all([send(), send()]);
+  assert.equal(requests, 1);
+  await send();
+  assert.equal(requests, 2);
+});
 
 const user = (content: string, extra: Partial<StoredChatMessage> = {}): StoredChatMessage => ({
   role: 'user',

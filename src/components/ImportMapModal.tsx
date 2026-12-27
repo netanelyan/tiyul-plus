@@ -5,6 +5,7 @@ import type { Destination } from '@/lib/types';
 import type { Trip } from '@/lib/trip/types';
 import { buildTripFromImport } from '@/lib/trip/importedTrip';
 import { authHeader } from '@/lib/auth/client';
+import { confirmSevere } from '@/lib/severeWarnings';
 
 /**
  * Importing a map from Google My Maps into a new trip.
@@ -47,12 +48,15 @@ export default function ImportMapModal({
       const data = (await res.json()) as {
         destination?: Destination;
         truncated?: number;
+        /** Level 4 warnings to agree to first; see lib/severeWarnings.ts */
+        warnings?: string[];
         error?: string;
       };
       if (!data.destination) {
         setError(data.error ?? 'משהו השתבש. נסו שוב.');
         return;
       }
+      if (data.warnings && !(await confirmSevere([], data.warnings))) return;
       onImported(data.destination, buildTripFromImport(data.destination));
       setUrl('');
       onClose();

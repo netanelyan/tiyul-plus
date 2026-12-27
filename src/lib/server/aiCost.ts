@@ -6,7 +6,7 @@
  * bill will be 5 dollars or 500. Netanel asked for a ceiling on **money**,
  * and money needs a price.
  *
- * The prices are current as of July 31, 2026 per Anthropic's pricing page.
+ * The prices were checked on 2026-12-27 against Anthropic's pricing page.
  * They are not a "limit" and therefore live in code and not in a flag - a
  * limit changes when we decide, a price changes when the vendor decides,
  * and a price change deserves a commit that can be seen.
@@ -44,8 +44,9 @@ export interface ModelPrice {
  * applied to the TTL.
  */
 export const MODEL_PRICES: Record<string, ModelPrice> = {
-  // The agent since 2026-12-12 (Sonnet 4.5 was retired on 2026-11-30)
-  'claude-sonnet-5-5': { input: 2, output: 10, cacheWrite: 2.5, cacheWrite1h: 4, cacheRead: 0.2 },
+  // The agent since 2026-12-12 (Sonnet 4.5 was retired on 2026-11-30). Cache reads on
+  // Sonnet 5.5 are 0.05x the input rate, not the usual 0.1x; until 2026-12-27 this said 0.2.
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheWrite: 2.5, cacheWrite1h: 4, cacheRead: 0.1 },
   // Kept: the spend ledger still holds its calls, and an env override may name it
   'claude-sonnet-4-5': { input: 3, output: 15, cacheWrite: 3.75, cacheWrite1h: 6, cacheRead: 0.3 },
   'claude-haiku-4-5': { input: 1, output: 5, cacheWrite: 1.25, cacheWrite1h: 2, cacheRead: 0.1 },

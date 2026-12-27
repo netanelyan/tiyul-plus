@@ -12,6 +12,7 @@ import { useCityData } from '@/lib/trip/cityData';
 import { dayDescription, dayPlaces } from '@/lib/trip/dayDescription';
 import { dayColor } from '@/lib/trip/dayColors';
 import { dayDate, formatHebrewDate, formatHebrewRange, todayISO } from '@/lib/trip/dates';
+import TravelNotices from '@/components/TravelNotices';
 import TripDates from '@/components/TripDates';
 import { encodeTripShare } from '@/lib/trip/share';
 import { travelModeFor } from '@/lib/trip/mapsExport';
@@ -42,6 +43,7 @@ import ImportMapModal from '@/components/ImportMapModal';
 import DayOptionPicker from '@/components/DayOptionPicker';
 import DayNavExport from '@/components/DayNavExport';
 import { ZoomablePhoto } from '@/components/PhotoLightbox';
+import { exploredNotice, isExploredSlug } from '@/lib/explore/adapter';
 import SaveToAccountNote from '@/components/SaveToAccountNote';
 import { OFFLINE_HINT, isoDay, useOnline } from '@/lib/offline/online';
 import { readOnlyIfOffline } from '@/lib/trip/readOnly';
@@ -49,6 +51,7 @@ import { cachedAt, pruneCities } from '@/lib/trip/cityStore';
 import { daysHe } from '@/lib/duration';
 import { PARTY_LABELS } from '@/lib/trip/label';
 import { useFocusTrap } from '@/lib/useFocusTrap';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * The unified trip view - one screen for everything about the active trip:
@@ -929,6 +932,17 @@ export default function TripWorkspace({
     });
   }
 
+  /** Decided by code from the cities in the trip, so it does not depend on what the agent wrote */
+  const notices = [
+    ...new Set(
+      tripCitySlugs.flatMap((slug) => {
+        const city = destOf(slug);
+        if (!city) return [];
+        return isExploredSlug(slug) ? [exploredNotice(city.name)] : (city.travelNotice ?? []);
+      }),
+    ),
+  ];
+
   // Share links are validated against the curated catalog only - a trip with an
   // automatically explored destination is not shareable yet (next step: a v2
   // payload carrying the places themselves)
@@ -966,6 +980,8 @@ export default function TripWorkspace({
     // containing block which "breaks" position:fixed for descendants.
     <>
     <div className="rise-in clears-chat-bar">
+      {/* Before the plan, on every screen size and in print */}
+      <TravelNotices notices={notices} />
       {/* ---------- Trip header ---------- */}
       <div
         ref={tripTopRef}
@@ -1354,7 +1370,11 @@ export default function TripWorkspace({
             <AddDayPicker
               disabled={offline}
               tripCitySlugs={t.citySlugs}
-              onAddDay={(slug) => trip.addDay(slug)}
+              onAddDay={async (slug) => {
+                const severe = severeAmong([slug], t.days.map((d) => d.citySlug));
+                if (severe.length > 0 && !(await confirmSevere(severe))) return;
+                trip.addDay(slug);
+              }}
             />
           </div>
         );

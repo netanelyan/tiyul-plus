@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { requestLogin } from '@/components/LoginGate';
+import TravelNotices from '@/components/TravelNotices';
 import { daysHe } from '@/lib/duration';
 import { formatHebrewRange } from '@/lib/trip/dates';
 import { rememberInvite } from '@/lib/trip/pendingInvite';
@@ -57,6 +58,8 @@ export function InvitePreviewView({
           </>
         )}
       </header>
+
+      <TravelNotices notices={preview.notices ?? []} className="mt-5" />
 
       <h2 className="mt-6 font-bold text-night">המסלול כרגע</h2>
       {preview.days.length === 0 ? (

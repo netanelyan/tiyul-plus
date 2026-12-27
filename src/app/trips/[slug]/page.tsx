@@ -8,6 +8,8 @@ import JsonLd from '@/components/seo/JsonLd';
 import { getPublicTrip } from '@/lib/server/publicTrips';
 import { monthLabel } from '@/lib/trip/publicTrip';
 import { sharePreview } from '@/lib/trip/sharePreview';
+import TravelNotices from '@/components/TravelNotices';
+import { tripNotices } from '@/lib/server/travelNotice';
 import PublicTripView from './PublicTripView';
 import type { Destination, Place } from '@/lib/types';
 
@@ -150,6 +152,7 @@ export default async function PublicTripPage({ params }: { params: Promise<{ slu
   return (
     <>
       <JsonLd data={ld} />
+      <TravelNotices notices={tripNotices(record.snapshot.days.map((d) => d.citySlug))} />
       <PublicTripView
         slug={record.slug}
         days={record.snapshot.days}

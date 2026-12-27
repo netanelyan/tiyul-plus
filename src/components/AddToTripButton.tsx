@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useTrip } from '@/lib/trip/TripContext';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 export default function AddToTripButton({
   citySlug,
@@ -60,7 +61,9 @@ export default function AddToTripButton({
 
   return (
     <button
-      onClick={() => {
+      onClick={async () => {
+        const severe = severeAmong([citySlug], currentTrip?.days.map((d) => d.citySlug));
+        if (severe.length > 0 && !(await confirmSevere(severe))) return;
         addPlace(citySlug, placeId);
         setJustAdded(true);
       }}

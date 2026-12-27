@@ -18,8 +18,8 @@ const ASK_STARTERS = [
  * and no login here.
  *
  * `useFreeChat` is what sends `trip: null` throughout the conversation, so the agent never
- * creates a trip by itself here - see the explanation there and in the system prompt
- * ("CREATING THE FIRST TRIP NEEDS A CLEAR YES"). The moment one is created - because the user
+ * creates a trip by itself here - see the explanation there and `asksForTrip` in
+ * `lib/server/firstDraft.ts`. The moment one is created - because the user
  * asked, or accepted the agent's offer - `builtTripId` is filled, and from then on this is
  * `/chat`'s job: we navigate there, with the conversation already there (useFreeChat stored it
  * under the trip id, before the navigation happened).

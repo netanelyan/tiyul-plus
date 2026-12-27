@@ -16,9 +16,11 @@ import { formatHebrewRange } from '@/lib/trip/dates';
 import type { SharedTrip } from '@/lib/trip/share';
 import { tripFromShared } from '@/lib/trip/share';
 import PlacesMap from '@/components/PlacesMap';
+import TravelNotices from '@/components/TravelNotices';
 import { ZoomablePhoto } from '@/components/PhotoLightbox';
 import Flag from '@/components/Flag';
 import { daysHe } from '@/lib/duration';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * A read-only view of a shared trip + importing a copy into "my trips".
@@ -64,9 +66,12 @@ function useIsOwnShare(): boolean {
 export default function SharedTripView({
   shared,
   cityData,
+  notices,
 }: {
   shared: SharedTrip;
   cityData: Destination[];
+  /** Travel warnings for the cities of the trip, from the server */
+  notices: string[];
 }) {
   const trip = useTrip();
   const router = useRouter();
@@ -129,7 +134,9 @@ export default function SharedTripView({
     ? { lat: allPlaces[0].lat, lng: allPlaces[0].lng }
     : { lat: 48.2, lng: 16.37 };
 
-  function saveToMyTrips() {
+  async function saveToMyTrips() {
+    const severe = severeAmong(shared.days.map((d) => d.citySlug));
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     // The owner copying their own link is not the viral loop, and counting it
     // would inflate the one number this feature exists to move.
     if (!isOwner) track('share_duplicate');
@@ -167,6 +174,7 @@ export default function SharedTripView({
     */
     <>
     <div className="rise-in clears-chat-bar">
+      <TravelNotices notices={notices} />
       {/* Header */}
       <div className="rounded-3xl bg-shell p-6 ring-1 ring-night/10 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -190,7 +198,7 @@ export default function SharedTripView({
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button
-            onClick={saveToMyTrips}
+            onClick={() => void saveToMyTrips()}
             disabled={saved}
             className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-70"
           >
@@ -299,7 +307,7 @@ export default function SharedTripView({
           <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row">
             {planCta('inline')}
             <button
-              onClick={saveToMyTrips}
+              onClick={() => void saveToMyTrips()}
               disabled={saved}
               className="rounded-xl bg-cream/10 px-6 py-3 font-bold text-cream ring-1 ring-cream/25 transition hover:bg-cream/15 disabled:opacity-70"
             >
@@ -320,7 +328,7 @@ export default function SharedTripView({
       <div className="chat-bar-bottom fixed end-3 start-20 z-40 flex items-center gap-2 rounded-2xl bg-shell p-2 shadow-[0_10px_30px_-12px_rgba(36,27,77,0.5)] ring-1 ring-night/15 lg:hidden print:hidden">
         {planCta('bar')}
         <button
-          onClick={saveToMyTrips}
+          onClick={() => void saveToMyTrips()}
           disabled={saved}
           className="shrink-0 rounded-xl bg-night/5 px-3 py-2.5 text-sm font-bold text-night transition hover:bg-night/10 disabled:opacity-70"
         >

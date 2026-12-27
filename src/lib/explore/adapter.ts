@@ -17,6 +17,10 @@ export const isExploredSlug = (slug: string) => slug.startsWith(EXPLORED_PREFIX)
 
 const UNVERIFIED = 'יעד שנחקר אוטומטית ממקורות ציבוריים - לא נבדק על ידי הצוות';
 
+/** Shown by code wherever a trip uses such a place: in the chat before it, and on the trip */
+export const exploredNotice = (name: string): string =>
+  `${name} לא נמצא במאגר שלנו. את המקומות אספנו אוטומטית מוויקיפדיה, ואף אחד מאיתנו לא בדק אותם. כדאי לוודא הכול, כולל אזהרות מסע וכללי כניסה, לפני שמזמינים.`;
+
 export function exploredToDestination(x: ExploredDestination): Destination {
   return {
     slug: x.slug,
@@ -28,6 +32,7 @@ export function exploredToDestination(x: ExploredDestination): Destination {
     zoom: 12,
     tagline: UNVERIFIED,
     summary: x.summary,
+    countryCodes: x.countryCodes,
     bestSeason: '',
     places: x.places,
     itinerary: [],
@@ -130,6 +135,9 @@ export function sanitizeExploredDestinations(raw: unknown): Destination[] {
       zoom: 12,
       tagline: UNVERIFIED,
       summary: (typeof d.summary === 'string' ? d.summary : '').slice(0, 600),
+      countryCodes: (Array.isArray(d.countryCodes) ? d.countryCodes : [])
+        .filter((c): c is string => typeof c === 'string' && /^[A-Z]{2}$/.test(c))
+        .slice(0, 3),
       bestSeason: '',
       places,
       itinerary: [],

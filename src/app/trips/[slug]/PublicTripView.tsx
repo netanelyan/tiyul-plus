@@ -18,6 +18,7 @@ import type { PublicDay } from '@/lib/trip/publicTrip';
 import type { Destination, Place } from '@/lib/types';
 import EmbedSnippet from '@/components/EmbedSnippet';
 import { canonical } from '@/lib/seo/site';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * The reader's view of a published trip.
@@ -101,7 +102,9 @@ export default function PublicTripView({
   )}`;
 
   /** Copy this itinerary into the visitor's own planner, as a new editable trip. */
-  function duplicate() {
+  async function duplicate() {
+    const severe = severeAmong(days.map((d) => d.citySlug));
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     track('share_duplicate', { surface: 'public_trip' });
     const id = newId();
     trip.createTripFrom({
@@ -144,7 +147,7 @@ export default function PublicTripView({
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button
-            onClick={duplicate}
+            onClick={() => void duplicate()}
             disabled={copied}
             className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-70"
           >

@@ -79,3 +79,16 @@ export function withOptionNote(day: TripDay, dest: Destination | undefined): Tri
     .find((n) => day.notes!.includes(n));
   return old ? { ...day, notes: day.notes.replace(old, () => next) } : day;
 }
+
+/**
+ * Would adding `id` put stops of two different options on one day? They are offered as a
+ * choice because they do not fit together, whichever trip or day they end up in.
+ */
+export function mixesOptions(dest: Destination | undefined, placeIds: string[], id: string): boolean {
+  return (dest?.itinerary ?? []).some((plan) => {
+    if (!plan.options) return false;
+    const any = new Set(plan.options.flatMap((o) => o.placeIds));
+    const here = [...placeIds, id].filter((x) => any.has(x));
+    return any.has(id) && !plan.options.some((o) => here.every((x) => o.placeIds.includes(x)));
+  });
+}

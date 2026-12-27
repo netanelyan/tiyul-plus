@@ -25,6 +25,7 @@ import {
   failureFrom,
   settleLoaded,
   type ChatFailure,
+  TurnLock,
 } from './chatTurn';
 import { loadExplored, saveExplored } from '@/lib/explore/storage';
 import { authHeader } from '@/lib/auth/client';
@@ -96,10 +97,10 @@ export function useTripChat(options?: {
   const [failure, setFailure] = useState<ChatFailure | null>(null);
   const [workingSince, setWorkingSince] = useState<number | null>(null);
   /**
-   * A turn is on its way. A ref and not `loading`: two taps in the same frame both read the old
+   * A turn is on its way. A lock and not `loading`: two taps in the same frame both read the old
    * state, and a turn still counts as running while its text streams, when `loading` is off.
    */
-  const inFlightRef = useRef(false);
+  const turnLock = useRef(new TurnLock());
   const [tripUpdates, setTripUpdates] = useState(0);
   // Explored destinations - loaded after mount (localStorage does not exist in SSR)
   const [explored, setExplored] = useState<Destination[]>([]);
@@ -134,8 +135,7 @@ export function useTripChat(options?: {
 
   /** One request for the conversation as it stands: `next` ends in the message to be answered. */
   const runTurn = useCallback(async (next: ChatMessage[], kosher: boolean) => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
+    if (!turnLock.current.take()) return;
     setMessages(next);
     setFailure(null);
     setLoading(true);
@@ -311,7 +311,7 @@ export function useTripChat(options?: {
         setFailure(failureFrom(err, hadTrip, Date.now()));
       }
     } finally {
-      inFlightRef.current = false;
+      turnLock.current.release();
       setLoading(false);
       setStreaming(false);
       setStatus(null);
@@ -322,7 +322,7 @@ export function useTripChat(options?: {
   const send = useCallback((text: string, kosherArg?: boolean, image?: string) => {
     const trimmed = text.trim();
     // An image alone is a legitimate request ("here is the booking confirmation") - so no text is allowed
-    if ((!trimmed && !image) || inFlightRef.current) return;
+    if ((!trimmed && !image) || turnLock.current.busy) return;
     if (kosherArg) setKosherHint(true);
 
     /*
@@ -348,19 +348,19 @@ export function useTripChat(options?: {
 
   /**
    * The same message again. It is already the last one in the conversation, so nothing is added and
-   * nothing is counted twice, and `inFlightRef` drops a second tap. It is offered only for a turn
+   * nothing is counted twice, and `turnLock` drops a second tap. It is offered only for a turn
    * that left nothing behind - see the catch in `runTurn`.
    */
   const retry = useCallback(() => {
     const history = messagesRef.current;
-    if (inFlightRef.current || history[history.length - 1]?.role !== 'user') return;
+    if (turnLock.current.busy || history[history.length - 1]?.role !== 'user') return;
     void runTurn(history, kosherHint);
   }, [kosherHint, runTurn]);
 
   const takeBack = useCallback((): ChatMessage | null => {
     const history = messagesRef.current;
     const last = history[history.length - 1];
-    if (inFlightRef.current || last?.role !== 'user') return null;
+    if (turnLock.current.busy || last?.role !== 'user') return null;
     setMessages(history.slice(0, -1));
     setFailure(null);
     return last;

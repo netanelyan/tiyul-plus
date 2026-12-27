@@ -97,12 +97,22 @@ export const NO_COVERAGE_LINE =
   'אני מעדיף לא לנקוב במספר שלא ספרתי בפועל. אם תשאלו על יבשת או על סוג טיול מסוים, אגיד בדיוק מה רשום בקטלוג שלנו.';
 
 /**
+ * The replacement for a claim that there are, or are not, direct flights somewhere.
+ *
+ * Routes open and close within weeks, and our texts about them carry neither a source nor
+ * a date. Seen live (2026-12-27): asked about Italy, the agent told people which cities
+ * have a direct flight and which do not.
+ */
+export const NO_FLIGHT_LINE =
+  'אין לי מידע עדכני על טיסות ישירות, אז כדאי לבדוק אצל חברות התעופה.';
+
+/**
  * The replacement categories. `kashrut-verdict` is its own category rather
  * than folding into `kosher`, because the two say opposite things: the kosher
  * line says we have no verified data, while this one says we DO have the data
  * and it is not our place to grade it.
  */
-export type GuardCategory = 'price' | 'event' | 'kosher' | 'lookup' | 'kashrut-verdict' | 'coverage';
+export type GuardCategory = 'price' | 'event' | 'kosher' | 'lookup' | 'kashrut-verdict' | 'coverage' | 'flight' | 'hint';
 
 /**
  * Words that put a sentence in kashrut territory for the purposes of the
@@ -151,6 +161,8 @@ const CATEGORY: Record<string, GuardCategory> = {
   'hours-claim': 'lookup',
   'existence-claim': 'lookup',
   'coverage-count': 'coverage',
+  'direct-flight': 'flight',
+  'hint-leak': 'hint',
 };
 
 export interface GuardReplacements {
@@ -160,6 +172,7 @@ export interface GuardReplacements {
   lookup?: string;
   'kashrut-verdict'?: string;
   coverage?: string;
+  flight?: string;
 }
 
 /**
@@ -416,6 +429,26 @@ export const LOOKUP_ANCHOR =
 const HOURS_CLAIM =
   /שעות\s*ה?(פתיחה|פעילות)\s*(הן|הם)?|פתוח(ה)?\s*(בין|מ-?\d)|נסגר(ת)?\s*ב-?\d{1,2}(:\d{2})?/;
 
+const NO_STOP = '(?:ישיר(?:ה|ות|ים|)|בלי עצירה|ללא עצירה|בלי קונקשן|ללא קונקשן)(?![א-ת])';
+/**
+ * A direct flight, in the ways Hebrew says it. Whole words only: "Colosseum" and "Krakow"
+ * contain the letters of "line", and a true sentence about walking straight to the Forum
+ * was replaced by one about flights.
+ */
+const DIRECT_FLIGHT = new RegExp(
+  `${heWord('טיסה', 'טיסות', 'טיסת', 'טיסותיה', 'נחיתה', 'נחיתות', 'לטוס', 'טסים', 'טסות', 'טס', 'נוחתים')}[^.!?\\n]{0,25}${NO_STOP}|direct flights?|non-?stop flights?`,
+  'i',
+);
+/** "There is a direct line to Florence" is about flights too, unless it names what runs on the ground */
+const DIRECT_LINE = new RegExp(`${heWord('יש', 'אין')} ${heWord('קווים', 'קו')} ${NO_STOP}`);
+const ON_THE_GROUND = /מטרו|רכבת|אוטובוס|חשמלית|טראם|תחנ|מעבורת|מהמלון|רכבל/;
+
+/** Sending the traveller to check, or admitting we do not know, is not a claim */
+const FLIGHT_HONEST = /לבדוק|בדקו|תבדקו|לוודא|ודאו|אין לי (מידע|נתונים)|לא (יודע|בדקתי)|אם יש|האם/;
+
+/** Talk about what the traveller did not mean: our internal spelling hints, out loud */
+const HINT_TALK = /לא (ה)?תכוו?נת|לא מתכוו?נ|לא (אני )?מתייחס|התאמה|דומה ל|קרוב לשם/;
+
 /** Whether a specific place still exists/is open, or closed permanently */
 const EXISTENCE_CLAIM =
   /(עדיין\s*(פתוח|קיים|פועל|קיימת|פועלת)|נסגר(ה)?\s*לצמיתות|כבר לא (קיים|פועל)|is\s+(still\s+)?(open|closed)|has closed permanently|no longer exists)/i;
@@ -569,6 +602,8 @@ export interface GuardAllowlist {
    * `SCOPE_WINDOW`.
    */
   coverageByScope?: Record<string, number[]>;
+  /** Places the server suggested as a possible misspelling. The suggestion is internal. */
+  hintNames?: string[];
 }
 
 export interface GuardResult {
@@ -740,6 +775,14 @@ export function violationOf(sentence: string, allow: GuardAllowlist = {}): strin
   if (EXISTENCE_CLAIM.test(sentence) && !LOOKUP_ANCHOR.test(sentence)) return 'existence-claim';
 
   if (coverageViolation(sentence, allow)) return 'coverage-count';
+
+  const direct = DIRECT_FLIGHT.test(sentence) || (DIRECT_LINE.test(sentence) && !ON_THE_GROUND.test(sentence));
+  if (direct && !FLIGHT_HONEST.test(sentence) && !LOOKUP_ANCHOR.test(sentence)) {
+    return 'direct-flight';
+  }
+  if (HINT_TALK.test(sentence) && (allow.hintNames ?? []).some((n) => sentence.includes(n))) {
+    return 'hint-leak';
+  }
 
   return null;
 }
@@ -970,6 +1013,9 @@ export function guardText(
     lookup: replacements.lookup ?? NO_LOOKUP_LINE,
     'kashrut-verdict': replacements['kashrut-verdict'] ?? NO_KASHRUT_VERDICT_LINE,
     coverage: replacements.coverage ?? NO_COVERAGE_LINE,
+    flight: replacements.flight ?? NO_FLIGHT_LINE,
+    // Nothing replaces it: the visitor never asked about that place
+    hint: '',
   };
   const redactions: string[] = [];
   const replacedHere = new Set<GuardCategory>();
@@ -1020,7 +1066,7 @@ export function guardText(
     // sentence, so there is no need to add a space here - only to preserve
     // newlines attached to the end.
     const tail = sentence.match(/\s+$/)?.[0] ?? '';
-    return line[cat] + tail;
+    return line[cat] ? line[cat] + tail : (sentence.match(/\n+$/)?.[0] ?? '');
   });
   carry.dropNext = dropContinuation;
   return { text: out.join(''), redactions, replaced: replacedHere };

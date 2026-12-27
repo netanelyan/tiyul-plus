@@ -6,6 +6,7 @@ import { useTrip } from '@/lib/trip/TripContext';
 import { fetchCities } from '@/lib/trip/cityData';
 import { fullRouteTrip } from '@/lib/trip/generate';
 import { track as gaTrack } from '@/lib/analytics';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * One tap from reading an itinerary to owning it.
@@ -47,6 +48,8 @@ export default function OpenInPlanner({
 
   async function open() {
     if (busy) return;
+    const severe = severeAmong([slug]);
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     setBusy(true);
     setError(null);
     gaTrack('trip_created', { source: 'itinerary_page', product: `${slug}-${days}` });

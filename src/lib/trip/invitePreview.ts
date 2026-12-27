@@ -21,6 +21,8 @@ export interface InvitePreview {
   endDate?: string;
   dayCount: number;
   days: InvitePreviewDay[];
+  /** Travel warnings of the trip's countries. Ours, not the organizer's. */
+  notices?: string[];
 }
 
 export type InviteProblem = 'not-found' | 'expired' | 'full' | 'rate-limited' | 'failed';

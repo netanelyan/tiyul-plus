@@ -159,3 +159,14 @@ test('a failed refresh, or a server that no longer knows the city, keeps the sav
   assert.equal((await fetchCities(['rome']))[0].name, 'old');
   done();
 });
+
+test('a travel warning added after the city was saved reaches the visitor with the refresh', async () => {
+  const done = withSavedRome(2 * CITY_FRESH_MS);
+  assert.equal(cachedCity('rome')?.travelNotice, undefined);
+  globalThis.fetch = (async () => ({
+    ok: true,
+    json: async () => ({ cities: [{ ...city('rome'), travelNotice: 'אזהרה' }] }),
+  })) as unknown as typeof fetch;
+  assert.equal((await fetchCities(['rome']))[0].travelNotice, 'אזהרה');
+  done();
+});
