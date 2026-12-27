@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { googleClientId, loadGis, makeNonce, type GisId } from '@/lib/auth/google';
+import { trackStep } from '@/lib/events';
 import Logo from '@/components/Logo';
 import { Skeleton } from '@/components/Skeleton';
 
@@ -57,6 +58,9 @@ export default function LoginModal({ onClose }: { onClose: () => void }) {
   // Separate from `busy`, which drives the email button's "sending" label.
   const [googleBusy, setGoogleBusy] = useState(false);
   const googleShown = googleClientId() !== null && !googleFailed;
+
+  // The funnel step before a new account
+  useEffect(() => trackStep('login_opened'), []);
 
   // Auto-focus only on devices with a physical keyboard: on a phone,
   // autoFocus pops the keyboard immediately and hides the modal before it is

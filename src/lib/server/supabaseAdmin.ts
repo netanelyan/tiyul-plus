@@ -18,7 +18,7 @@
  * the SQL and adds the key.
  */
 
-import { pgIdent, pgUuid } from '@/lib/server/pgrest';
+import { pgIdent, pgLimit, pgOffset, pgUuid } from '@/lib/server/pgrest';
 
 const url = () => process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -67,6 +67,29 @@ export async function adminSelect<T>(table: string, query: string): Promise<T[] 
   } catch {
     return null;
   }
+}
+
+/**
+ * Every row of a query, page by page.
+ *
+ * PostgREST returns at most PGRST_DB_MAX_ROWS (1,000) rows whatever `limit`
+ * says, without an error, so one request on a growing table quietly loses the
+ * rest. `query` must sort by a unique set of columns. Null when any page fails:
+ * a partial answer would look like a complete one.
+ */
+export async function adminSelectAll<T>(
+  table: string,
+  query: string,
+  maxRows: number,
+): Promise<{ rows: T[]; truncated: boolean } | null> {
+  const rows: T[] = [];
+  while (rows.length < maxRows) {
+    const page = await adminSelect<T>(table, `${query}&${pgLimit(1000)}&${pgOffset(rows.length)}`);
+    if (page === null) return null;
+    if (page.length === 0) return { rows, truncated: false };
+    rows.push(...page);
+  }
+  return { rows, truncated: true };
 }
 
 /** DELETE by a pgrest query. Returns the deleted rows (or null on failure). */
@@ -231,6 +254,41 @@ export async function emailsByUserIds(userIds: string[]): Promise<Map<string, st
     unique.map(async (id) => [id, await emailByUserId(id)] as const),
   );
   return new Map(pairs);
+}
+
+/**
+ * New accounts per day (UTC) since `sinceDay`, from `auth.users`.
+ *
+ * Only accounts somebody really entered: typing an address in the sign-in
+ * window already creates a row, before the code from the email is used.
+ * Null when the list cannot be read in full, because a short count would look
+ * like a quiet week.
+ */
+export async function newAccountsByDay(sinceDay: string): Promise<{ day: string; count: number }[] | null> {
+  if (!adminDbEnabled()) return null;
+  const perPage = 200;
+  const perDay = new Map<string, number>();
+  for (let page = 1; page <= 50; page++) {
+    try {
+      const res = await fetch(`${url()}/auth/v1/admin/users?page=${page}&per_page=${perPage}`, {
+        headers: headers(),
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const { users = [] } = (await res.json()) as {
+        users?: { created_at?: string; email_confirmed_at?: string | null; last_sign_in_at?: string | null }[];
+      };
+      for (const u of users) {
+        const day = u.created_at?.slice(0, 10) ?? '';
+        if (day < sinceDay || !(u.email_confirmed_at || u.last_sign_in_at)) continue;
+        perDay.set(day, (perDay.get(day) ?? 0) + 1);
+      }
+      if (users.length < perPage) return [...perDay].map(([day, count]) => ({ day, count }));
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 /**

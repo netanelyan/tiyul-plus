@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clientIdHeader } from '@/lib/clientId';
 import { track as gaTrack } from '@/lib/analytics';
+import { trackStep } from '@/lib/events';
 import type { Trip } from './types';
 import type { Destination } from '@/lib/types';
 import { useTrip } from './TripContext';
@@ -335,6 +336,8 @@ export function useTripChat(options?: {
       has_image: Boolean(image),
       has_trip: Boolean(tripRef.current),
     });
+
+    if (!tripRef.current.currentTrip) trackStep('trip_started');
 
     setInput('');
     void runTurn(

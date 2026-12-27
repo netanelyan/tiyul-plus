@@ -96,6 +96,16 @@ export function pgOrder(column: string, dir: 'asc' | 'desc' = 'asc'): string {
   return `order=${ident(column)}.${dir}`;
 }
 
+/** Sorting by several columns, for paging: without a full order a row can repeat or go missing between pages */
+export function pgOrderBy(...columns: [string, 'asc' | 'desc'][]): string {
+  return `order=${columns.map(([c, dir]) => `${ident(c)}.${dir}`).join(',')}`;
+}
+
+export function pgOffset(n: number): string {
+  if (!Number.isInteger(n) || n < 0) throw new PgrestError('bad offset');
+  return `offset=${n}`;
+}
+
 export function pgLimit(n: number): string {
   if (!Number.isInteger(n) || n < 1) throw new PgrestError('bad limit');
   return `limit=${n}`;

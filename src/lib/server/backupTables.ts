@@ -211,6 +211,12 @@ export const BACKUP_TABLES: BackupTable[] = [
     why: 'An anonymous per-day export counter. A gap in it is a gap in a chart.',
   },
   {
+    table: 'site_visits',
+    pk: ['day', 'kind', 'name'],
+    keep: 'skip',
+    why: 'Anonymous daily visit totals. Losing them is a gap in the admin page, and no traveller loses anything.',
+  },
+  {
     table: 'catalog_countries',
     pk: ['slug'],
     keep: 'skip',
