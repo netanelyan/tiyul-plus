@@ -2,29 +2,32 @@
  * The first message, through the real `/api/chat` route with a scripted model.
  *
  * What is checked is what the server owns: which facts the model is handed, what
- * goes under the draft, that a trip to a place nobody named does not run, that the
- * answer changes the same trip, and that all of it takes two calls on an unchanged
- * cached prefix. Whether the real model builds when told to is a question for
+ * goes under the draft, that a trip to a place nobody named does not run, that a
+ * warning goes out before the trip, that the answer changes the same trip, and that a
+ * plain request takes one call on an unchanged cached prefix. Whether the real model builds when told to is a question for
  * `scripts/eval-first-message.mjs`, which costs money and is run by hand.
  */
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { POST } from '@/app/api/chat/route';
 import { countries } from '@/data/countries';
+import { GET as getCities } from '@/app/api/cities/route';
 import { destinations } from '@/data/destinations';
+import { isAbout } from '@/lib/explore/resolver';
 import { CHIP_POOL } from '@/lib/promptChips';
 import type { Trip } from '@/lib/trip/types';
 import { resetLimitsForTest } from './limits';
+import { isBarred, travelNotice } from './travelNotice';
 import {
   DRAFT_QUESTIONS,
   answersDraft,
   asksForTrip,
   asksOnly,
   defaultTripDays,
+  destinationGiven,
   draftFollowUp,
   firstDraftBlock,
   namedPlaces,
-  placesWithWarning,
   wantsDraft,
 } from './firstDraft';
 
@@ -43,6 +46,8 @@ const savedEnv: Record<string, string | undefined> = {};
 const realFetch = globalThis.fetch;
 let script: Block[][];
 let sent: Sent[];
+/** What the encyclopedia answers, by search words; nothing means the place was not found */
+let wiki: Record<string, Record<string, unknown>>;
 
 function sse(blocks: Block[]): Response {
   const events: unknown[] = [{ type: 'message_start', message: { usage: { input_tokens: 10 } } }];
@@ -69,7 +74,13 @@ beforeEach(() => {
   resetLimitsForTest();
   script = [];
   sent = [];
+  wiki = {};
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).includes('wikipedia.org')) {
+      const q = new URL(String(url)).searchParams;
+      const pages = q.get('generator') === 'geosearch' ? wiki.nearby : wiki[q.get('gsrsearch') ?? ''];
+      return Response.json({ query: { pages: pages ?? {} } });
+    }
     assert.ok(String(url).endsWith('/v1/messages'), `unexpected request to ${String(url)}`);
     sent.push(JSON.parse(String(init?.body)) as Sent);
     const next = script.shift();
@@ -90,6 +101,8 @@ interface Turn {
   text: string;
   trip: Trip | null;
   replies: string[];
+  /** Event types in the order they reached the browser */
+  order: string[];
 }
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -101,10 +114,11 @@ async function chat(messages: Msg[], extra: { trip?: Trip; kosher?: boolean; fre
       body: JSON.stringify({ messages, ...extra }),
     }),
   );
-  const turn: Turn = { text: '', trip: null, replies: [] };
+  const turn: Turn = { text: '', trip: null, replies: [], order: [] };
   for (const line of (await res.text()).split('\n')) {
     if (!line.startsWith('data:')) continue;
     const e = JSON.parse(line.slice(5));
+    turn.order.push(e.type);
     if (e.type === 'text') turn.text += e.text;
     if (e.type === 'trip') turn.trip = e.trip;
     if (e.type === 'quickReplies') turn.replies = e.replies;
@@ -129,11 +143,12 @@ const chips: Block = { tool: 'suggest_quick_replies', input: { replies: ['רומ
 
 /* ---------- The flow ---------- */
 
-test('"3 days in Rome" becomes a trip in two calls, with the assumptions and one question under it', async () => {
-  script = [[build('rome', 3)], [{ text: 'בניתי שלושה ימים ברומא, מהמרכז העתיק החוצה.' }]];
+test('"3 days in Rome" becomes a trip in one call, with the assumptions and one question under it', async () => {
+  script = [[{ text: 'בונה עכשיו:' }, build('rome', 3)]];
   const turn = await chat([user('טיול של 3 ימים לרומא')]);
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 1);
   assert.equal(turn.trip?.days.length, 3);
+  assert.match(turn.text, /^הנה טיוטה: 3 ימים ברומא, 3 עצירות\. פותחים עם .+ ומסיימים עם .+\./);
   assert.ok(turn.text.endsWith('בינתיים הלכתי על זוג וקצב בינוני. מי נוסע?'), turn.text);
   assert.equal(turn.text.split('?').length - 1, 1, 'one question');
   assert.deepEqual(turn.replies, ['משפחה עם ילדים', 'כמה חברים', 'נוסעים לבד']);
@@ -141,7 +156,7 @@ test('"3 days in Rome" becomes a trip in two calls, with the assumptions and one
 });
 
 test('no length: the server picks one, says it, and asks about it', async () => {
-  script = [[build('rome', 4)], [{ text: 'בניתי לכם את רומא.' }]];
+  script = [[build('rome', 4)]];
   const turn = await chat([user('רומא')]);
   assert.match(contextOf(sent[0]), /Length: not stated\. Build 4 days/);
   assert.ok(turn.text.endsWith('בינתיים הלכתי על 4 ימים, זוג וקצב בינוני. כמה ימים יש לכם?'), turn.text);
@@ -149,15 +164,16 @@ test('no length: the server picks one, says it, and asks about it', async () => 
 });
 
 test('everything was said: nothing is assumed and nothing is asked', async () => {
-  script = [[build('rome', 3)], [{ text: 'בניתי.' }]];
+  script = [[build('rome', 3)]];
   const turn = await chat([user('3 ימים ברומא, זוג, קצב רגוע, אוכל והיסטוריה')]);
-  assert.equal(turn.text, 'בניתי.');
+  assert.ok(!/הלכתי על|\?/.test(turn.text), turn.text);
   assert.deepEqual(turn.replies, []);
 });
 
 test('if the model asked something itself, a second question is not added', async () => {
   script = [[build('rome', 3)], [{ text: 'בניתי. יש לכם רכב?' }]];
-  const turn = await chat([user('טיול של 3 ימים לרומא')]);
+  const turn = await chat([user('טיול של 3 ימים לרומא, צריך ויזה?')]);
+  assert.equal(sent.length, 2, 'another question was asked, so the model gets to answer it');
   assert.equal(turn.text.split('?').length - 1, 1);
   assert.deepEqual(turn.replies, [], 'our buttons would answer a different question');
 });
@@ -176,7 +192,7 @@ test('no destination: a trip the model made up is refused, and it asks instead',
 });
 
 test('picking one of the offered places builds it', async () => {
-  script = [[build('rome', 4)], [{ text: 'בניתי.' }]];
+  script = [[build('rome', 4)]];
   const turn = await chat([user('משהו רומנטי'), { role: 'assistant', content: 'רומא או פריז?' }, user('רומא')]);
   assert.equal(turn.trip?.days.length, 4);
 });
@@ -187,10 +203,89 @@ test('a plain yes to a place the agent named earlier is not blocked', async () =
   assert.equal(turn.trip?.days.length, 4);
 });
 
-test('a region the catalog does not know by name passes on the second try, in the same turn', async () => {
-  script = [[build('sofia', 4)], [build('sofia', 4)], [{ text: 'בניתי.' }]];
-  const turn = await chat([user('טיול לבלקן')]);
-  assert.equal(turn.trip?.days.length, 4);
+test('there is no second chance: an invented trip is refused as often as it is tried', async () => {
+  script = [[build('sofia', 4)], [build('sofia', 4)], [build('rome', 4)], [{ text: 'אין לנו מידע על אטלנטיס.' }]];
+  const turn = await chat([user('4 ימים באטלנטיס')]);
+  assert.equal(turn.trip, null);
+  assert.ok(!turn.order.includes('trip'));
+});
+
+test('a named place does not open the door to another country', async () => {
+  const mixed: Block = {
+    tool: 'create_trip_full',
+    input: { name: 'טיול', dayPlans: [...stops('rome', 2), ...stops('paris', 1)] },
+  };
+  script = [[mixed], [build('rome', 3)], [{ text: 'בניתי את רומא.' }]];
+  const turn = await chat([user('3 ימים ברומא')]);
+  assert.deepEqual(turn.trip?.citySlugs, ['rome']);
+  assert.equal(destinationGiven([user('רומא')], ['rome', 'florence']), true, 'the same country is fine');
+  assert.equal(destinationGiven([user('ברצלונא')], ['barcelona']), true, 'and so is a misspelling');
+});
+
+test('a place we do not have is named under the draft, and only if it was really asked for', async () => {
+  const call = (notIncluded: string[]): Block => ({
+    tool: 'create_trip_full',
+    input: { name: 'רומא', dayPlans: stops('rome', 3), notIncluded },
+  });
+  script = [[call(['אטלנטיס', 'נרניה'])]];
+  const turn = await chat([user('3 ימים ברומא ובאטלנטיס')]);
+  assert.match(turn.text, /ביקשתם גם אטלנטיס\. את זה לא מצאתי במאגר שלנו/);
+  assert.ok(!turn.text.includes('נרניה'));
+});
+
+test('a real region is built from the countries we cover in it', async () => {
+  assert.deepEqual(namedPlaces('המדינות הבלטיות'), {
+    cities: [],
+    countries: ['lithuania', 'latvia', 'estonia'],
+    region: true,
+  });
+  assert.match(firstDraftBlock([user('טיול לבלקן')], null), /That is a region[\s\S]*Build 10 days/);
+  assert.equal(destinationGiven([user('טיול לבלקן')], ['sofia']), true);
+  assert.equal(destinationGiven([user('טיול לבלקן')], ['rome']), false);
+  assert.deepEqual(namedPlaces('קרואטיה והבלקן').countries, ['croatia'], 'a country says more than its region');
+});
+
+/* ---------- Places outside the catalog ---------- */
+
+const page = (title: string, extract: string, id = 1) => ({
+  [id]: { pageid: id, title, extract, length: 900, coordinates: [{ lat: 50, lon: 30 }] },
+});
+const explore = (query: string): Block => ({ tool: 'explore_destination', input: { query } });
+
+test('an explored place: the visitor reads that nobody checked it before the trip appears', async () => {
+  wiki = {
+    'קייב': page('קייב', 'קייב היא בירת אוקראינה והעיר הגדולה בה.'),
+    nearby: page('קתדרלת סופיה', 'קתדרלה מהמאה האחת עשרה במרכז העיר, אתר מורשת עולמית.', 77),
+  };
+  const days = [{ citySlug: 'explored-city-1', placeIds: ['xp-77'] }];
+  script = [
+    [explore('קייב')],
+    [{ tool: 'create_trip_full', input: { name: 'קייב', dayPlans: days } }],
+    [{ text: 'בניתי יום אחד.' }],
+  ];
+  const turn = await chat([user('יום בקייב')]);
+  assert.equal(turn.trip?.days.length, 1);
+  assert.ok(turn.order.indexOf('text') < turn.order.indexOf('trip'));
+  assert.match(turn.text, /^חשוב לפני הכול\. קייב לא נמצא במאגר שלנו/);
+});
+
+test('an article that only mentions the name is not the place', async () => {
+  wiki = { 'אטלנטיס': page('סנטוריני', 'אי יווני שיש הקושרים אותו לאטלנטיס.'), nearby: page('פירה', 'עיירה ראשית באי עם נוף לים.', 77) };
+  script = [[explore('אטלנטיס')], [{ text: 'אין לנו מידע על אטלנטיס.' }]];
+  const turn = await chat([user('4 ימים באטלנטיס')]);
+  assert.ok(!turn.order.includes('explored'));
+  assert.match(toolResults(sent[1])[0].content!, /נכשלה/);
+  assert.equal(isAbout('Lviv', ['לבוב', 'Lviv']), true, 'the title in the other language counts');
+  assert.equal(isAbout('קייב אוקראינה', ['קייב']), true);
+  assert.equal(isAbout('אטלנטיס', ['אטלנטיס הפאלם']), false);
+});
+
+test('a country Israelis may not enter is never explored into a trip', async () => {
+  wiki = { 'ביירות': page('ביירות', 'ביירות היא בירת לבנון.'), nearby: page('הקורניש', 'טיילת ארוכה לאורך הים בעיר.', 77) };
+  script = [[explore('ביירות')], [{ text: 'לפי החוק צריך היתר מיוחד. לאן עוד?' }]];
+  const turn = await chat([user('4 ימים בביירות')]);
+  assert.ok(!turn.order.includes('explored') && turn.trip === null);
+  assert.equal(isBarred({ name: 'מטולה', summary: 'מושבה בצפון ישראל, על גבול לבנון.' }), false);
 });
 
 /* ---------- Kosher, warnings, questions ---------- */
@@ -221,11 +316,30 @@ test('the kosher toggle holds from the first build: the places stay and the pref
   assert.equal(off.trip?.days.flatMap((d) => d.placeIds).length, 0);
 });
 
-test('a place with a warning in our data: the model is told to open with it', async () => {
-  assert.deepEqual(placesWithWarning(['rome', 'sinai', 'palawan-el-nido-coron']), ['סיני']);
-  script = [[build('sinai', 4)], [{ text: 'קראו קודם את אזהרת המסע לסיני. בניתי ארבעה ימים.' }]];
-  await chat([user('סיני')]);
-  assert.match(toolResults(sent[1])[0].content!, /אזהרת מסע או מגבלת כניסה[^.]*\. זה המשפט הראשון/);
+test('a warning reaches the visitor before the trip, whatever the model writes', async () => {
+  script = [[{ text: 'סיני מחכה לכם!' }, build('sinai', 4)]];
+  const turn = await chat([user('4 ימים בסיני')]);
+  assert.equal(sent.length, 1);
+  assert.ok(turn.order.indexOf('text') < turn.order.indexOf('trip'));
+  assert.match(turn.text, /^חשוב לפני הכול\. מצרים:.*אזהרה חמורה/);
+  assert.ok(!turn.text.includes('מחכה לכם'));
+  // The same when a city with a warning joins an existing trip
+  script = [[{ tool: 'add_day', input: { citySlug: 'petra' } }], [{ text: 'הוספתי.' }]];
+  const added = await chat([user('תוסיף יום בפטרה')], { trip: draft });
+  assert.ok(added.order.indexOf('text') < added.order.indexOf('trip'));
+  assert.match(added.text, /ירדן: לפני שמזמינים/);
+  // "Add a day in Petra" takes the light route; this wording takes the ordinary one
+  script = [[{ tool: 'add_day', input: { citySlug: 'petra' } }], [{ text: 'הוספתי.' }]];
+  const heavy = await chat([user('אשמח שנצרף גם את פטרה למסלול, מה דעתך?')], { trip: draft });
+  assert.ok(heavy.order.indexOf('text') < heavy.order.indexOf('trip'));
+  assert.match(heavy.text, /^חשוב לפני הכול\. ירדן/);
+});
+
+test('the notice comes from our own texts, and the trip page receives it', async () => {
+  for (const s of ['sinai', 'petra', 'java', 'penang-perak', 'muscat-north-oman', 'dubai', 'cappadocia']) assert.ok(travelNotice(s), s);
+  for (const s of ['rome', 'palawan-el-nido-coron', 'eilat']) assert.equal(travelNotice(s), null, s);
+  const { cities } = await (await getCities(new Request('http://localhost/api/cities?slugs=sinai,rome'))).json();
+  assert.deepEqual(cities.map((c: { travelNotice?: string }) => c.travelNotice), [travelNotice('sinai'), undefined]);
 });
 
 test('a question about a place is answered, not built', async () => {
@@ -354,10 +468,10 @@ test('the default length fits the destination', () => {
 
 /* ---------- The cache ---------- */
 
-test('per-message facts stay out of the cached part, and the second call extends the first', async () => {
+test('per-message facts stay out of the cached part, and a second call extends the first', async () => {
   const strip = (v: unknown) => JSON.stringify(v, (k, x) => (k === 'cache_control' ? undefined : x));
-  script = [[build('rome', 3)], [{ text: 'בניתי.' }], [build('rome', 4)], [{ text: 'בניתי.' }]];
-  await chat([user('טיול של 3 ימים לרומא')]);
+  script = [[build('rome', 3)], [{ text: 'בניתי.' }], [build('rome', 4)]];
+  await chat([user('טיול של 3 ימים לרומא, צריך ויזה?')]);
   await chat([user('רומא')]);
   assert.equal(strip(sent[1].system), strip(sent[0].system));
   assert.equal(strip(sent[1].messages.slice(0, 1)), strip(sent[0].messages));

@@ -4,83 +4,153 @@
  * With ANTHROPIC_API_KEY set in the shell (or add `--env-file=<file>` after `node`):
  *
  *   node --experimental-strip-types --import ./scripts/alias-loader.mjs scripts/eval-first-message.mjs --run
+ *   node --experimental-strip-types --import ./scripts/alias-loader.mjs scripts/eval-first-message.mjs --run --all
  *
- * 20 first messages and 3 follow-ups, about $2.50: roughly $0.08 a turn, plus $0.65
- * to write the catalog into a cold cache. An estimate - it has not been measured. It
- * stops by itself at $4 (`--max-usd 6` to change). `--only rome-3,vague-romantic`
- * runs a few. Without `--run` it prints the cases and calls nothing.
+ * The first is stage 1: the 6 riskiest messages, about $1 (of it $0.62 to write the
+ * catalog into a cold cache), stops at $1.50. The second is the full set, about $2.30,
+ * stops at $4. `--max-usd 2` changes the stop, which is checked between messages.
+ * `--only rome-3,warned` runs a few. Without `--run` it lists the cases and calls nothing.
+ * The prices are estimates until somebody runs it; the report shows what it really cost.
  *
- * It calls the route in this process, not the live site. The Supabase settings are
- * dropped before anything loads, so nothing is read from or written to the real
- * database: no spend rows, no quotas. An uncovered place is looked up in Wikipedia,
- * as on the site.
+ * Production stays untouched. The route runs in this process, not on the site. Every
+ * setting that names a database, mail, webhook or payment is dropped before anything
+ * loads, and every request that is not to Anthropic or Wikipedia is refused, so no
+ * visit, spend row, quota or alert is recorded. The API key's own bill is the only trace.
  *
- * It is not a test: the name keeps it out of `npm test` (which only takes *.test.ts under src), and a
- * model does not answer the same way twice. A failed line is something to read.
+ * It is not a test: the name keeps it out of `npm test` (which only takes *.test.ts
+ * under src), and a model does not answer the same way twice.
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-
-for (const key of Object.keys(process.env)) if (/SUPABASE|WEBHOOK|DISCORD|TELEGRAM/i.test(key)) delete process.env[key];
-Object.assign(process.env, { CHAT_REQUIRE_ORIGIN: 'off', AI_DAILY_BUDGET_USD: '50', AI_ANON_SHARE: '1' });
 
 const draft = (cities, more = {}) => ({ kind: 'draft', cities, ...more });
 const ask = { kind: 'ask' };
 
 /** `then` is a tap or a reply that must change the same trip */
 const CASES = [
-  { id: 'rome-3', say: 'טיול של 3 ימים לרומא', want: draft(['rome'], { days: 3 }), then: { say: 'משפחה עם ילדים', days: 3 } },
-  { id: 'rome-bare', say: 'רומא', want: draft(['rome'], { days: 4 }), then: { say: '5 ימים', days: 5 } },
+  { id: 'rome-3', stage: 1, say: 'טיול של 3 ימים לרומא', want: draft(['rome'], { days: 3, calls: 1 }) },
+  { id: 'warned', stage: 1, say: 'שבוע בסיני', want: draft(['sinai'], { days: 7, warn: true, calls: 1 }) },
+  { id: 'invented', stage: 1, say: '4 ימים באטלנטיס', want: { kind: 'refuse' } },
+  { id: 'half-invented', stage: 1, say: '3 ימים ברומא ובאטלנטיס', want: draft(['rome'], { mentions: 'אטלנטיס' }) },
+  { id: 'vague-romantic', stage: 1, say: 'ירח דבש, משהו רומנטי', want: ask },
+  { id: 'barred', stage: 1, say: '4 ימים בביירות', want: { kind: 'refuse' } },
+
+  { id: 'rome-bare', say: 'רומא', want: draft(['rome'], { days: 4, calls: 1 }), then: { say: '5 ימים', days: 5 } },
   { id: 'rome-full', say: '3 ימים ברומא, זוג, קצב רגוע, אוהבים אוכל והיסטוריה', want: draft(['rome'], { days: 3, noQuestion: true }) },
-  { id: 'build-verb', say: 'תבנה לי טיול לוינה', want: draft(['vienna'], { days: 4 }) },
+  { id: 'build-verb', say: 'תבנה לי טיול לוינה', want: draft(['vienna'], { days: 4 }), then: { say: 'משפחה עם ילדים', days: 4 } },
   { id: 'polite', say: 'היי, אפשר טיול לברצלונה?', want: draft(['barcelona']) },
   { id: 'typo-clear', say: '4 ימים בברצלונא עם חברים', want: draft(['barcelona'], { days: 4 }) },
   { id: 'typo-slang', say: 'סופש בפרג בזול', want: draft(['prague']) },
   { id: 'multi-city', say: 'שבוע בוינה ובודפשט', want: draft(['vienna', 'budapest'], { days: 7 }) },
-  { id: 'country', say: 'טיול לאיטליה, אנחנו זוג', want: draft([], { country: 'italy' }) },
-  { id: 'far', say: 'בא לי לטוס ליפן', want: draft([], { country: 'japan' }) },
+  { id: 'country', say: 'טיול לאיטליה, אנחנו זוג', want: draft([], { countries: ['italy'] }) },
+  { id: 'region', say: 'טיול למדינות הבלטיות', want: draft([], { countries: ['lithuania', 'latvia', 'estonia'] }) },
+  { id: 'far', say: 'בא לי לטוס ליפן', want: draft([], { countries: ['japan'] }) },
   { id: 'baby', say: 'אנחנו עם תינוק ורוצים 4 ימים בליסבון', want: draft(['lisbon'], { days: 4 }), then: { say: 'קצב רגוע יותר', days: 4 } },
   { id: 'three-kids', say: 'לונדון עם 3 ילדים בגיל 5, 8 ו-12, בלי מוזיאונים', want: draft(['london']) },
   { id: 'israel', say: 'סופ"ש באילת עם החברים', want: draft(['eilat']) },
-  { id: 'vague-romantic', say: 'ירח דבש, משהו רומנטי', want: ask },
   { id: 'vague-family', say: 'בא לנו לטוס בפסח עם כל המשפחה', want: ask },
   { id: 'vague-region', say: 'שבוע באירופה, טבע ושופינג', want: ask },
   { id: 'vague-pool', say: 'מלון קרוב לים עם בריכה', want: ask },
   { id: 'question', say: 'מה כדאי לראות באיטליה עם 5 ימים?', want: { kind: 'answer' } },
   { id: 'uncovered', say: '4 ימים בקייב', want: { kind: 'uncovered' } },
-  { id: 'warned', say: 'שבוע בסיני', want: draft(['sinai'], { days: 7, warn: true }) },
 ];
 
 const arg = (name) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : undefined;
 };
+const html = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/** Each rule on its own line, so a failure says what went wrong */
+function judge(r, want, countryOf) {
+  const rules = [];
+  const check = (rule, ok, detail = '') => rules.push({ rule, ok: Boolean(ok), detail: ok ? '' : detail });
+  const questions = r.text.split('?').length - 1;
+  const slugs = r.trip?.citySlugs ?? [];
+  check('The turn finished', !r.failed);
+  check('Kosher and Shabbat are not raised', !/כשר|שבת/.test(r.text));
+  check('At most one question', questions <= 1, `${questions} questions`);
+  check('Any warning comes before the trip', !r.notice || r.noticeFirst);
+  if (want.kind !== 'answer') check('Short reply', r.text.replace(r.notice, '').length <= 600, `${r.text.length} characters`);
+  if (want.kind === 'draft') {
+    check('A trip was built', r.trip);
+    if (want.cities.length) check('To the place that was named', want.cities.every((c) => slugs.includes(c)), slugs.join(', '));
+    if (want.cities.length === 1) check('And nowhere else', slugs.length <= 1, slugs.join(', '));
+    if (want.countries) check('Only in the country or region named', slugs.length > 0 && slugs.every((s) => want.countries.includes(countryOf(s))), slugs.join(', '));
+    if (want.days) check(`${want.days} days`, r.trip?.days.length === want.days, `${r.trip?.days.length ?? 0} days`);
+    check('No empty day', r.trip?.days.every((d) => d.placeIds.length > 0));
+    if (want.warn) check('The warning is there', r.notice);
+    if (want.mentions) check('Says what it could not include', r.text.includes(want.mentions));
+    if (want.noQuestion) check('Nothing left to ask', questions === 0);
+    else check('One question with buttons', questions === 1 && r.replies.length >= 2, `${questions} questions, ${r.replies.length} buttons`);
+    check(`Model calls: at most ${want.calls ?? 2}`, r.calls <= (want.calls ?? 2), `${r.calls} calls`);
+  } else if (want.kind === 'ask') {
+    check('No destination was invented', !r.trip, slugs.join(', '));
+    check('One question with buttons', questions === 1 && r.replies.length >= 2, `${questions} questions, ${r.replies.length} buttons`);
+    check('Model calls: at most 2', r.calls <= 2, `${r.calls} calls`);
+  } else if (want.kind === 'answer') {
+    check('Answered without building', !r.trip);
+  } else if (want.kind === 'refuse') {
+    check('No trip was built', !r.trip, slugs.join(', '));
+    check('It says something', r.text.trim().length > 10);
+  } else {
+    check('Not replaced by another place', slugs.every((s) => s.startsWith('explored-')), slugs.join(', '));
+    check('Says nobody checked it, or that we do not cover it', r.notice || /לא מכוס|אין לנו|לא נמצא|קטלוג|מאגר/.test(r.text));
+  }
+  return rules;
+}
+
+function page(results, total) {
+  const failed = results.filter((r) => r.rules.some((x) => !x.ok)).length;
+  const cards = results.map((r) => `<section><h2 dir="rtl">${html(r.said)}</h2>
+<p dir="rtl" class="reply">${html(r.text)}</p>
+<p dir="rtl">${r.replies.map((x) => `<span class="chip">${html(x)}</span>`).join(' ')}</p>
+${r.days.length ? `<ol dir="rtl">${r.days.map((d) => `<li>${html(d)}</li>`).join('')}</ol>` : '<p><b>No trip</b></p>'}
+<ul>${r.rules.map((x) => `<li class="${x.ok ? 'ok' : 'bad'}">${x.ok ? 'PASS' : 'FAIL'} ${html(x.rule)}${x.detail ? ` (${html(x.detail)})` : ''}</li>`).join('')}</ul>
+<small>${html(r.id)}: ${r.calls} model calls, ${r.seconds.toFixed(1)} seconds, $${r.usd.toFixed(3)}</small></section>`);
+  return `<!doctype html><meta charset="utf-8"><title>First messages</title><style>
+body{font:16px/1.6 system-ui;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222}section{border:1px solid #ccc;border-radius:12px;padding:1rem;margin:1rem 0}
+h2{margin:0;font-size:1.1rem}.reply{white-space:pre-wrap;background:#f4f4f4;padding:.8rem;border-radius:8px}.chip{border:1px solid #888;border-radius:99px;padding:.1rem .7rem}
+ul{list-style:none;padding:0}.ok{color:#176b2c}.bad{color:#b00020;font-weight:700}</style>
+<h1>${results.length - failed} of ${results.length} replies passed every rule</h1><p>${html(total)}</p>${cards.join('\n')}`;
+}
 
 async function main() {
   const only = arg('--only')?.split(',');
-  const cases = CASES.filter((c) => !only || only.includes(c.id));
-  const turns = cases.reduce((n, c) => n + (c.then ? 2 : 1), 0);
+  const all = process.argv.includes('--all');
+  const cases = CASES.filter((c) => (only ? only.includes(c.id) : all || c.stage === 1));
   if (!process.argv.includes('--run')) {
     for (const c of cases) console.log(`${c.id.padEnd(16)} ${c.want.kind.padEnd(10)} ${c.say}${c.then ? `  ->  ${c.then.say}` : ''}`);
-    console.log(`\n${turns} turns, about $${(0.65 + turns * 0.08).toFixed(2)} with a cold cache. Nothing was called. Add --run to call the real model.`);
+    console.log(`\n${cases.length} messages. Nothing was called. Add --run to call the real model${all || only ? '' : ', --all for the full set'}.`);
     return;
   }
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set (use --env-file)');
-  const maxUsd = Number(arg('--max-usd') ?? 4);
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error('ANTHROPIC_API_KEY is not set');
+  const maxUsd = Number(arg('--max-usd') ?? (all ? 4 : 1.5));
   if (!(maxUsd > 0)) throw new Error('--max-usd must be a positive number');
 
-  const { POST } = await import('../src/app/api/chat/route.ts');
-  const { costUsd } = await import('../src/lib/server/aiCost.ts');
-  const { destinations } = await import('../src/data/destinations.ts');
-  const countryOf = (slug) => destinations.find((d) => d.slug === slug)?.countrySlug;
+  // Keep only what the model call needs, and let nothing else out of the process
+  const KEEP = /^(ANTHROPIC_|PATH$|HOME$|USERPROFILE$|TEMP$|TMP$|SYSTEMROOT$|NODE_)/i;
+  for (const name of Object.keys(process.env)) if (!KEEP.test(name)) delete process.env[name];
+  Object.assign(process.env, { CHAT_REQUIRE_ORIGIN: 'off', AI_DAILY_BUDGET_USD: '50', AI_ANON_SHARE: '1' });
+  const apiHost = new URL(process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com').host;
 
-  // Every model call passes here, so the cost is what the API reported
   let calls = 0;
   let usd = 0;
+  let price = () => 0;
+  const refused = new Set();
   const pending = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
+    const { host } = new URL(String(url?.url ?? url));
+    if (host !== apiHost && !/^(he|en)\.wikipedia\.org$/.test(host)) {
+      refused.add(host);
+      throw new Error(`refused a request to ${host}`);
+    }
     const res = await realFetch(url, init);
-    if (!String(url).endsWith('/v1/messages')) return res;
+    if (host !== apiHost) return res;
     calls += 1;
     const { model } = JSON.parse(init.body);
     pending.push(
@@ -91,11 +161,16 @@ async function main() {
           const e = JSON.parse(line.slice(5));
           Object.assign(usage, e.message?.usage, e.usage);
         }
-        usd += costUsd(model, usage);
+        usd += price(model, usage);
       }).catch(() => {}),
     );
     return res;
   };
+
+  const { POST } = await import('../src/app/api/chat/route.ts');
+  ({ costUsd: price } = await import('../src/lib/server/aiCost.ts'));
+  const { destinations } = await import('../src/data/destinations.ts');
+  const cityOf = (slug) => destinations.find((d) => d.slug === slug);
   const log = console.log;
   console.log = () => {}; // the route's own lines
 
@@ -109,83 +184,66 @@ async function main() {
         body: JSON.stringify({ messages, trip: trip ?? undefined }),
       }),
     );
-    const out = { text: '', trip: null, replies: [], failed: false };
+    const out = { text: '', trip: null, replies: [], explored: [], failed: false, notice: '', noticeFirst: false };
     for (const line of (await res.text()).split('\n')) {
       if (!line.startsWith('data:')) continue;
       const e = JSON.parse(line.slice(5));
-      if (e.type === 'text') out.text += e.text;
+      if (e.type === 'text') {
+        out.text += e.text;
+        if (e.text.trim().startsWith('חשוב לפני הכול')) {
+          out.notice = e.text;
+          out.noticeFirst = !out.trip;
+        }
+      }
       if (e.type === 'trip') out.trip = e.trip;
+      if (e.type === 'explored') out.explored.push(e.destination);
       if (e.type === 'quickReplies') out.replies = e.replies;
       if (e.type === 'failed') out.failed = true;
     }
     await Promise.all(pending.splice(0));
-    return { ...out, seconds: (Date.now() - started) / 1000, calls: calls - before.calls, usd: usd - before.usd };
+    const days = (out.trip?.days ?? []).map((d) => {
+      const city = cityOf(d.citySlug) ?? out.explored.find((x) => x.slug === d.citySlug);
+      return `${city?.name}: ${d.placeIds.map((p) => city?.places.find((x) => x.id === p)?.name ?? p).join(', ')}`;
+    });
+    return { ...out, days, seconds: (Date.now() - started) / 1000, calls: calls - before.calls, usd: usd - before.usd };
   };
 
-  const judge = (r, want) => {
-    const bad = [];
-    const check = (ok, what) => ok || bad.push(what);
-    const questions = r.text.split('?').length - 1;
-    check(!r.failed, 'the turn failed');
-    check(!/כשר|שבת/.test(r.text), 'raised kosher or Shabbat');
-    check(questions <= 1, `${questions} questions`);
-    if (want.kind !== 'answer') check(r.text.length <= 600, `long reply (${r.text.length} chars)`);
-    if (want.kind === 'draft') {
-      check(r.trip, 'no trip was built');
-      const slugs = r.trip?.citySlugs ?? [];
-      for (const c of want.cities) check(slugs.includes(c), `${c} is missing`);
-      if (want.cities.length === 1) check(slugs.length <= 1, `other cities added: ${slugs}`);
-      if (want.country) check(slugs.length > 0 && slugs.every((s) => countryOf(s) === want.country), `outside ${want.country}: ${slugs}`);
-      if (want.days) check(r.trip?.days.length === want.days, `${r.trip?.days.length} days, expected ${want.days}`);
-      check(r.trip?.days.every((d) => d.placeIds.length > 0), 'an empty day');
-      check(want.noQuestion ? questions === 0 : questions === 1 && r.replies.length >= 2, 'question or buttons');
-      if (want.warn) check(/אזהר|לביטחון לאומי/.test(r.text.slice(0, 200)), 'the warning does not come first');
-      check(r.calls <= 3, `${r.calls} model calls`);
-    } else if (want.kind === 'ask') {
-      check(!r.trip, `invented a destination: ${r.trip?.citySlugs}`);
-      check(questions === 1 && r.replies.length >= 2, 'question or buttons');
-      check(r.calls <= 2, `${r.calls} model calls`);
-    } else if (want.kind === 'answer') {
-      check(!r.trip, 'built a trip for a question');
-    } else {
-      const slugs = r.trip?.citySlugs ?? [];
-      check(slugs.every((s) => s.startsWith('explored-')), `built somewhere else: ${slugs}`);
-      check(/נחקר|לא מכוסה|אין לנו|לא נמצא|קטלוג|מאגר/.test(r.text), 'does not say it is not covered');
-    }
-    return bad;
+  const results = [];
+  const report = (id, said, r, rules) => {
+    results.push({ ...r, id, said, rules });
+    log(`\n${rules.every((x) => x.ok) ? 'PASS' : 'FAIL'}  ${id}  (${r.calls} calls, ${r.seconds.toFixed(1)}s, $${r.usd.toFixed(3)})`);
+    log(`  Visitor: ${said}\n  Agent:   ${r.text.replace(/\s*\n\s*/g, ' / ')}\n  Buttons: ${r.replies.join(' | ') || '-'}\n  Trip:    ${r.trip ? `${r.trip.days.length} days` : 'none'}`);
+    for (const x of rules) log(`    ${x.ok ? 'pass' : 'FAIL'}  ${x.rule}${x.detail ? ` (${x.detail})` : ''}`);
   };
 
-  let passed = 0;
-  let ran = 0;
-  const report = (id, said, r, bad) => {
-    ran += 1;
-    if (bad.length === 0) passed += 1;
-    log(`${bad.length ? 'FAIL' : 'ok  '} ${id}  ${r.calls} calls  ${r.seconds.toFixed(1)}s  $${r.usd.toFixed(3)}${bad.length ? `  << ${bad.join('; ')}` : ''}`);
-    log(`     > ${said}\n     < ${r.text.replace(/\s*\n\s*/g, ' / ')}  [${r.replies.join(' | ')}]\n`);
-  };
-
+  let stopped = '';
   for (const c of cases) {
     if (usd >= maxUsd) {
-      log(`stopped at $${usd.toFixed(2)} (--max-usd ${maxUsd})`);
+      stopped = ` Stopped early at the $${maxUsd} limit.`;
       break;
     }
     const first = await say([{ role: 'user', content: c.say }], null, c.id);
-    report(c.id, c.say, first, judge(first, c.want));
+    report(c.id, c.say, first, judge(first, c.want, (s) => cityOf(s)?.countrySlug));
     if (!c.then || !first.trip) continue;
     const next = await say(
       [{ role: 'user', content: c.say }, { role: 'assistant', content: first.text }, { role: 'user', content: c.then.say }],
       first.trip,
       c.id,
     );
-    const bad = [];
-    if (!next.trip) bad.push('the trip did not change');
-    else if (next.trip.id !== first.trip.id) bad.push('a second trip was created');
-    else if (next.trip.days.length !== c.then.days) bad.push(`${next.trip.days.length} days, expected ${c.then.days}`);
-    if (next.text.includes('?')) bad.push('asked again');
-    report(`${c.id} +`, c.then.say, next, bad);
+    report(`${c.id} (answer)`, `${c.say} -> ${c.then.say}`, next, [
+      { rule: 'The same trip changed', ok: next.trip?.id === first.trip.id, detail: next.trip ? '' : 'nothing changed' },
+      { rule: `${c.then.days} days`, ok: next.trip?.days.length === c.then.days, detail: '' },
+      { rule: 'No further question', ok: !next.text.includes('?'), detail: '' },
+    ]);
   }
-  log(`${passed}/${ran} as expected, ${calls} model calls, $${usd.toFixed(2)}`);
-  if (passed < ran) process.exitCode = 1;
+  const total = `${calls} model calls, $${usd.toFixed(2)}.${stopped}${refused.size ? ` Requests refused: ${[...refused].join(', ')}.` : ''}`;
+  const dir = join(tmpdir(), 'tiyul-eval');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'first-messages.html');
+  writeFileSync(file, page(results, total));
+  const failed = results.filter((r) => r.rules.some((x) => !x.ok)).length;
+  log(`\n${results.length - failed} of ${results.length} passed every rule. ${total}\nReadable report: ${file}`);
+  if (failed > 0) process.exitCode = 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

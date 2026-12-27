@@ -103,6 +103,12 @@ export const AGENT_TOOLS = [
             required: ['citySlug', 'placeIds'],
           },
         },
+        notIncluded: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Places the traveller asked for by name that are not in the DATA and so are not in this trip, copied exactly as they wrote them. The app tells them. Omit when there are none.',
+        },
       },
       required: ['name', 'dayPlans'],
     },

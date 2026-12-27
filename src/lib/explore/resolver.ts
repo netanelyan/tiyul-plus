@@ -53,6 +53,8 @@ interface WikiPage {
   thumbnail?: { source: string };
   pageprops?: { disambiguation?: string };
   fullurl?: string;
+  redirects?: { title: string }[];
+  langlinks?: { '*'?: string; title?: string }[];
 }
 
 async function wiki(api: string, params: Record<string, string>): Promise<unknown> {
@@ -77,6 +79,32 @@ function guessCategory(title: string, extract: string): PlaceCategory {
   return 'attraction';
 }
 
+const titleWords = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f\u0591-\u05c7'"׳״`]/g, '')
+    .replace(/\(.*?\)/g, ' ')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * Is this article about the place that was asked for?
+ *
+ * The search returns whatever mentions the words, and the first result with coordinates
+ * used to be taken as the answer: an invented name came back as some real town whose
+ * article happened to mention it, with twelve sights around it. The name has to be the
+ * article's own - its title, a redirect to it, or its title in the other language. More
+ * words in the question are fine ("Kyiv Ukraine"), more words in the title are not.
+ */
+export function isAbout(query: string, names: string[]): boolean {
+  const asked = titleWords(query);
+  return names.some((n) => {
+    const words = titleWords(n);
+    return words.join('').length >= 2 && words.every((w) => asked.includes(w));
+  });
+}
+
 async function findCityPage(query: string): Promise<{ api: string; page: WikiPage } | null> {
   for (const api of [HE_API, EN_API]) {
     try {
@@ -85,7 +113,10 @@ async function findCityPage(query: string): Promise<{ api: string; page: WikiPag
         generator: 'search',
         gsrsearch: query,
         gsrlimit: '3',
-        prop: 'coordinates|extracts|info|pageprops',
+        prop: 'coordinates|extracts|info|pageprops|redirects|langlinks',
+        rdlimit: 'max',
+        lllang: api === HE_API ? 'en' : 'he',
+        lllimit: 'max',
         exintro: '1',
         explaintext: '1',
         exsentences: '2',
@@ -96,7 +127,16 @@ async function findCityPage(query: string): Promise<{ api: string; page: WikiPag
       // The first page with coordinates that is not a disambiguation page = the city
       const city = pages
         .sort((a, b) => (b.length ?? 0) - (a.length ?? 0))
-        .find((p) => p.coordinates?.[0] && p.pageprops?.disambiguation === undefined);
+        .find(
+          (p) =>
+            p.coordinates?.[0] &&
+            p.pageprops?.disambiguation === undefined &&
+            isAbout(query, [
+              p.title,
+              ...(p.redirects ?? []).map((r) => r.title),
+              ...(p.langlinks ?? []).map((l) => l['*'] ?? l.title ?? ''),
+            ]),
+        );
       if (city) return { api, page: city };
     } catch {
       /* move on to the next wiki */

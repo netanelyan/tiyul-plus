@@ -41,6 +41,7 @@ import AddDayPicker from '@/components/AddDayPicker';
 import ImportMapModal from '@/components/ImportMapModal';
 import DayNavExport from '@/components/DayNavExport';
 import { ZoomablePhoto } from '@/components/PhotoLightbox';
+import { exploredNotice, isExploredSlug } from '@/lib/explore/adapter';
 import SaveToAccountNote from '@/components/SaveToAccountNote';
 import { OFFLINE_HINT, isoDay, useOnline } from '@/lib/offline/online';
 import { readOnlyIfOffline } from '@/lib/trip/readOnly';
@@ -916,6 +917,17 @@ export default function TripWorkspace({
     });
   }
 
+  /** Decided by code from the cities in the trip, so it does not depend on what the agent wrote */
+  const notices = [
+    ...new Set(
+      tripCitySlugs.flatMap((slug) => {
+        const city = destOf(slug);
+        if (!city) return [];
+        return isExploredSlug(slug) ? [exploredNotice(city.name)] : (city.travelNotice ?? []);
+      }),
+    ),
+  ];
+
   // Share links are validated against the curated catalog only - a trip with an
   // automatically explored destination is not shareable yet (next step: a v2
   // payload carrying the places themselves)
@@ -953,6 +965,18 @@ export default function TripWorkspace({
     // containing block which "breaks" position:fixed for descendants.
     <>
     <div className="rise-in clears-chat-bar">
+      {/* Before the plan, on every screen size and in print */}
+      {notices.length > 0 && (
+        <div
+          role="note"
+          aria-label="לפני שמזמינים"
+          className="mb-4 space-y-2 rounded-2xl bg-sunset/10 px-4 py-3 text-sm font-medium leading-relaxed text-night ring-1 ring-sunset/40"
+        >
+          {notices.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
+        </div>
+      )}
       {/* ---------- Trip header ---------- */}
       <div
         ref={tripTopRef}

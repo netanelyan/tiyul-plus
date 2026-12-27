@@ -27,7 +27,9 @@ import {
   asksOnly,
   destinationGiven,
   draftFollowUp,
-  draftResultNote,
+  DRAFT_RESULT_NOTE,
+  asksForMore,
+  draftSummary,
   firstDraftBlock,
   statedBrief,
   wantsDraft,
@@ -70,7 +72,8 @@ import type { Destination, ReplyPhoto } from '@/lib/types';
 import { photoCardsForReply } from '@/lib/server/replyPhotos';
 import { interestsOfConversation } from '@/lib/interests';
 import { exploreDestination, type ExploreScope } from '@/lib/explore/resolver';
-import { exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
+import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
+import { isBarred, travelNotice } from '@/lib/server/travelNotice';
 import { checkLimit, peekUsed, aiUnitsUsedToday, recordAiUnits } from '@/lib/server/limits';
 import {
   IP_BACKSTOP_MULTIPLE,
@@ -438,6 +441,9 @@ const LIGHT_PREFIX: SystemBlock[] = [
   { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
 ];
 
+/** Tools whose results need no words from the model on a first build */
+const PLAIN_DRAFT_TOOLS = new Set(['create_trip_full', 'set_preferences', 'set_trip_dates', 'suggest_quick_replies']);
+
 /** Kosher toggle from the UI before any trip exists: passed to the agent quietly in the server context */
 const KOSHER_TOGGLE_NOTE =
   '\n\nUI PREFERENCE TOGGLE: the user switched ON "אוכל כשר" in the interface before any trip exists. Treat kosher=true from your first plan (include a kosher-food place per day where the city has one, with the usual verify-before-visiting reminder). The app stores the preference on the new trip itself, so do not call set_preferences for it. Never ask about it.';
@@ -790,7 +796,6 @@ async function runAgent(
   const onlyTalking = freeChat && firstBuild && !asksForTrip(messages);
   const draftExpected = firstBuild && !onlyTalking && wantsDraft(messages);
   let draftBuilt = false;
-  let destinationRefused = false;
 
   /*
     ---------- Live lookups: hours / admission price / existence ----------
@@ -935,9 +940,41 @@ async function runAgent(
   */
   const buffered: StreamEvent[] = [];
   let capturing = false;
+  /*
+    Words that arrive with the call that builds the draft wait until it has run: for a
+    plain request the reply is written from the trip, and a line like "building it now"
+    must not come before a travel warning.
+  */
+  let holding = false;
+  const held: StreamEvent[] = [];
   const outSend: Send = (e) => {
     if (capturing && e.type !== 'status') buffered.push(e);
+    else if (holding && e.type === 'text') held.push(e);
     else send(e);
+  };
+
+  /*
+    A travel warning, an entry limit, or "nobody checked this place" goes out before the
+    trip that contains it - the event order is the guarantee, not the model. Cities the
+    traveller already had are not announced again. On the light route nothing is sent
+    before the turn succeeds, so it announces when its events are released.
+  */
+  const announced = new Set<string>(clientTrip?.days.map((d) => d.citySlug) ?? []);
+  const announce = (trip: Trip) => {
+    const fresh = [...new Set(trip.days.map((d) => d.citySlug))].filter((s) => !announced.has(s));
+    fresh.forEach((s) => announced.add(s));
+    const notices = [
+      ...new Set(
+        fresh.flatMap((s) => {
+          const found = explored.find((d) => d.slug === s);
+          return found ? [exploredNotice(found.name)] : (travelNotice(s) ?? []);
+        }),
+      ),
+    ];
+    if (notices.length === 0) return;
+    const text = `${full.trim() ? '\n\n' : ''}חשוב לפני הכול. ${notices.join('\n\n')}\n\n`;
+    send({ type: 'text', text });
+    full += text;
   };
 
   /** State that must be rolled back on escalation. Anything not here cannot change
@@ -1061,6 +1098,7 @@ async function runAgent(
       serverContext,
       legacy: legacyLayout,
     });
+    holding = draftExpected && iter === 0 && !light;
     const turn = await runClaudeTurn(
       {
         model: light
@@ -1107,7 +1145,13 @@ async function runAgent(
       // Charges the spend to the right wallet - see the full explanation in budget.ts
       premium: paidPlanOf(caller) !== null,
     });
-    full += turn.text;
+    const heldText = holding ? turn.text : '';
+    if (!holding) full += turn.text;
+    holding = false;
+    const releaseHeld = () => {
+      for (const e of held.splice(0)) send(e);
+      full += heldText;
+    };
 
     /*
       A cost ceiling for a single turn. The danger is not a long answer but a
@@ -1117,6 +1161,7 @@ async function runAgent(
     */
     if (meter.usd > MAX_TURN_USD) {
       console.warn(`[budget] turn aborted at $${meter.usd.toFixed(3)} (iter ${iter})`);
+      releaseHeld();
       break;
     }
     if (light) {
@@ -1125,6 +1170,7 @@ async function runAgent(
     }
 
     if (turn.stopReason !== 'tool_use') {
+      releaseHeld();
       // max_tokens is not tool_use, so until now it simply broke the loop: a tool
       // call truncated mid-JSON was dropped silently, with no error and no retry,
       // and the traveller got nothing. That hurts a full trip rebuild most - the
@@ -1246,7 +1292,15 @@ async function runAgent(
           } catch {
             exploredDest = null;
           }
-          if (exploredDest) {
+          if (exploredDest && isBarred(exploredDest)) {
+            out = {
+              trip: working,
+              ok: false,
+              message: `"${query}" נמצא במדינה שלפי החוק ישראלים צריכים היתר מיוחד כדי להיכנס אליה. אל תבנה טיול ואל תנסה שוב. אמור את זה למטייל במשפט אחד ושאל לאן עוד הוא רוצה.`,
+              action: undefined,
+              quickReplies: undefined,
+            };
+          } else if (exploredDest) {
             // Same slug already explored - replace, do not duplicate
             const idx = explored.findIndex((d) => d.slug === exploredDest!.slug);
             if (idx >= 0) explored[idx] = exploredDest;
@@ -1314,15 +1368,13 @@ async function runAgent(
           quickReplies: undefined,
         };
       } else if (
-        (block.name === 'create_trip_full' || block.name === 'create_trip') &&
         firstBuild &&
-        !destinationRefused &&
         !messages.some((m) => m.image) &&
         !destinationGiven(messages, citySlugsOf(block.name, input))
       ) {
-        // Refused once per turn - see `destinationGiven` for why the second try passes.
-        // An attached image may be a booking that names the place, so it is not checked.
-        destinationRefused = true;
+        // Every tool that picks a city, so a day added right after the build cannot
+        // bring in a place either. An attached image may be a booking that names the
+        // place, so it is not checked; what is built is still from the catalog.
         console.log(`[chat] destination gate blocked ${block.name}`);
         out = {
           trip: working,
@@ -1392,7 +1444,7 @@ async function runAgent(
           if (out.ok && firstBuild && block.name.startsWith('create_trip')) {
             draftBuilt = true;
             if (block.name === 'create_trip_full') {
-              out = { ...out, message: out.message + draftResultNote(chosen) };
+              out = { ...out, message: out.message + DRAFT_RESULT_NOTE };
             }
           }
         }
@@ -1411,6 +1463,7 @@ async function runAgent(
       // at the end of the turn: the canvas fills during the build instead of
       // staying empty for tens of seconds.
       if (out.ok && toolBuiltSomething && working) {
+        if (!light) announce(working);
         outSend({ type: 'trip', trip: working, actions: [...actions] });
       }
       // Records returned from the data enter the claim guard's allowlist: from
@@ -1437,6 +1490,33 @@ async function runAgent(
         ...(out.ok ? {} : { is_error: true }),
       });
     }
+    /*
+      **A plain request is one model call.** The trip is built and shown, nothing else was
+      asked, and every fact the reply needs is on the server - so the round that used to
+      write one sentence, and resent the whole prompt for it, is not run. Anything that
+      needs words or a repair (a failed tool, an empty day, a zigzag, a place nobody
+      reviewed, a second question) goes on to the ordinary second round.
+    */
+    const plan = turn.blocks.find((b) => b.type === 'tool_use' && b.name === 'create_trip_full');
+    if (
+      draftBuilt &&
+      draftExpected &&
+      iter === 0 &&
+      working &&
+      plan?.type === 'tool_use' &&
+      !messages[messages.length - 1]?.image &&
+      !asksForMore(lastUser) &&
+      turn.blocks.every((b) => b.type === 'text' || PLAIN_DRAFT_TOOLS.has(b.name)) &&
+      results.every((r) => r.type === 'tool_result' && !r.is_error && !String(r.content).includes('⚠️')) &&
+      working.days.every((d) => d.placeIds.length > 0 && !d.citySlug.startsWith('explored-'))
+    ) {
+      held.length = 0;
+      const text = draftSummary(working, messages, (JSON.parse(plan.json) as Record<string, unknown>).notIncluded);
+      send({ type: 'text', text });
+      full += text;
+      break;
+    }
+    releaseHeld();
     if (results.length === 0) break;
     /*
       The trip as the tools just left it, appended after their results - the
@@ -1537,20 +1617,26 @@ async function runAgent(
       */
       capturing = false;
       const textEvents = buffered.filter((e) => e.type === 'text');
+      full = '';
+      if (working) announce(working);
       for (const e of buffered) {
         if (e.type === 'text') continue;
         send(e.type === 'trip' ? { ...e, actions: [] } : e);
       }
       buffered.length = 0;
       if (actions.length > 0) {
-        full = actions.join(' · ');
-        send({ type: 'text', text: full });
+        const done = actions.join(' · ');
+        full += done;
+        send({ type: 'text', text: done });
         lightProseDropped = textEvents.length > 0;
         suppressActions = true;
       } else {
         // No actions but we did not escalate either - a state that should be
         // impossible (`shouldEscalate` catches `toolRan: false`). Kept as a safety net.
-        for (const e of textEvents) send(e);
+        for (const e of textEvents) {
+          send(e);
+          if (e.type === 'text') full += e.text;
+        }
       }
     }
   }

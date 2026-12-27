@@ -314,6 +314,8 @@ export interface Destination {
   itinerary: DayPlan[];
   practical: CityPractical;
   dailyBudget?: DailyBudget; // daily on-the-ground cost - see DailyBudget
+  /** Set by /api/cities only: a travel warning or entry limit, see lib/server/travelNotice.ts */
+  travelNotice?: string;
 }
 
 // An editorial rating by the tiyul+ team - explicitly NOT an average of real

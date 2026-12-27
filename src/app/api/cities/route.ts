@@ -3,6 +3,7 @@ import { getProvider } from '@/lib/providers';
 import { destinations } from '@/data/destinations';
 import { countries } from '@/data/countries';
 import { buildCityOptions } from '@/lib/citySearch';
+import { travelNotice } from '@/lib/server/travelNotice';
 
 /**
  * City data on demand - the route that replaces "download the whole catalog".
@@ -57,7 +58,11 @@ export async function GET(req: Request) {
   const provider = getProvider();
   const found = await Promise.all(slugs.map((s) => provider.getDestination(s)));
   return NextResponse.json(
-    { cities: found.filter((d) => d !== null) },
+    {
+      cities: found
+        .filter((d) => d !== null)
+        .map((d) => ({ ...d, travelNotice: travelNotice(d.slug) ?? undefined })),
+    },
     { headers: { 'Cache-Control': CACHE } },
   );
 }
