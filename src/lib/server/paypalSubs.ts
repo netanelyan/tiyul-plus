@@ -410,21 +410,28 @@ export function parseSubscriptionCustomId(
   return { userId: id, plan: suffix === 'pro' ? 'pro' : 'premium' };
 }
 
-/** The end of what a payment paid for: one calendar month later, the billing cycle set in `ensureSubscriptionPlan`. Null when nothing was paid. */
-export function paidThrough(paidAt: string | null | undefined): string | null {
-  const d = new Date(paidAt ?? '');
-  if (Number.isNaN(d.getTime())) return null;
-  const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + 1);
-  // 31 January plus a month is the end of February, not 3 March
-  if (d.getUTCDate() !== day) d.setUTCDate(0);
-  return d.toISOString();
+const DAY_MS = 86_400_000;
+
+/**
+ * The end of what a payment paid for. Null when nothing was paid.
+ *
+ * PayPal's next billing date when it is known and is one cycle after the payment (it can also
+ * be the date of a retry, which says nothing). Otherwise 31 days, the longest month: a
+ * subscriber from the 31st who paid on 28 February was going to be billed on 31 March, so a
+ * calendar month would cut them short. Being wrong by up to three days goes in their favour.
+ */
+export function paidThrough(paidAt: string | null | undefined, nextBilling?: string | null): string | null {
+  const paid = Date.parse(paidAt ?? '');
+  if (Number.isNaN(paid)) return null;
+  const next = Date.parse(nextBilling ?? '');
+  const days = (next - paid) / DAY_MS;
+  return new Date(days >= 28 && days <= 31 ? next : paid + 31 * DAY_MS).toISOString();
 }
 
 /** What PayPal says about a subscription. `paidAt` null: never charged. 'unknown': no answer, so decide nothing. */
 export async function readSubscription(
   mode: PaypalMode, subscriptionId: string,
-): Promise<{ status: string; paidAt: string | null } | 'unknown'> {
+): Promise<{ status: string; paidAt: string | null; nextBilling: string | null } | 'unknown'> {
   const token = await accessToken(mode);
   if (!token || !subscriptionId) return 'unknown';
   try {
@@ -434,9 +441,13 @@ export async function readSubscription(
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return 'unknown';
-    const data = (await res.json()) as { status?: string; billing_info?: { last_payment?: { time?: string } } };
-    return data.status ? { status: data.status, paidAt: data.billing_info?.last_payment?.time ?? null } : 'unknown';
+    const data = (await res.json()) as { status?: string; billing_info?: { last_payment?: { time?: string }; next_billing_time?: string } };
+    if (!data.status) return 'unknown';
+    return { status: data.status, paidAt: data.billing_info?.last_payment?.time ?? null, nextBilling: data.billing_info?.next_billing_time ?? null };
   } catch {
     return 'unknown';
   }
 }
+
+/** A subscription in one of these is over. Only ACTIVE may give a plan; anything else is not decided yet. */
+export const SUBSCRIPTION_OVER: readonly string[] = ['CANCELLED', 'SUSPENDED', 'EXPIRED'];

@@ -106,11 +106,33 @@ grant execute on function public.commit_plan_change(uuid, timestamptz, text, tex
 -- PostgREST learns about new functions only when it reloads
 notify pgrst, 'reload schema';
 
--- The readiness flag, last on purpose: if anything above failed, passes stay unsellable.
+-- The readiness flag, last on purpose. It looks at what is really in the database, because
+-- psql goes on after an error, and a flag without the function would sell passes that wait.
 -- "v2" because an earlier draft of this file set plan_change_ready for a smaller function.
-insert into public.app_flags (key, value)
-values ('plan_change_v2_ready', 'true'::jsonb)
-on conflict (key) do update set value = 'true'::jsonb, updated_at = now();
+do $$
+declare
+  fn regprocedure := to_regprocedure('public.commit_plan_change(uuid, timestamptz, text, text, uuid, jsonb, jsonb)');
+  ready boolean := false;
+begin
+  if fn is not null then
+    ready := has_function_privilege('service_role', fn, 'execute')
+      and not has_function_privilege('anon', fn, 'execute')
+      and not has_function_privilege('authenticated', fn, 'execute')
+      and exists (
+        select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'profiles' and column_name = 'pass_hold'
+      );
+  end if;
+  insert into public.app_flags (key, value)
+  values ('plan_change_v2_ready', to_jsonb(ready))
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  if ready then
+    raise notice 'plan_change_v2_ready is set. Passes can be sold.';
+  else
+    raise warning 'Something above failed, so passes stay unsellable. Fix the error and run this file again.';
+  end if;
+end
+$$;
 
 -- ---------- Verification ----------
 --  Should return one row, true:

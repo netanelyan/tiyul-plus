@@ -7,6 +7,7 @@
  *   heals here even after PayPal stopped delivering. Five minutes in, the owner is told.
  * - **A payment that PayPal took and never reported.** PayPal is asked about the order. Only
  *   the verified webhook marks a purchase as paid, so here the owner is told and that is all.
+ *   An order nobody paid is released, or closed when it expired.
  *
  * It also starts the days of a pass that waited for a Pro subscription to end. That runs a
  * little before the paid month is over, so nobody is left without a plan between two runs.
@@ -16,6 +17,7 @@
  * a second copy would only repeat an alert, because the days themselves are added once.
  */
 import { alertOnce } from '@/lib/server/alert';
+import { settleClaim } from '@/lib/server/capturePurchase';
 import { finishPass } from '@/lib/server/finishPass';
 import { orderPayment, paypalMode } from '@/lib/server/paypal';
 import { continuePasses, readLedger, saveLedger } from '@/lib/server/planLedger';
@@ -23,6 +25,7 @@ import { noteAlerted, possiblyStuck, readPurchase } from '@/lib/server/purchases
 
 const EVERY_MS = 2 * 60_000;
 const TELL_AFTER_MS = 5 * 60_000;
+const asked = new Map<string, number>();
 
 export async function sweepStuckPayments(): Promise<void> {
   await continuePasses(EVERY_MS);
@@ -45,9 +48,17 @@ export async function sweepStuckPayments(): Promise<void> {
     );
   }
 
+  if (asked.size > 5000) asked.clear();
   for (const p of found.pending) {
     if (!old(p.updated_at) || !p.paypal_order_id) continue;
-    if ((await orderPayment(p.mode, p.paypal_order_id)) !== 'captured') continue;
+    // The older the claim, the rarer the question: a payment under review can take days
+    if (Date.now() - (asked.get(p.id) ?? 0) < (Date.now() - Date.parse(p.updated_at)) / 4) continue;
+    asked.set(p.id, Date.now());
+    const payment = await orderPayment(p.mode, p.paypal_order_id);
+    if (payment !== 'captured') {
+      if (!(await settleClaim(p, payment))) asked.delete(p.id);
+      continue;
+    }
     if ((await noteAlerted(p.id)) === false) continue;
     alertOnce(
       `purchase:${p.id}`,

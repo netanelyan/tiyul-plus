@@ -21,13 +21,14 @@
 
 import { paypalConfigured, paypalMode, verifyWebhookSignature, type WebhookHeaders } from '@/lib/server/paypal';
 import {
+  SUBSCRIPTION_OVER,
   paidThrough,
   parseSubscriptionCustomId,
   planIdToPlan,
   readSubscription,
 } from '@/lib/server/paypalSubs';
 import { finishPass } from '@/lib/server/finishPass';
-import { GRANT_TODO, endSubscription, endedBefore, grantUnfinished, startSubscription } from '@/lib/server/planLedger';
+import { GRANT_TODO, endSubscription, grantUnfinished, startSubscription } from '@/lib/server/planLedger';
 import { DECLINED_NOTE, markFailed, markPaid, purchasesFor, readPurchase, type PurchaseRow } from '@/lib/server/purchases';
 import { findPurchase, processRefund } from '@/lib/server/processRefund';
 import { buildPreDepartureReport } from '@/lib/server/predepartureReport';
@@ -182,18 +183,28 @@ async function handle(rawBody: string, headers: WebhookHeaders): Promise<Webhook
     }
     const plan = fromPlanId ?? sub.plan;
 
-    // An event can arrive after the subscription ended. A cancelled one must not come back for free.
-    const ended = await endedBefore(sub.userId, subId);
-    if (ended === 'db-error') return retryLater('db-unavailable');
-    if (ended) {
-      const now = await readSubscription(mode, subId);
-      if (now === 'unknown') return retryLater('subscription-unknown');
-      if (now.status !== 'ACTIVE') return ok({ received: true, premium: false, reason: 'not-active' });
-    }
+    /*
+      Events arrive late and out of order, so PayPal is asked what is true now. A subscription
+      that is over gives nothing. No clear answer gives nothing yet: PayPal delivers again.
+    */
+    const before = await readSubscription(mode, subId);
+    if (before !== 'unknown' && SUBSCRIPTION_OVER.includes(before.status)) return ok({ received: true, premium: false, reason: 'not-active' });
+    if (before === 'unknown' || before.status !== 'ACTIVE') return retryLater('subscription-not-confirmed');
     const done = await startSubscription(sub.userId, subId, plan);
     if (!done) {
       console.warn('[checks webhook] premium activation failed', { userId: sub.userId });
       return retryLater('activation-failed');
+    }
+    /*
+      Asked again after the write. A cancellation between the first answer and the write found
+      no plan to end, and would never come back. One that comes after this answer finds it.
+    */
+    const after = await readSubscription(mode, subId);
+    if (after === 'unknown') return retryLater('subscription-not-confirmed');
+    if (SUBSCRIPTION_OVER.includes(after.status)) {
+      const undone = await endSubscription(sub.userId, subId, paidThrough(after.paidAt, after.nextBilling));
+      if (undone === 'retry') return retryLater('downgrade-failed');
+      return ok({ received: true, premium: false, reason: 'not-active' });
     }
     // Email only on a real activation; a failed write must not produce a "you are premium" mail
     sendSubscriptionActivated({
@@ -212,12 +223,13 @@ async function handle(rawBody: string, headers: WebhookHeaders): Promise<Webhook
     // What was paid for stays open to its end. The event usually says when the last payment was.
     const subId = event.resource?.id ?? '';
     let paidAt = event.resource?.billing_info?.last_payment?.time ?? null;
+    let nextBilling = event.resource?.billing_info?.next_billing_time ?? null;
     if (!paidAt) {
       const now = await readSubscription(mode, subId);
       if (now === 'unknown') return retryLater('last-payment-unknown');
-      paidAt = now.paidAt;
+      ({ paidAt, nextBilling } = now);
     }
-    const done = await endSubscription(sub.userId, subId, paidThrough(paidAt));
+    const done = await endSubscription(sub.userId, subId, paidThrough(paidAt, nextBilling));
     if (done === 'retry') return retryLater('downgrade-failed');
     if (!done) return ok({ received: true, downgraded: false });
     // The plan as it was on the profile: custom_id still says premium after a revise up to pro

@@ -307,13 +307,6 @@ async function changePlan(userId: string, decide: (now: State) => State | null):
   return 'retry';
 }
 
-/** Did this very subscription end here before? Then PayPal has to say that it is active again. */
-export async function endedBefore(userId: string, subscriptionId: string): Promise<boolean | 'db-error'> {
-  const s = await readState(userId);
-  if (s === 'db-error') return s;
-  return s.paypal_subscription_id === subscriptionId && (s.plan_source !== 'paypal' || Boolean(s.plan_until));
-}
-
 /** A subscription that PayPal activated. The days left on a pass are put on hold. */
 export async function startSubscription(userId: string, subscriptionId: string, plan: PaidPlan): Promise<boolean> {
   const done = await changePlan(userId, (was) => {

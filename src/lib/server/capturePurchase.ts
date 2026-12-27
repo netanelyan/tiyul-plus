@@ -17,7 +17,7 @@
  * requirement: with it the database refuses the second claim, which reads here as "not ours".
  */
 import { randomUUID } from 'node:crypto';
-import { captureOrder, orderPayment, paypalMode } from '@/lib/server/paypal';
+import { captureOrder, orderPayment, paypalMode, type OrderPayment } from '@/lib/server/paypal';
 import { freshPlan } from '@/lib/server/planLedger';
 import {
   CAPTURE_WON, CLAIM_STALE_MS, DECLINED_NOTE, casPending, claimed, markFailed, purchasesFor, readPurchase,
@@ -56,6 +56,7 @@ function alreadyBought(p: PurchaseRow, others: Pick<PurchaseRow, 'status' | 'pai
   return others.some((r) => r.status === 'paid' && r.paid_at && Date.parse(r.paid_at) > Date.parse(p.created_at));
 }
 
+const ABANDONED_MS = 24 * 60 * 60_000;
 const lastAsked = new Map<string, number>();
 const ASK_EVERY_MS = 15_000;
 
@@ -73,7 +74,14 @@ export async function stillBlocks(r: PurchaseListRow): Promise<boolean> {
   if (Date.now() - (lastAsked.get(r.id) ?? 0) < ASK_EVERY_MS) return true;
   if (lastAsked.size > 5000) lastAsked.clear();
   lastAsked.set(r.id, Date.now());
-  const payment = r.paypal_order_id ? await orderPayment(r.mode, r.paypal_order_id) : 'none';
+  return settleClaim(r, r.paypal_order_id ? await orderPayment(r.mode, r.paypal_order_id) : 'none');
+}
+
+/** Releases or closes an old claim by what PayPal says about its order. True: it still blocks. */
+export async function settleClaim(r: PurchaseListRow, payment: OrderPayment): Promise<boolean> {
+  // PayPal keeps an approval for hours, not days. After a day nobody is coming back to this order.
+  if (payment === 'none' && r.paypal_order_id && Date.now() - Date.parse(r.created_at) > ABANDONED_MS)
+    return !(await markFailed(r.paypal_order_id, `${DECLINED_NOTE}: never paid`));
   if (payment === 'none') return !(await casPending(r.id, { updated_at: r.updated_at }, null));
   if (payment === 'declined' || payment === 'gone') return !(await markFailed(r.paypal_order_id!, `${DECLINED_NOTE}: ${payment}`));
   if (payment === 'refunded') return !(await markFailed(r.paypal_order_id!, 'refunded at paypal before it was confirmed'));

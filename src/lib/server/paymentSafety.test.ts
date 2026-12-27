@@ -141,7 +141,7 @@ beforeEach(() => {
   };
   failOn = null; loseReplyOn = null; indexed = false; sent = []; mails = 0; alerts = []; gate = null;
   process.env.PURCHASE_ALERT_WEBHOOK = 'https://alerts.test/x';
-  subscription = () => new Response('{}', { status: 500 });
+  subscription = () => Response.json({ status: 'ACTIVE' });
   captureReply = () => Response.json({ purchase_units: [{ payments: { captures: [capture('COMPLETED')] } }] }, { status: 201 });
   order = () => Response.json({ status: 'APPROVED' });
 
@@ -776,11 +776,15 @@ test('10: partial refunds of 20 and 10 are 30, in either order', async () => {
 const ends = (type: string, billing_info?: Row, id = 'I-1') => hook(`BILLING.SUBSCRIPTION.${type}`, { id, custom_id: USER, billing_info });
 const subscribed = () => profile({ plan: 'pro', plan_until: null, plan_source: 'paypal', paypal_subscription_id: 'I-1' });
 
-test('11: cancelling keeps the plan until one month after the last payment, and repeats change nothing', async () => {
+test('11: cancelling keeps the plan until the end of the month paid for, and repeats change nothing', async () => {
   const { paidThrough } = await import('./paypalSubs.ts');
-  assert.equal(paidThrough('2027-01-31T10:00:00Z'), '2027-02-28T10:00:00.000Z');
-  assert.equal(paidThrough('2026-12-05T10:00:00Z'), '2027-01-05T10:00:00.000Z');
+  // 31 days, the longest month: somebody billed on the 31st who paid on 28 February has until 31 March
+  assert.equal(paidThrough('2027-02-28T10:00:00Z'), '2027-03-31T10:00:00.000Z');
   assert.equal(paidThrough(undefined), null);
+  // PayPal's own date when it is one billing cycle away, and not when it is a retry or nonsense
+  assert.equal(paidThrough('2026-11-05T10:00:00Z', '2026-12-05T10:00:00Z'), '2026-12-05T10:00:00.000Z');
+  for (const next of ['2026-11-07T10:00:00Z', '2027-01-20T10:00:00Z', 'x'])
+    assert.equal(paidThrough('2026-11-05T10:00:00Z', next), '2026-12-06T10:00:00.000Z', next);
 
   for (const type of ['CANCELLED', 'SUSPENDED', 'EXPIRED']) {
     subscribed(); mails = 0;
@@ -796,6 +800,7 @@ test('11: cancelling keeps the plan until one month after the last payment, and 
 
 test('11: the last payment is asked of PayPal when the event does not say, and no answer means try again', async () => {
   subscribed();
+  subscription = () => new Response('{}', { status: 500 });
   assert.ok((await ends('CANCELLED')).status >= 500);
   assert.deepEqual([me().plan, me().plan_until], ['pro', null]);
   subscription = () => Response.json({ status: 'CANCELLED', billing_info: { last_payment: { time: ago(DAY) } } });
@@ -839,6 +844,7 @@ test('12: a pass is sold only when the plan function is in the database, and the
   const { readFileSync } = await import('node:fs');
   const sql = readFileSync('sql/supabase-plan-change.sql', 'utf8');
   assert.ok(sql.indexOf('insert into public.app_flags') > sql.indexOf('grant execute on function'));
+  assert.ok(sql.indexOf('to_regprocedure(') > 0, 'the flag depends on the function being there');
 });
 
 /* ---------- 13. Pro during a pass: the days left wait, and continue after Pro ---------- */
@@ -983,4 +989,69 @@ test('13: an activation delivered again after the subscription ended does not br
   await starts();
   assert.equal(me().plan, 'pro');
   near(held(), 60);
+});
+
+/* ---------- 14. A late activation, and orders nobody paid ---------- */
+
+test('14: an activation or update that arrives after the end gives nothing, and no answer means try again', async () => {
+  for (const type of ['ACTIVATED', 'UPDATED']) {
+    db.app_flags = [{ key: 'paypal_plan_id_sandbox_pro', value: 'P-PRO' }];
+    const late = () => hook(`BILLING.SUBSCRIPTION.${type}`, { id: 'I-1', custom_id: `${USER}|pro`, plan_id: 'P-PRO' });
+    status('CANCELLED');
+    // Whatever the profile says: it was cancelled here, or the cancellation came first and found nothing to end
+    for (const row of [{}, { plan: 'pro', plan_until: at(10), plan_source: 'paypal', paypal_subscription_id: 'I-1' }, { plan: 'pro', plan_until: at(10), plan_source: 'paypal' }]) {
+      profile(row);
+      const before = JSON.stringify(me());
+      assert.equal((await late()).status, 200);
+      assert.equal(JSON.stringify(me()), before, type);
+    }
+    profile();
+    subscription = () => new Response('{}', { status: 500 });
+    assert.ok((await late()).status >= 500);
+    assert.equal(me().plan, 'free');
+  }
+});
+
+test('14: a cancellation in the middle of an activation, in every order, never leaves Pro without an end', async () => {
+  await everyOrder(async () => {
+    db.purchases = []; db.profiles = [];
+    profile();
+    let live = true;
+    subscription = () => Response.json({ status: live ? 'ACTIVE' : 'CANCELLED', billing_info: { last_payment: { time: ago(DAY) } } });
+    const stop = async () => { await gate!(); live = false; return ends('CANCELLED'); };
+    return {
+      tasks: [() => starts(), stop],
+      check: async (order) => { assert.ok(me().plan === 'free' || me().plan_until, order); },
+    };
+  });
+});
+
+test('14: an unpaid order is let go, an expired one is closed, and one under review is asked about less and less', async () => {
+  let asked = 0;
+  const says = (reply: () => Response) => { order = () => { asked += 1; return reply(); }; };
+  const stuck = (hours: number) => purchase({ note: 'capturing', created_at: ago(hours * 3_600_000), updated_at: ago(hours * 3_600_000) });
+
+  says(() => Response.json({ status: 'APPROVED' }));
+  const [fresh, old] = [stuck(1), stuck(30)];
+  await sweep();
+  assert.deepEqual([fresh.status, fresh.note, old.status], ['pending', null, 'failed']);
+  says(() => new Response('{}', { status: 404 }));
+  const gone = stuck(1);
+  await sweep();
+  assert.equal(gone.status, 'failed');
+  asked = 0;
+  await sweep();
+  assert.equal(asked, 0);
+
+  const realNow = Date.now;
+  says(orderWith('PENDING'));
+  const review = stuck(1);
+  try {
+    for (let min = 0; min < 24 * 60; min += 2) { Date.now = () => realNow() + min * 60_000; await sweep(); }
+  } finally {
+    Date.now = realNow;
+  }
+  assert.ok(asked > 3 && asked < 30, `asked ${asked} times in a day`);
+  assert.equal(review.note, 'capturing');
+  assert.equal(await heard(), 0);
 });

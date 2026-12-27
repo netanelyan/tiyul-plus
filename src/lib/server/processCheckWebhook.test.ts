@@ -40,6 +40,8 @@ interface DbPurchase {
 let purchase: DbPurchase;
 let trip: unknown;
 let verifySignature: boolean;
+/** What PayPal says when it is asked about the subscription */
+let subStatus: string;
 /** A profiles row for the mock - the subscription events read from and write to it */
 let profile: {
   user_id: string;
@@ -72,6 +74,7 @@ beforeEach(() => {
   userEmail = null;
 
   verifySignature = true;
+  subStatus = 'ACTIVE';
   profile = null;
   planFlags = {
     paypal_plan_id_sandbox: 'P-PREMIUM',
@@ -121,7 +124,7 @@ beforeEach(() => {
     if (url.includes('/v1/billing/subscriptions/')) {
       // Ten days into the paid month
       const time = new Date(Date.now() - 10 * 86_400_000).toISOString();
-      return Response.json({ status: 'CANCELLED', billing_info: { last_payment: { time } } });
+      return Response.json({ status: subStatus, billing_info: { last_payment: { time } } });
     }
     if (url.includes('/rest/v1/rpc/commit_plan_change')) {
       // Nothing else runs here at the same time. The rules themselves are tested in paymentSafety.test.ts
