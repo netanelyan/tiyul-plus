@@ -22847,12 +22847,12 @@ export const destinations: Destination[] = [
           {
             label: 'צ׳יטוואן',
             placeIds: ['npl-chitwan'],
-            notes: 'ספארי ג׳ונגל בשפלה, בג׳יפ, בקאנו או ברגל עם ריינג׳ר.',
+            notes: 'ספארי ג׳ונגל בשפלה, בג׳יפ, בקאנו או ברגל עם ריינג׳ר. ישנים שם לפחות לילה אחד.',
           },
           {
             label: 'אזור האוורסט',
-            placeIds: ['npl-sagarmatha', 'npl-everest'],
-            notes: 'טיסת תצפית לאוורסט. למי שיש שבועיים: טרק מחנה הבסיס מלוקלה.',
+            placeIds: ['npl-everest'],
+            notes: 'טיסת תצפית של שעה מקטמנדו. למי שיש שבועיים: טרק מחנה הבסיס מלוקלה, דרך פארק סגרמאתא.',
           },
         ],
       },
@@ -23272,7 +23272,7 @@ export const destinations: Destination[] = [
           {
             label: 'פונג ניה',
             placeIds: ['vnm-phongnha'],
-            notes: 'טיסה דרומה למערות פונג ניה.',
+            notes: 'טיסה דרומה לדונג הוי, ומשם למערות פונג ניה. ישנים שם לפחות לילה אחד.',
           },
         ],
         notes: 'הרחבה למי שיש עוד זמן.',
@@ -24136,12 +24136,12 @@ export const destinations: Destination[] = [
           {
             label: 'פרייקסטולן',
             placeIds: ['nor-preikestolen'],
-            notes: 'ההליכה לפרייקסטולן: כ-8 ק״מ, 3-4 שעות.',
+            notes: 'ההליכה לפרייקסטולן: כ-8 ק״מ, 3-4 שעות. מגיירנגר לשם כ-11 שעות נסיעה, אז צריך להוסיף יום מעבר ולישון בלילה שלפני באזור סטבנגר.',
           },
           {
             label: 'טרולטונגה',
             placeIds: ['nor-trolltunga', 'nor-latefossen'],
-            notes: 'ההליכה לטרולטונגה: יום שלם ותובעני, למי שבכושר.',
+            notes: 'ההליכה לטרולטונגה: יום שלם ותובעני, למי שבכושר. מגיירנגר לאודה כ-7 שעות נסיעה, אז ישנים שם בלילה שלפני.',
           },
         ],
         notes: 'לצאת מוקדם ולבדוק תחזית.',
@@ -26281,13 +26281,13 @@ export const destinations: Destination[] = [
         name: 'אגם ביווה',
         nameLocal: 'Lake Biwa',
         category: 'nature',
-        lat: 35.255,
-        lng: 136.08,
+        lat: 35.27457,
+        lng: 136.01111,
         description:
           'האגם הגדול והעתיק ביפן, ממש ממזרח לקיוטו - חופים, שביל אופניים היקפי, שער טורי צף במקדש שירהיגה ותצפית ההר ביווקו וואלי ברכבל.',
         rating: 4.4,
         durationMin: 300,
-        externalUrl: 'https://maps.google.com/?q=Lake+Biwa',
+        externalUrl: 'https://maps.google.com/?q=35.27457,136.01111',
       },
       {
         id: 'kyo-amanohashidate',
@@ -26533,7 +26533,7 @@ export const destinations: Destination[] = [
           {
             label: 'מפל נאצ׳י',
             placeIds: ['kyo-nachi'],
-            notes: 'יום ארוך דרומה: מפל נאצ׳י ושבילי קומאנו קודו.',
+            notes: 'דרומה למפל נאצ׳י ולשבילי קומאנו קודו. כ-4 שעות לכל כיוון, אז עדיף להישאר שם ללילה.',
           },
         ],
       },
@@ -59500,7 +59500,7 @@ export const destinations: Destination[] = [
           },
           {
             label: 'אגם סרמיינטו',
-            placeIds: ['cl-cordillera-paine', 'cl-mirador-condor', 'cl-lago-sarmiento', 'cl-laguna-amarga'],
+            placeIds: ['cl-mirador-condor', 'cl-lago-sarmiento', 'cl-laguna-amarga'],
             notes: 'יום קל באזור אגם סרמיינטו, בשוליים המזרחיים. שקט, עם סיכוי טוב לראות גואנקו ולפעמים גם פומה בשעות הבוקר המוקדמות.',
           },
         ],
