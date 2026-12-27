@@ -19,6 +19,7 @@ test('no page or email sells the group trip as part of a paid product', () => {
     ['src/app/premium/PremiumClient.tsx', /משלמים רק כדי לתכנן ביחד/],
     ['src/app/premium/PremiumClient.tsx', /title: 'מתכננים עם עוד אנשים'/],
     ['src/app/refunds/page.tsx', /שפותח את הטיול המשותף/],
+    ['src/app/refunds/page.tsx', /נפתח טיול משותף/],
     ['emails/trip-pass-receipt.html', /הטיול המשותף/],
     ['emails/subscription-activated.html', /טיול משותף/],
     ['emails/subscription-ended.html', /מה שנסגר: יצירת קישור/],

@@ -37,7 +37,7 @@ export default function ConsentControls() {
     choice === 'granted'
       ? 'אישרתם מדידה עם עוגיות.'
       : choice === 'denied'
-        ? 'סירבתם. לא נכתבת אף עוגייה, ואנחנו סופרים ביקור אנונימי בלבד.'
+        ? 'סירבתם. לא נכתבת אף עוגייה, ונתוני ביקור ופעולות עדיין נשלחים ל-Google Analytics.'
         : 'עוד לא בחרתם. ברירת המחדל היא סירוב - לא נכתבת אף עוגייה.';
 
   const apply = (next: ConsentChoice) => setConsent(next);
