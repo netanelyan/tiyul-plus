@@ -21,16 +21,13 @@
 
 import { paypalConfigured, paypalMode, verifyWebhookSignature, type WebhookHeaders } from '@/lib/server/paypal';
 import {
-  activatePaypalPremium,
-  endPaypalPlan,
-  lastPayment,
   paidThrough,
   parseSubscriptionCustomId,
   planIdToPlan,
+  readSubscription,
 } from '@/lib/server/paypalSubs';
-import { invalidatePlanCache } from '@/lib/server/identity';
 import { finishPass } from '@/lib/server/finishPass';
-import { GRANT_TODO, grantUnfinished } from '@/lib/server/planLedger';
+import { GRANT_TODO, endSubscription, endedBefore, grantUnfinished, startSubscription } from '@/lib/server/planLedger';
 import { DECLINED_NOTE, markFailed, markPaid, purchasesFor, readPurchase, type PurchaseRow } from '@/lib/server/purchases';
 import { findPurchase, processRefund } from '@/lib/server/processRefund';
 import { buildPreDepartureReport } from '@/lib/server/predepartureReport';
@@ -137,7 +134,7 @@ async function handle(rawBody: string, headers: WebhookHeaders): Promise<Webhook
   /*
     The premium subscription goes through the same verified webhook (the app is
     registered for All Events): ACTIVATED turns it on, cancellation/suspension/
-    expiry end it when the paid month ends - with the safeguard that endPaypalPlan
+    expiry end it when the paid month ends - with the safeguard that endSubscription
     touches only a plan whose source is PayPal, so cancelling an old subscription never
     erases an admin grant. custom_id is the uuid WE set when creating the
     subscription, and the event is signed - this is not an identity the client
@@ -185,12 +182,19 @@ async function handle(rawBody: string, headers: WebhookHeaders): Promise<Webhook
     }
     const plan = fromPlanId ?? sub.plan;
 
-    const done = await activatePaypalPremium(sub.userId, subId, plan);
+    // An event can arrive after the subscription ended. A cancelled one must not come back for free.
+    const ended = await endedBefore(sub.userId, subId);
+    if (ended === 'db-error') return retryLater('db-unavailable');
+    if (ended) {
+      const now = await readSubscription(mode, subId);
+      if (now === 'unknown') return retryLater('subscription-unknown');
+      if (now.status !== 'ACTIVE') return ok({ received: true, premium: false, reason: 'not-active' });
+    }
+    const done = await startSubscription(sub.userId, subId, plan);
     if (!done) {
       console.warn('[checks webhook] premium activation failed', { userId: sub.userId });
       return retryLater('activation-failed');
     }
-    invalidatePlanCache(sub.userId);
     // Email only on a real activation; a failed write must not produce a "you are premium" mail
     sendSubscriptionActivated({
       userId: sub.userId,
@@ -207,14 +211,17 @@ async function handle(rawBody: string, headers: WebhookHeaders): Promise<Webhook
   ) {
     // What was paid for stays open to its end. The event usually says when the last payment was.
     const subId = event.resource?.id ?? '';
-    const paidAt = event.resource?.billing_info?.last_payment?.time ?? (await lastPayment(mode, subId));
-    if (paidAt === 'unknown') return retryLater('last-payment-unknown');
-    const done = await endPaypalPlan(sub.userId, subId, paidThrough(paidAt));
-    if (done === 'db-error') return retryLater('downgrade-failed');
+    let paidAt = event.resource?.billing_info?.last_payment?.time ?? null;
+    if (!paidAt) {
+      const now = await readSubscription(mode, subId);
+      if (now === 'unknown') return retryLater('last-payment-unknown');
+      paidAt = now.paidAt;
+    }
+    const done = await endSubscription(sub.userId, subId, paidThrough(paidAt));
+    if (done === 'retry') return retryLater('downgrade-failed');
     if (!done) return ok({ received: true, downgraded: false });
-    invalidatePlanCache(sub.userId);
     // The plan as it was on the profile: custom_id still says premium after a revise up to pro
-    sendSubscriptionEnded({ userId: sub.userId, plan: done.plan, until: done.until });
+    sendSubscriptionEnded({ userId: sub.userId, ...done });
     return ok({ received: true, downgraded: true, until: done.until });
   }
   if (event.event_type === 'BILLING.SUBSCRIPTION.PAYMENT.FAILED' && sub) {

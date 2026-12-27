@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { billingConfigured, createCheckoutSession } from '@/lib/server/billing';
 import { paypalConfigured, paypalMode, sandboxBlocked } from '@/lib/server/paypal';
-import { createSubscription, existingSubscription, reviseSubscription } from '@/lib/server/paypalSubs';
+import { createSubscription, existingSubscription, planSource, reviseSubscription } from '@/lib/server/paypalSubs';
 import { resolveCaller } from '@/lib/server/identity';
 import { checkLimit } from '@/lib/server/limits';
 import { planAtLeast, type PaidPlan } from '@/lib/plans';
+import { PASS_DAY_SOURCES } from '@/lib/tripPass';
 
 /**
  * POST → { url } for subscription approval, or { url: null, error }.
@@ -75,7 +76,13 @@ export async function POST(request: Request) {
     one I cannot answer or test from here, and getting it wrong takes money
     from somebody. A downgrade stays manual until that is decided.
   */
-  const switching = planAtLeast(caller.plan, 'premium');
+  /*
+    Days with an end, a pass or a promo code, are not a subscription: there is nothing to
+    revise and nobody bills twice. A new subscription starts and the days wait for it to end.
+  */
+  const now = planAtLeast(caller.plan, 'premium') ? await planSource(caller.userId) : null;
+  if (now === 'db-error') return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
+  const switching = planAtLeast(caller.plan, 'premium') && !PASS_DAY_SOURCES.includes(now ?? '');
   const existing = switching ? await existingSubscription(caller.userId) : null;
   if (switching && (!existing || existing.source !== 'paypal' || existing.ending)) {
     return NextResponse.json({ url: null, error: 'switch-requires-support' });

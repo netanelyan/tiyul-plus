@@ -20,6 +20,7 @@ import Flag from '@/components/Flag';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import AccountSkeleton from './AccountSkeleton';
 import { daysHe } from '@/lib/duration';
+import { daysIn } from '@/lib/tripPass';
 import { formatHebrewDate } from '@/lib/trip/dates';
 import { PRO_TRIPS_PER_MONTH } from '@/lib/plans';
 
@@ -496,6 +497,11 @@ function SettingsCard({ onDeletedAll }: { onDeletedAll: () => void }) {
                 ? `טיול+ פרימיום${profile.planUntil ? ` עד ${formatHebrewDate(profile.planUntil.slice(0, 10), { year: true })}` : ''} · מסלול אישי מובטח, והבדיקה לפני הנסיעה כלולה לכל טיול`
                 : 'תוכנית חינם · מספיקה לטיול מלא ועשרות עריכות ביום'}
           </p>
+          {profile.plan === 'pro' && profile.passHeldMs > 0 && (
+            <p className="mt-1 text-xs font-semibold text-night/70">
+              אחרי המנוי ימשיך כרטיס הטיול שלכם, עוד {daysHe(daysIn(profile.passHeldMs))}.
+            </p>
+          )}
         </div>
         {/* Display, so equality is right here - the badge has to name the plan
             they actually hold, not "at least premium". */}

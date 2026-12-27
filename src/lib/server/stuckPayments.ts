@@ -8,6 +8,9 @@
  * - **A payment that PayPal took and never reported.** PayPal is asked about the order. Only
  *   the verified webhook marks a purchase as paid, so here the owner is told and that is all.
  *
+ * It also starts the days of a pass that waited for a Pro subscription to end. That runs a
+ * little before the paid month is over, so nobody is left without a plan between two runs.
+ *
  * Each purchase alerts once. That is written on the purchase, and also kept in memory in
  * case the database is what is broken. The site runs as one server on the owner's VPS, and
  * a second copy would only repeat an alert, because the days themselves are added once.
@@ -15,13 +18,14 @@
 import { alertOnce } from '@/lib/server/alert';
 import { finishPass } from '@/lib/server/finishPass';
 import { orderPayment, paypalMode } from '@/lib/server/paypal';
-import { readLedger, saveLedger } from '@/lib/server/planLedger';
+import { continuePasses, readLedger, saveLedger } from '@/lib/server/planLedger';
 import { noteAlerted, possiblyStuck, readPurchase } from '@/lib/server/purchases';
 
 const EVERY_MS = 2 * 60_000;
 const TELL_AFTER_MS = 5 * 60_000;
 
 export async function sweepStuckPayments(): Promise<void> {
+  await continuePasses(EVERY_MS);
   const mode = paypalMode();
   if (mode === 'off') return;
   const found = await possiblyStuck(mode);

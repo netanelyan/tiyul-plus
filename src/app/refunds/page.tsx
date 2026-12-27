@@ -5,7 +5,7 @@ import { Gap, Section, Updated } from '@/components/PolicySection';
 import { pageMetadata } from '@/lib/seo/site';
 import { ils } from '@/lib/plans';
 import { OFFER_WINDOW_DAYS, PRICE_ILS as CHECK_PRICE_ILS, priceLabel as checkPriceLabel } from '@/lib/predeparture';
-import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, passRefund } from '@/lib/tripPass';
+import { PASS_CHECK_REACH_DAYS, PASS_KEPT_LINE, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, passRefund } from '@/lib/tripPass';
 
 /**
  * Cancellations and refunds.
@@ -103,7 +103,7 @@ export default function Page() {
         <p>
           קניתם כרטיס שני בזמן שהראשון עדיין פעיל - <strong>הימים מצטברים ולא מתאפסים</strong>,
           כך שלא נעלם לכם זמן ששילמתם עליו. ואם כבר יש לכם מנוי פעיל שכולל את הכול, המערכת
-          מסרבת למכור לכם כרטיס מלכתחילה, במקום לקחת כסף על משהו שכבר יש לכם.
+          מסרבת למכור לכם כרטיס מלכתחילה, במקום לקחת כסף על משהו שכבר יש לכם. {PASS_KEPT_LINE}
         </p>
         <p className="text-sm text-night/70">
           המדיניות הזאת חלה <strong>רק ככל שהדין המחייב מתיר זאת</strong>. כרטיס טיול הוא עסקת

@@ -46,15 +46,18 @@ const claimed = (r: Row) => r.status === 'pending' && (r.note === 'capturing' ||
 /** The same rules as the function in sql/supabase-plan-change.sql: all of it, or none of it. */
 function commitPlanChange(a: Row): 'done' | 'changed' {
   const sameTime = (x: unknown, y: unknown) => (x == null || y == null ? (x ?? null) === (y ?? null) : Date.parse(String(x)) === Date.parse(String(y)));
-  const p = db.purchases.find((r) => r.id === a.p_purchase);
-  if (!p || !sameTime(p.updated_at, a.p_seen)) return 'changed';
-  const r = db.profiles.find((x) => x.user_id === p.user_id);
-  if ((r?.plan ?? 'free') !== a.p_was_plan || !sameTime(r?.plan_until, a.p_was_until) || (r?.plan_source ?? null) !== a.p_was_source) return 'changed';
-  if (a.p_write) {
-    const next = { plan: a.p_plan, plan_until: a.p_until, plan_source: a.p_source };
-    if (r) Object.assign(r, next); else db.profiles.push({ user_id: p.user_id, ...next });
+  const p = a.p_purchase ? db.purchases.find((r) => r.id === a.p_purchase) : null;
+  if (a.p_purchase && (!p || !sameTime(p.updated_at, a.p_seen))) return 'changed';
+  const user = p ? p.user_id : a.p_user;
+  const r = db.profiles.find((x) => x.user_id === user);
+  const was = a.p_was as Row;
+  if ((r?.plan ?? 'free') !== was.plan || !sameTime(r?.plan_until, was.plan_until)) return 'changed';
+  for (const k of ['plan_source', 'pass_hold', 'paypal_subscription_id'])
+    if (JSON.stringify(r?.[k] ?? null) !== JSON.stringify(was[k] ?? null)) return 'changed';
+  if (a.p_next) {
+    if (r) Object.assign(r, a.p_next); else db.profiles.push({ user_id: user, ...(a.p_next as Row) });
   }
-  Object.assign(p, { note: a.p_note, status: a.p_status, updated_at: new Date(Math.max(Date.now(), Date.parse(String(p.updated_at)) + 1)).toISOString() });
+  if (p) Object.assign(p, { note: a.p_note, status: a.p_status, updated_at: new Date(Math.max(Date.now(), Date.parse(String(p.updated_at)) + 1)).toISOString() });
   return 'done';
 }
 
@@ -181,6 +184,8 @@ beforeEach(() => {
     const hit = rows.filter((r) => [...url.searchParams].every(([k, v]) =>
       ['select', 'order', 'limit'].includes(k) ? true
       : v === 'is.null' ? r[k] == null
+      : v === 'neq.null' ? r[k] != null
+      : v.startsWith('lte.') ? r[k] != null && Date.parse(String(r[k])) <= Date.parse(v.slice(4))
       : v.startsWith('in.') ? v.slice(4, -1).split(',').includes(String(r[k]))
       : r[k] != null && `eq.${String(r[k])}` === v));
     if (method === 'PATCH') {
@@ -825,7 +830,7 @@ test('11: a pass is not sold on top of a cancelled Pro month', async () => {
 
 test('12: a pass is sold only when the plan function is in the database, and the flag is set last', async () => {
   const { tripPassSellable, invalidateFlags } = await import('./flags.ts');
-  for (const [keys, want] of [[['trip_pass_ready'], false], [['plan_change_ready'], false], [['trip_pass_ready', 'plan_change_ready'], true]] as const) {
+  for (const [keys, want] of [[['trip_pass_ready'], false], [['plan_change_v2_ready'], false], [['trip_pass_ready', 'plan_change_v2_ready'], true]] as const) {
     db.app_flags = keys.map((key) => ({ key, value: true }));
     invalidateFlags();
     assert.equal(await tripPassSellable(), want, keys.join());
@@ -834,4 +839,148 @@ test('12: a pass is sold only when the plan function is in the database, and the
   const { readFileSync } = await import('node:fs');
   const sql = readFileSync('sql/supabase-plan-change.sql', 'utf8');
   assert.ok(sql.indexOf('insert into public.app_flags') > sql.indexOf('grant execute on function'));
+});
+
+/* ---------- 13. Pro during a pass: the days left wait, and continue after Pro ---------- */
+
+const starts = (id = 'I-1', sub: Row = {}) => hook('BILLING.SUBSCRIPTION.ACTIVATED', { id, custom_id: `${USER}|pro`, ...sub });
+const held = () => ((me()?.pass_hold as { ms: number } | null)?.ms ?? 0) / DAY;
+const status = (s: string) => { subscription = () => Response.json({ status: s, billing_info: { last_payment: { time: ago(DAY) } } }); };
+/** Moves every date in the database back, as if this many days went by. */
+const wait = (days: number) => {
+  const back = (v: unknown): unknown =>
+    typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) ? new Date(Date.parse(v) - days * DAY).toISOString()
+    : typeof v === 'string' && v.startsWith('{') ? JSON.stringify(back(JSON.parse(v)))
+    : Array.isArray(v) ? v.map(back)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, back(x)]))
+    : v;
+  for (const t of ['purchases', 'profiles']) for (const r of db[t]) Object.assign(r, back(r));
+};
+/** Pro is over: the paid month passed and the timer ran. */
+const proOver = async (days: number) => { await ends('CANCELLED', { last_payment: { time: ago(1000) } }); wait(days); await sweep(); };
+
+test('13: subscribing keeps the days left, cancelling runs the paid month, and then the days continue', async () => {
+  await completed(pass());
+  wait(20);
+  await starts(); await starts();
+  assert.deepEqual([me().plan, me().plan_until, me().plan_source], ['pro', null, 'paypal']);
+  near(held(), 40);
+  wait(15);
+  await ends('CANCELLED', { last_payment: { time: ago(5 * DAY) } });
+  assert.equal(me().plan, 'pro');
+  assert.ok(daysLeft()! > 22 && daysLeft()! < 27);
+  await sweep();
+  assert.equal(me().plan, 'pro', 'the paid month is not cut short');
+  wait(daysLeft()!);
+  await sweep(); await sweep();
+  assert.deepEqual([me().plan, me().plan_source], ['premium', 'trip_pass']);
+  near(daysLeft(), 40);
+  near(held(), 0);
+});
+
+test('13: a subscription with nothing left to run gives the days back at once', async () => {
+  await completed(pass());
+  await starts();
+  await ends('SUSPENDED', { last_payment: { time: ago(40 * DAY) } });
+  assert.equal(me().plan_source, 'trip_pass');
+  near(daysLeft(), 60);
+});
+
+test('13: refunding a pass during Pro takes only its own days, and Pro goes on', async () => {
+  for (const which of [0, 1]) {
+    db.purchases = []; db.profiles = [];
+    const both = [pass(), pass()];
+    for (const p of both) await completed(p);
+    wait(10);
+    await starts();
+    near(held(), 110);
+    wait(5);
+    await refund(both[which], 49);
+    assert.deepEqual([me().plan, me().plan_until], ['pro', null]);
+    near(held(), which ? 50 : 60, `refunded ${which}`);
+    await refund(both[1 - which], 49);
+    near(held(), 0);
+    await proOver(32);
+    assert.equal(me().plan_until === null ? me().plan : 'dated', 'free');
+  }
+});
+
+test('13: refunding after Pro takes only that pass, though its dates moved', async () => {
+  for (const which of [0, 1]) {
+    db.purchases = []; db.profiles = [];
+    const both = [pass(), pass()];
+    for (const p of both) await completed(p);
+    wait(10);
+    await starts();
+    wait(70);
+    await ends('SUSPENDED', { last_payment: { time: ago(40 * DAY) } });
+    near(daysLeft(), 110);
+    wait(5);
+    await refund(both[which], 49);
+    near(daysLeft(), which ? 45 : 60, `refunded ${which}`);
+  }
+});
+
+test('13: a check taken with Pro is not counted against the pass', async () => {
+  const p = pass();
+  await completed(p);
+  wait(10);
+  await starts();
+  purchase({ trip_id: 't3', status: 'paid', source: 'premium_included', amount: 0, paypal_order_id: null, paid_at: at(0) });
+  await refund(p, 19.1);
+  assert.equal(p.status, 'paid', '19.10 is the refund after one check, and none was taken with the pass');
+});
+
+test('13: a second pass after Pro adds to the days that were kept, even before the timer ran', async () => {
+  await completed(pass());
+  await starts();
+  await ends('CANCELLED', { last_payment: { time: ago(1000) } });
+  wait(32);
+  await completed(pass());
+  near(daysLeft(), 120);
+  await sweep();
+  near(daysLeft(), 120);
+});
+
+test('13: a pass and a subscription that arrive together, in every order, lose nothing', async () => {
+  await everyOrder(async () => {
+    db.purchases = []; db.profiles = [];
+    const [a, b] = [pass(), pass()];
+    await completed(a);
+    return {
+      tasks: [() => starts(), () => refund(a, 49, { id: 'R-pro' })],
+      check: async (order) => {
+        await starts(); await refund(a, 49, { id: 'R-pro' });
+        assert.deepEqual([me().plan, a.status, b.status], ['pro', 'revoked', 'pending'], order);
+        near(held(), 0, order);
+      },
+    };
+  });
+  await everyOrder(async () => {
+    db.purchases = []; db.profiles = [];
+    await completed(pass());
+    return { tasks: [() => starts(), () => starts()], check: async (order) => { near(held(), 60, order); } };
+  });
+  await everyOrder(async () => {
+    db.purchases = []; db.profiles = [];
+    await completed(pass());
+    await starts();
+    Object.assign(me(), { plan_until: ago(1000) });
+    const next = pass();
+    return { tasks: [sweep, () => completed(next)], check: async (order) => { await completed(next); await sweep(); near(daysLeft(), 120, order); } };
+  });
+});
+
+test('13: an activation delivered again after the subscription ended does not bring Pro back', async () => {
+  await completed(pass());
+  await starts();
+  await ends('CANCELLED', { last_payment: { time: ago(40 * DAY) } });
+  status('CANCELLED');
+  assert.equal((await starts()).status, 200);
+  assert.equal(me().plan, 'premium');
+  near(daysLeft(), 60);
+  status('ACTIVE'); // suspended and then resumed at PayPal
+  await starts();
+  assert.equal(me().plan, 'pro');
+  near(held(), 60);
 });

@@ -15,7 +15,7 @@
  */
 import { postAlert } from '@/lib/server/alert';
 import type { PaypalCapture, WebhookResult } from '@/lib/server/processCheckWebhook';
-import { passTime, readLedger, refundedTotal, revokePass, saveLedger, type Ledger } from '@/lib/server/planLedger';
+import { onHold, passTime, readHold, readLedger, refundedTotal, revokePass, saveLedger, type Ledger } from '@/lib/server/planLedger';
 import { purchasesFor, readPurchase, type PurchaseRow } from '@/lib/server/purchases';
 import { PRODUCT_ID } from '@/lib/predeparture';
 import { TRIP_PASS_PRODUCT, passRefund } from '@/lib/tripPass';
@@ -86,15 +86,16 @@ export async function processRefund(r: PaypalCapture, reversal: boolean): Promis
     return ok({ revoked: true });
   }
 
-  const [passes, checks] = await Promise.all([
+  const [passes, checks, hold] = await Promise.all([
     purchasesFor(row.user_id, TRIP_PASS_PRODUCT),
     purchasesFor(row.user_id, PRODUCT_ID),
+    readHold(row.user_id),
   ]);
-  if (!passes || !checks) return retryLater('db-unavailable');
-  const time = passTime(passes, row.id);
+  if (!passes || !checks || hold === 'db-error') return retryLater('db-unavailable');
+  const time = passTime(passes, row.id, hold);
   const taken = checks.filter((c) => {
     const at = Date.parse(c.paid_at ?? '');
-    return c.status === 'paid' && c.source === 'premium_included' && time && at >= time.from && at < time.to;
+    return c.status === 'paid' && c.source === 'premium_included' && time && at >= time.from && at < time.to && !onHold(hold, at);
   });
   const settled = !full && taken.length > 0 && Math.abs(total - passRefund(taken.length)) < 0.005 && total > 0;
   if (!full && !settled) return kept();

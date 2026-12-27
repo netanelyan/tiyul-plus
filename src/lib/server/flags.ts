@@ -48,7 +48,7 @@ export async function allFlags(): Promise<Record<string, unknown>> {
  * and giving nothing**, because the grant writes `plan_source = 'trip_pass'` and the
  * CHECK constraint rejects that until `sql/supabase-trip-pass.sql` has run.
  *
- * `plan_change_ready` is the same lock for sql/supabase-plan-change.sql, the function that
+ * `plan_change_v2_ready` is the same lock for sql/supabase-plan-change.sql, the function that
  * writes the days. Both have to be there.
  *
  * So the flag is set by that migration itself, as its last statement. No migration, no
@@ -62,7 +62,7 @@ export async function allFlags(): Promise<Record<string, unknown>> {
  */
 export async function tripPassSellable(): Promise<boolean> {
   const flags = await load();
-  return flags.trip_pass_ready === true && flags.plan_change_ready === true;
+  return flags.trip_pass_ready === true && flags.plan_change_v2_ready === true;
 }
 
 /** After a write - so the switch does not wait 30 seconds */

@@ -35,6 +35,9 @@ export interface UserProfile {
   role: Role;
   /** When premium expires. null = unlimited (an active subscription or a permanent grant). */
   planUntil: string | null;
+  /** Where the plan came from, and the days of a pass that wait for Pro to end. Null when unknown. */
+  planSource: string | null;
+  passHeldMs: number;
   /**
    * When the terms of use and privacy policy were first accepted, and for
    * which version (see src/lib/legal.ts and supabase-consent.sql). null =
@@ -55,6 +58,8 @@ export const EMPTY_PROFILE: UserProfile = {
   plan: 'free',
   role: 'user',
   planUntil: null,
+  planSource: null,
+  passHeldMs: 0,
   termsAcceptedAt: null,
   termsVersion: null,
 };
@@ -77,6 +82,8 @@ interface Row {
   plan?: string;
   role?: string;
   plan_until?: string | null;
+  plan_source?: string | null;
+  pass_hold?: { ms?: number } | null;
   terms_accepted_at?: string | null;
   terms_version?: string | null;
 }
@@ -87,8 +94,9 @@ export async function fetchProfile(supabase: SupabaseClient): Promise<UserProfil
   // includes it fails - we fall back to a select without its columns so
   // profiles do not break.
   //
-  // Four fallback tiers, because each SQL block adds columns and not all of
-  // them have run: first with terms_accepted_at/terms_version
+  // Five tiers, because each SQL block adds columns and not all of them have
+  // run: first with pass_hold (supabase-plan-change.sql), then with
+  // terms_accepted_at/terms_version
   // (supabase-consent.sql), then with role/plan_until (supabase-admin.sql),
   // then with plan only (supabase-premium.sql), and finally the basic
   // columns. Without this, a profile breaks entirely just because one SQL
@@ -96,9 +104,17 @@ export async function fetchProfile(supabase: SupabaseClient): Promise<UserProfil
   let { data, error } = await supabase
     .from('profiles')
     .select(
-      'display_name,phone,avatar,visited,prefs,is_public,plan,role,plan_until,terms_accepted_at,terms_version',
+      'display_name,phone,avatar,visited,prefs,is_public,plan,role,plan_until,plan_source,pass_hold,terms_accepted_at,terms_version',
     )
     .maybeSingle();
+  if (error) {
+    ({ data, error } = await supabase
+      .from('profiles')
+      .select(
+        'display_name,phone,avatar,visited,prefs,is_public,plan,role,plan_until,terms_accepted_at,terms_version',
+      )
+      .maybeSingle());
+  }
   if (error) {
     ({ data, error } = await supabase
       .from('profiles')
@@ -138,6 +154,8 @@ export async function fetchProfile(supabase: SupabaseClient): Promise<UserProfil
     plan: planUnknown ? 'free' : effectivePlan(r),
     role: isRole(r.role) ? r.role : 'user',
     planUntil: r.plan_until ?? null,
+    planSource: r.plan_source ?? null,
+    passHeldMs: Number(r.pass_hold?.ms) || 0,
     termsAcceptedAt: r.terms_accepted_at ?? null,
     termsVersion: r.terms_version ?? null,
   };

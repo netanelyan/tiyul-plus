@@ -17,6 +17,7 @@ import {
 import { OFFER_WINDOW_DAYS, PRICE_ILS, priceLabel } from '@/lib/predeparture';
 import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, passRefund } from '@/lib/tripPass';
 import InView from '@/components/InView';
+import PassKept from '@/components/PassKept';
 import AgentEnquiryForm from './AgentEnquiryForm';
 
 /* `ils` moved to lib/plans.ts, next to the prices it formats: this page had it
@@ -193,6 +194,7 @@ export default function PremiumClient() {
         <p className="mt-2 text-center text-[11px] font-medium text-night/65">
           ביטול בלחיצה, בכל רגע · בלי התחייבות · התשלום דרך PayPal
         </p>
+        {dark && <PassKept />}
       </div>
     );
   };

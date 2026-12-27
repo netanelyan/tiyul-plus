@@ -119,7 +119,8 @@ with expected(file, kind, obj) as (
 
     -- supabase-plan-change.sql (a pass changes the plan exactly once). Without it no pass
     -- is sold, and a paid one waits.
-    ('supabase-plan-change.sql', 'func', 'public.commit_plan_change')
+    ('supabase-plan-change.sql', 'column', 'public.profiles.pass_hold'),
+    ('supabase-plan-change.sql', 'fnbody', 'public.commit_plan_change:pass_hold')
 ),
 checked as (
   select

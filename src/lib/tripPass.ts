@@ -137,6 +137,21 @@ export const tripPassPriceLabel = () => `${ils(TRIP_PASS_PRICE_ILS)} ₪`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Plans made of days with an end: a pass, or a promo code. These days wait while Pro runs. */
+export const PASS_DAY_SOURCES: readonly string[] = [TRIP_PASS_PLAN_SOURCE, 'promo'];
+
+/** `profiles.pass_hold`: the time left on a pass while Pro runs, and when Pro ran. */
+export interface PassHold {
+  ms: number;
+  pauses: { from: string; to?: string }[];
+}
+
+/** What happens to a pass when Pro starts, in one sentence. Shown on /premium, on /refunds and next to the button that buys Pro. */
+export const PASS_KEPT_LINE = 'מצטרפים לפרו באמצע כרטיס טיול? הימים שנשארו בכרטיס נשמרים, וממשיכים אחרי שהמנוי נגמר.';
+
+/** Time as whole days, the way a person counts what is left. */
+export const daysIn = (ms: number): number => Math.max(0, Math.ceil(ms / DAY_MS - 0.01));
+
 /** The shape this reads out of `profiles` and writes back into it. */
 export interface PlanRow {
   plan?: string | null;

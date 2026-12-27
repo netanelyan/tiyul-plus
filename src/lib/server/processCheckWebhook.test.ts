@@ -126,11 +126,11 @@ beforeEach(() => {
     if (url.includes('/rest/v1/rpc/commit_plan_change')) {
       // Nothing else runs here at the same time. The rules themselves are tested in paymentSafety.test.ts
       const a = JSON.parse(String(init.body));
-      if (a.p_write) {
-        profile ??= { user_id: purchase.user_id, plan: 'free', plan_source: null };
-        Object.assign(profile, { plan: a.p_plan, plan_until: a.p_until, plan_source: a.p_source });
+      if (a.p_next) {
+        profile ??= { user_id: a.p_user ?? purchase.user_id, plan: 'free', plan_source: null };
+        Object.assign(profile, a.p_next);
       }
-      Object.assign(purchase, { note: a.p_note, status: a.p_status });
+      if (a.p_purchase) Object.assign(purchase, { note: a.p_note, status: a.p_status });
       return Response.json('done');
     }
     if (url.includes('/rest/v1/purchases')) {

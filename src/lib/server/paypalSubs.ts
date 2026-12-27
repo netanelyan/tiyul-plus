@@ -40,8 +40,8 @@
 
 import { PREMIUM_PRICE_ILS, PRO_PRICE_ILS, type PaidPlan } from '@/lib/plans';
 import { accessToken, paypalApiBase, type PaypalMode } from '@/lib/server/paypal';
-import { adminInsert, adminSelect, adminUpdate } from '@/lib/server/supabaseAdmin';
-import { eq, pgFilter, pgIn, pgQuery, pgSelect } from '@/lib/server/pgrest';
+import { adminInsert, adminSelect } from '@/lib/server/supabaseAdmin';
+import { eq, pgIn, pgQuery, pgSelect } from '@/lib/server/pgrest';
 
 /** Everything that differs between the two subscription plans, in one place. */
 const PLAN_SPEC: Record<PaidPlan, { priceILS: number; label: string; slug: string }> = {
@@ -261,6 +261,12 @@ export interface ExistingSubscription {
   ending: boolean;
 }
 
+/** Where the plan on the account came from. */
+export async function planSource(userId: string): Promise<string | null | 'db-error'> {
+  const rows = await adminSelect<{ plan_source: string | null }>('profiles', pgQuery(eq('user_id', userId), pgSelect(['plan_source'])));
+  return rows ? (rows[0]?.plan_source ?? null) : 'db-error';
+}
+
 export async function existingSubscription(userId: string): Promise<ExistingSubscription | null> {
   if (!UUID_RE.test(userId)) return null;
   const rows = await adminSelect<{ paypal_subscription_id: string | null; plan_source: string | null; plan_until: string | null }>(
@@ -349,7 +355,7 @@ export async function reviseSubscription(
  *
  * **It grants and revokes nothing**, exactly like `createSubscription` and
  * `reviseSubscription`. PayPal answers 204 and then sends
- * BILLING.SUBSCRIPTION.CANCELLED, and `endPaypalPlan` - driven by that verified
+ * BILLING.SUBSCRIPTION.CANCELLED, and `endSubscription` - driven by that verified
  * webhook - is what gives the plan an end date. One path down, whether the
  * cancellation started here or on PayPal's site.
  *
@@ -404,34 +410,6 @@ export function parseSubscriptionCustomId(
   return { userId: id, plan: suffix === 'pro' ? 'pro' : 'premium' };
 }
 
-/**
- * Activating premium from an approved PayPal subscription. Called **only** from
- * processCheckWebhook after signature verification - custom_id is the uuid we
- * set at creation, and the check here is shape protection only (an event with a
- * non-uuid custom_id was never created by us, so it is swallowed without
- * touching anything).
- */
-export async function activatePaypalPremium(
-  userId: string,
-  subscriptionId: string,
-  plan: PaidPlan = 'premium',
-): Promise<boolean> {
-  if (!UUID_RE.test(userId)) return false;
-  const patch = {
-    plan,
-    plan_until: null,
-    plan_source: 'paypal',
-    paypal_subscription_id: subscriptionId.slice(0, 60),
-    updated_at: new Date().toISOString(),
-  };
-  let rows = await adminUpdate<{ user_id: string }>('profiles', eq('user_id', userId), patch);
-  // Paid before ever saving a profile - no row to update, so we create it
-  if (rows && rows.length === 0) {
-    rows = await adminInsert<{ user_id: string }>('profiles', { user_id: userId, ...patch }, { upsert: true });
-  }
-  return Boolean(rows && rows.length > 0);
-}
-
 /** The end of what a payment paid for: one calendar month later, the billing cycle set in `ensureSubscriptionPlan`. Null when nothing was paid. */
 export function paidThrough(paidAt: string | null | undefined): string | null {
   const d = new Date(paidAt ?? '');
@@ -443,8 +421,10 @@ export function paidThrough(paidAt: string | null | undefined): string | null {
   return d.toISOString();
 }
 
-/** When PayPal last charged this subscription. Null: never. 'unknown': no answer, so decide nothing. */
-export async function lastPayment(mode: PaypalMode, subscriptionId: string): Promise<string | null | 'unknown'> {
+/** What PayPal says about a subscription. `paidAt` null: never charged. 'unknown': no answer, so decide nothing. */
+export async function readSubscription(
+  mode: PaypalMode, subscriptionId: string,
+): Promise<{ status: string; paidAt: string | null } | 'unknown'> {
   const token = await accessToken(mode);
   if (!token || !subscriptionId) return 'unknown';
   try {
@@ -454,49 +434,9 @@ export async function lastPayment(mode: PaypalMode, subscriptionId: string): Pro
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return 'unknown';
-    const data = (await res.json()) as { billing_info?: { last_payment?: { time?: string } } };
-    return data.billing_info?.last_payment?.time ?? null;
+    const data = (await res.json()) as { status?: string; billing_info?: { last_payment?: { time?: string } } };
+    return data.status ? { status: data.status, paidAt: data.billing_info?.last_payment?.time ?? null } : 'unknown';
   } catch {
     return 'unknown';
   }
-}
-
-/**
- * Ends a subscription when PayPal says it was cancelled, suspended or expired.
- *
- * The plan stays until `until`, the end of the month already paid for: that is what the
- * account page and the refunds page promise. `effectivePlan` closes it by itself on that
- * date. Nothing left to use means free now.
- *
- * **Only a plan that came from this PayPal subscription.** Otherwise cancelling an old one
- * would erase an admin grant, a promo code or a newer subscription. False: nothing to change,
- * which is also the answer to the same event a second time.
- */
-export async function endPaypalPlan(
-  userId: string, subscriptionId: string, until: string | null,
-): Promise<{ plan: PaidPlan; until: string | null } | false | 'db-error'> {
-  if (!UUID_RE.test(userId)) return false;
-  const rows = await adminSelect<{ plan: string; plan_until: string | null; plan_source: string | null; paypal_subscription_id: string | null }>(
-    'profiles',
-    pgQuery(eq('user_id', userId), pgSelect(['plan', 'plan_until', 'plan_source', 'paypal_subscription_id'])),
-  );
-  if (!rows) return 'db-error';
-  const p = rows[0];
-  if (!p || p.plan_source !== 'paypal' || p.plan_until) return false;
-  if (p.paypal_subscription_id && p.paypal_subscription_id !== subscriptionId) return false;
-  const left = until && Date.parse(until) > Date.now() ? until : null;
-  const updated = await adminUpdate<{ user_id: string }>(
-    'profiles',
-    // Only while it is still this open-ended subscription, so of two deliveries one writes
-    pgQuery(
-      eq('user_id', userId), eq('plan_source', 'paypal'), pgFilter('plan_until', 'is', 'null'),
-      p.paypal_subscription_id ? eq('paypal_subscription_id', p.paypal_subscription_id) : '',
-    ),
-    {
-      ...(left ? { plan_until: left } : { plan: 'free', plan_until: null, plan_source: null }),
-      updated_at: new Date().toISOString(),
-    },
-  );
-  if (!updated) return 'db-error';
-  return updated.length > 0 && { plan: p.plan === 'pro' ? 'pro' : 'premium', until: left };
 }
