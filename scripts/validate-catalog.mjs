@@ -19,6 +19,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { destinations } from '../src/data/destinations.ts';
 import { countries } from '../src/data/countries.ts';
+import { dayRouteIssues, staleParts, unexcused } from '../src/lib/dayRoute.ts';
+import { coordDriftKm, sharedCoords } from '../src/lib/coordReference.ts';
 
 const errors = [];
 const warnings = [];
@@ -161,6 +163,56 @@ function checkPhoto(where, what, url, cssBackground) {
 
   if (cssBackground && url.includes('"'))
     err(`${where}: ${what} contains a double quote and is rendered inside CSS url("...") -> ${url}`);
+}
+
+// ---------- Pins and days that send people to the wrong place ----------
+// Every entry in the exceptions file carries a reason. An entry that no longer
+// matches anything is an error, so the list cannot excuse a future mistake.
+const readJson = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const { days: dayExceptions, sharedCoords: sharedExceptions } = readJson('./route-exceptions.json');
+const coordReference = readJson('./coord-reference.json');
+const usedExceptions = new Set();
+const samePair = (a, b) => [...a].sort().join() === [...b].sort().join();
+let unreferenced = 0;
+
+function checkPins(d) {
+  for (const p of d.places) {
+    const ref = coordReference[p.id];
+    if (!ref) {
+      unreferenced++;
+      continue;
+    }
+    const drift = coordDriftKm(p, ref);
+    if (drift !== null)
+      err(
+        `${d.slug}/${p.id}: ${p.lat},${p.lng} is ${Math.round(drift)} km from ${ref[0]},${ref[1]} (${ref[2]}). ` +
+          `Fix the pin, or correct scripts/coord-reference.json if the source is wrong.`,
+      );
+  }
+  for (const group of sharedCoords(d.places)) {
+    const known = sharedExceptions.find((e) => e.destination === d.slug && samePair(e.places, group));
+    if (known) usedExceptions.add(known);
+    else err(`${d.slug}: ${group.join(', ')} have the same coordinates, so at least one pin is wrong`);
+  }
+}
+
+function checkDays(d) {
+  const byId = new Map(d.places.map((p) => [p.id, p]));
+  for (const day of d.itinerary) {
+    const issues = dayRouteIssues(day.placeIds.map((id) => byId.get(id)).filter(Boolean));
+    const known = dayExceptions.filter((e) => e.destination === d.slug && e.title === day.title);
+    for (const i of unexcused(issues, known))
+      err(
+        `${d.slug} day ${day.day}: ${i.kind} - ${i.detail}. Move or remove the stop, ` +
+          `or explain the day in scripts/route-exceptions.json.`,
+      );
+    for (const e of known) {
+      usedExceptions.add(e);
+      const stale = staleParts(e, issues);
+      if (stale.length)
+        err(`route-exceptions.json: ${d.slug} "${e.title}" no longer needs ${stale.join(', ')}`);
+    }
+  }
 }
 
 const countrySlugs = new Set(countries.map((c) => c.slug));
@@ -424,7 +476,18 @@ for (const d of destinations) {
   for (const day of d.itinerary)
     for (const pid of day.placeIds)
       if (!ids.has(pid)) err(`${d.slug} day ${day.day}: references missing place id "${pid}"`);
+
+  checkPins(d);
+  checkDays(d);
 }
+
+for (const e of [...dayExceptions, ...sharedExceptions]) {
+  if (!usedExceptions.has(e))
+    err(`route-exceptions.json: ${e.destination} "${e.title ?? e.places.join(', ')}" matches nothing`);
+  if (!e.reason?.trim()) err(`route-exceptions.json: an entry for ${e.destination} has no reason`);
+}
+for (const id of Object.keys(coordReference))
+  if (!placeOwner.has(id)) err(`coord-reference.json: "${id}" is not a place in the catalog`);
 
 const places = destinations.reduce((n, d) => n + d.places.length, 0);
 
@@ -458,6 +521,12 @@ else if (proven < photoUrls.size)
   console.log(
     `\nNOTE  ${proven}/${photoUrls.size} photo URLs have HTTP evidence in ${MANIFEST_FILE}.` +
       ` The remaining ${photoUrls.size - proven} are unproven - rerun scripts/verify-photos.mjs.`,
+  );
+
+if (unreferenced)
+  console.log(
+    `\nNOTE  ${unreferenced} of ${places} places have no outside coordinate to compare with.` +
+      ` Run scripts/check-place-coords.mjs after adding places.`,
   );
 
 for (const w of warnings) console.log(`WARN  ${w}`);

@@ -45,6 +45,7 @@
 //        scripts/assign-orphan-places.mjs [--apply] [maxPerDay]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { destinations } from '../src/data/destinations.ts';
+import { dayRouteIssues } from '../src/lib/dayRoute.ts';
 
 const FILE = 'src/data/destinations.ts';
 const argv = process.argv.slice(2);
@@ -133,7 +134,11 @@ for (const d of destinations) {
       const dist = Math.min(...day.pts.map((q) => km(p, q)));
       if (dist >= bestD) continue;
       // Would adding it make the day too long to actually do?
-      if (pathKm(orderPath([...day.pts, p])) > day.budget) continue;
+      const longer = orderPath([...day.pts, p]);
+      if (pathKm(longer) > day.budget) continue;
+      // Or give the day a stop that is a trip of its own? The first run of this
+      // script did that to about 140 days.
+      if (dayRouteIssues(longer).length > dayRouteIssues(day.pts).length) continue;
       bestD = dist;
       best = day;
     }
