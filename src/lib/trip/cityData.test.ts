@@ -9,7 +9,7 @@
  */
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchCities, cachedCity, __resetCityCache } from './cityData.ts';
+import { CITY_FRESH_MS, fetchCities, cachedCity, __resetCityCache } from './cityData.ts';
 
 const city = (slug: string) => ({ slug, name: slug, places: [] });
 let calls: string[] = [];
@@ -110,4 +110,52 @@ test('עיר שנטענה כשהייתה רשת נקראת אחרי סגירה �
 
   // @ts-expect-error - cleanup, so we do not leak into other tests in the file
   delete globalThis.window;
+});
+
+/* ---------- A saved copy that has gone old ---------- */
+
+/** A browser that saved Rome `ageMs` ago, before its days had options */
+function withSavedRome(ageMs: number): () => void {
+  const store = { rome: { city: { ...city('rome'), name: 'old' }, cachedAt: Date.now() - ageMs } };
+  const data = new Map([['tiyul-plus:cities:v1', JSON.stringify(store)]]);
+  globalThis.window = {
+    localStorage: {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    },
+  } as unknown as Window & typeof globalThis;
+  return () => {
+    // @ts-expect-error - cleanup, so we do not leak into other tests in the file
+    delete globalThis.window;
+  };
+}
+
+test('an old saved city is usable at once, is refreshed once, and then counts as fresh', async () => {
+  const done = withSavedRome(2 * CITY_FRESH_MS);
+  assert.equal(cachedCity('rome')?.name, 'old');
+  assert.equal((await fetchCities(['rome']))[0].name, 'rome');
+  await fetchCities(['rome']);
+  assert.equal(calls.length, 1);
+  __resetCityCache();
+  assert.equal(cachedCity('rome')?.name, 'rome', 'the refreshed copy is the saved one');
+  done();
+});
+
+test('a recently saved city is not asked for again', async () => {
+  const done = withSavedRome(CITY_FRESH_MS / 2);
+  assert.equal((await fetchCities(['rome']))[0].name, 'old');
+  assert.equal(calls.length, 0);
+  done();
+});
+
+test('a failed refresh, or a server that no longer knows the city, keeps the saved copy', async () => {
+  const done = withSavedRome(2 * CITY_FRESH_MS);
+  globalThis.fetch = async () => {
+    throw new Error('offline');
+  };
+  assert.equal((await fetchCities(['rome']))[0].name, 'old');
+  globalThis.fetch = (async () => ({ ok: false })) as unknown as typeof fetch;
+  assert.equal((await fetchCities(['rome']))[0].name, 'old');
+  done();
 });

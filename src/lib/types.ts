@@ -196,7 +196,19 @@ export interface DayPlan {
   day: number; // 1-based
   title: string; // Hebrew, e.g. an "old town and the cathedral" style day title
   placeIds: string[]; // ordered stops, referencing Place.id
+  /**
+   * Set when the day is a choice between trips that do not fit in one day.
+   * `placeIds` is then always the first option, so code that knows nothing about
+   * options still gets a day a person can do.
+   */
+  options?: DayOption[];
   notes?: string; // Hebrew tips for the day
+}
+
+export interface DayOption {
+  label: string; // Hebrew, short: the place the option is named after
+  placeIds: string[];
+  notes: string; // about this option only. Advice for every option goes in DayPlan.notes
 }
 
 // Country-level facts: identical for every city in the country, so they live

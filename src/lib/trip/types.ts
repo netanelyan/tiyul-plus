@@ -6,6 +6,12 @@ export interface TripDay {
   id: string;
   citySlug: string; // which city the day belongs to
   placeIds: string[]; // stops, in order
+  /**
+   * The catalog day this one was copied from, only when that day offers a choice
+   * (`DayPlan.options`). `placeIds` holds the chosen option alone, so nothing that
+   * reads a trip has to know about options. Days without it have no picker.
+   */
+  optionDay?: number;
   notes?: string;
 }
 

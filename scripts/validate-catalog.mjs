@@ -196,10 +196,38 @@ function checkPins(d) {
   }
 }
 
+/** A day that is a choice: each option is a day of its own. */
+function checkOptions(d, day, byId) {
+  const at = `${d.slug} day ${day.day}`;
+  if (day.options.length < 2) err(`${at}: options needs at least two entries`);
+  if (new Set(day.options.map((o) => o.label?.trim())).size < day.options.length)
+    err(`${at}: two options have the same label`);
+  if (day.options[0]?.placeIds.join() !== day.placeIds.join())
+    err(`${at}: placeIds must equal the first option, which is the default`);
+  for (const o of day.options) {
+    if (!o.label?.trim()) err(`${at}: an option has no label`);
+    if (!o.notes?.trim()) err(`${at}: option "${o.label}" has no notes`);
+    if (!o.placeIds?.length) err(`${at}: option "${o.label}" has no stops`);
+    for (const id of o.placeIds ?? []) {
+      const p = byId.get(id);
+      if (!p) err(`${at}: option "${o.label}" references missing place id "${id}"`);
+      // The planner filters eating places by kashrut when it copies the day, and
+      // switching an option later does not pass through that filter.
+      else if (EATING.has(p.category) || p.category.startsWith('kosher'))
+        err(`${at}: option "${o.label}" holds an eating place (${id})`);
+    }
+  }
+}
+
 function checkDays(d) {
   const byId = new Map(d.places.map((p) => [p.id, p]));
+  if (!d.itinerary.length) err(`${d.slug}: the itinerary has no days`);
   for (const day of d.itinerary) {
-    const issues = dayRouteIssues(day.placeIds.map((id) => byId.get(id)).filter(Boolean));
+    if (!day.placeIds.length) err(`${d.slug} day ${day.day}: the day has no stops`);
+    if (day.options) checkOptions(d, day, byId);
+    const issues = (day.options ?? [day]).flatMap((o) =>
+      dayRouteIssues(o.placeIds.map((id) => byId.get(id)).filter(Boolean)),
+    );
     const known = dayExceptions.filter((e) => e.destination === d.slug && e.title === day.title);
     for (const i of unexcused(issues, known))
       err(

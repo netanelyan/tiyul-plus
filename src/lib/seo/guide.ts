@@ -76,7 +76,9 @@ export interface ItineraryDay {
   day: number;
   title: string;
   notes?: string;
+  /** The day's stops. On a day with options, the first option. */
   places: Place[];
+  options?: { label: string; notes: string; places: Place[] }[];
 }
 
 /**
@@ -88,11 +90,22 @@ export interface ItineraryDay {
  */
 export function itineraryDays(dest: Destination): ItineraryDay[] {
   const byId = new Map(dest.places.map((p) => [p.id, p]));
+  const resolve = (ids: string[]) =>
+    ids.map((id) => byId.get(id)).filter((p): p is Place => Boolean(p));
   return dest.itinerary.map((d) => ({
     day: d.day,
     title: d.title,
     notes: d.notes,
-    places: d.placeIds.map((id) => byId.get(id)).filter((p): p is Place => Boolean(p)),
+    places: resolve(d.placeIds),
+    ...(d.options
+      ? {
+          options: d.options.map((o) => ({
+            label: o.label,
+            notes: o.notes,
+            places: resolve(o.placeIds),
+          })),
+        }
+      : {}),
   }));
 }
 

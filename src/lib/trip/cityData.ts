@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { Destination } from '@/lib/types';
-import { saveCities, storedCities } from './cityStore';
+import { loadCities, saveCities } from './cityStore';
 
 /**
  * The client-side city cache: downloads from `/api/cities` only the cities the trip
@@ -18,6 +18,17 @@ import { saveCities, storedCities } from './cityStore';
  * deploy, so there is no reason to ask for it twice.
  */
 const cache = new Map<string, Destination>();
+/**
+ * When each city was last confirmed with the server. Without it a browser that once
+ * saved a city would keep that copy until the trip was deleted, and never see a
+ * corrected day. A stale city is still drawn at once and only then refreshed.
+ */
+const checkedAt = new Map<string, number>();
+export const CITY_FRESH_MS = 60 * 60 * 1000;
+const isFresh = (slug: string) =>
+  cache.has(slug) && Date.now() - (checkedAt.get(slug) ?? 0) < CITY_FRESH_MS;
+/** Changes on every update, because a refreshed city leaves `cache.size` as it was */
+let version = 0;
 const inflight = new Map<string, Promise<unknown>>();
 /** A slug the server returned nothing for - so we do not retry it in a loop */
 const missing = new Set<string>();
@@ -32,7 +43,11 @@ let hydrated = false;
 function hydrate(): void {
   if (hydrated || typeof window === 'undefined') return;
   hydrated = true;
-  for (const [slug, city] of Object.entries(storedCities())) if (!cache.has(slug)) cache.set(slug, city);
+  for (const [slug, e] of Object.entries(loadCities())) {
+    if (cache.has(slug)) continue;
+    cache.set(slug, e.city);
+    checkedAt.set(slug, e.cachedAt);
+  }
 }
 
 export function cachedCity(slug: string): Destination | undefined {
@@ -43,6 +58,7 @@ export function cachedCity(slug: string): Destination | undefined {
 /** For tests only: a module-level cache survives between tests and fakes results */
 export function __resetCityCache(): void {
   cache.clear();
+  checkedAt.clear();
   inflight.clear();
   missing.clear();
   hydrated = false;
@@ -50,16 +66,26 @@ export function __resetCityCache(): void {
 
 export async function fetchCities(slugs: string[]): Promise<Destination[]> {
   hydrate();
-  const need = [...new Set(slugs)].filter((s) => s && !cache.has(s) && !missing.has(s));
+  const need = [...new Set(slugs)].filter((s) => s && !isFresh(s) && !missing.has(s));
   const waits = need.map((s) => inflight.get(s)).filter(Boolean) as Promise<unknown>[];
   const toFetch = need.filter((s) => !inflight.has(s));
 
   if (toFetch.length > 0) {
-    const p = fetch(`/api/cities?slugs=${encodeURIComponent(toFetch.join(','))}`)
+    const p = fetch(`/api/cities?slugs=${encodeURIComponent(toFetch.join(','))}`, {
+      // A refresh: the route allows a week of stale-while-revalidate, so skip the HTTP
+      // cache, and do not hold anyone up on a bad connection when a copy is in hand.
+      ...(toFetch.every((s) => cache.has(s))
+        ? { cache: 'no-cache' as const, signal: AbortSignal.timeout(6000) }
+        : {}),
+    })
       .then((r) => (r.ok ? r.json() : { cities: [] }))
       .then((data: { cities?: Destination[] }) => {
         const got = (data.cities ?? []).filter((c) => c?.slug);
-        for (const c of got) cache.set(c.slug, c);
+        for (const c of got) {
+          cache.set(c.slug, c);
+          checkedAt.set(c.slug, Date.now());
+        }
+        version++;
         // To disk, so the trip opens with no network. Only what was actually requested
         // for a trip is stored - `pruneCities` later deletes whatever no longer belongs to any trip.
         saveCities(got);
@@ -96,7 +122,7 @@ export function useCityData(slugs: string[]): CityData {
     hydrate();
     const list = key ? key.split(',') : [];
     if (list.length === 0) return;
-    if (list.every((s) => cache.has(s) || missing.has(s))) return;
+    if (list.every((s) => isFresh(s) || missing.has(s))) return;
     let alive = true;
     void fetchCities(list).then(() => {
       if (alive) bump((n) => n + 1);
@@ -118,5 +144,5 @@ export function useCityData(slugs: string[]): CityData {
     // even one is, we keep drawing, so adding a city mid-conversation does not blank the screen.
     const known = list.filter((s) => cache.has(s) || missing.has(s)).length;
     return { cities, loading: list.length > 0 && known === 0 };
-  }, [key, cache.size, missing.size]);
+  }, [key, cache.size, missing.size, version]);
 }

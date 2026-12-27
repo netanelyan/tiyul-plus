@@ -39,6 +39,7 @@ import Flag from '@/components/Flag';
 import Logo from '@/components/Logo';
 import AddDayPicker from '@/components/AddDayPicker';
 import ImportMapModal from '@/components/ImportMapModal';
+import DayOptionPicker from '@/components/DayOptionPicker';
 import DayNavExport from '@/components/DayNavExport';
 import { ZoomablePhoto } from '@/components/PhotoLightbox';
 import SaveToAccountNote from '@/components/SaveToAccountNote';
@@ -639,6 +640,18 @@ export default function TripWorkspace({
           <p className="mt-1 text-sm font-medium leading-relaxed text-night/70">
             {dayDescription(d, dDest)}
           </p>
+          <DayOptionPicker
+            trip={t}
+            day={d}
+            dest={dDest}
+            dayNumber={i + 1}
+            disabled={offline}
+            title={offline ? OFFLINE_HINT : undefined}
+            onPick={(next) => {
+              trip.setDayPlaces(d.id, next.placeIds, next.notes);
+              setSelectedDayId(d.id);
+            }}
+          />
           {/*
             An empty notes field reads like a form left unfilled. It opens on
             click - **and is always open when it has content**, otherwise a

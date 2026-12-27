@@ -59,6 +59,8 @@ export interface TripApi {
   addDay: (citySlug: string) => void;
   removeDay: (dayId: string) => void;
   setDayNotes: (dayId: string, notes: string) => void;
+  /** Replaces the stops and note of one day, for switching the option of a choice day. */
+  setDayPlaces: (dayId: string, placeIds: string[], notes?: string) => void;
   addPlace: (citySlug: string, placeId: string) => { dayIndex: number };
   removePlace: (dayId: string, placeId: string) => void;
   movePlace: (dayId: string, index: number, dir: -1 | 1) => void;
@@ -395,6 +397,17 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
     [currentId, update],
   );
 
+  const setDayPlaces = useCallback(
+    (dayId: string, placeIds: string[], notes?: string) => {
+      if (!currentId) return;
+      update(currentId, (t) => ({
+        ...t,
+        days: t.days.map((d) => (d.id === dayId ? { ...d, placeIds, notes } : d)),
+      }));
+    },
+    [currentId, update],
+  );
+
   /** Adds a place to the city's last day; creates a trip/day if needed. Returns which day it went into. */
   const addPlace = useCallback(
     (citySlug: string, placeId: string): { dayIndex: number } => {
@@ -514,6 +527,7 @@ export function TripProvider({ children }: { children: React.ReactNode }) {
         addDay,
         removeDay,
         setDayNotes,
+        setDayPlaces,
         addPlace,
         removePlace,
         movePlace,

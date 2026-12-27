@@ -9,20 +9,6 @@
       "reason": "The title names the Karlstejn castle trip."
     },
     {
-      "destination": "barcelona",
-      "title": "טיולי יום: מונסראט, ג׳ירונה או קדאקס",
-      "long": {
-        "maxKm": 160,
-        "stops": [
-          "bcn-montserrat",
-          "bcn-girona",
-          "bcn-figueres",
-          "bcn-cadaques"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
-    },
-    {
       "destination": "dubai",
       "title": "דובאי הטבעית - פלמינגו ומדבר",
       "detached": [
@@ -112,52 +98,12 @@
       "reason": "A drive along the east coast, named in the title."
     },
     {
-      "destination": "tokyo",
-      "title": "קמאקורה או ניקו",
-      "long": {
-        "maxKm": 180,
-        "stops": [
-          "jpn-kamakura",
-          "jpn-daibutsu",
-          "tok-enoshima",
-          "jpn-kegon",
-          "tok-nikko"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
-    },
-    {
       "destination": "serengeti",
       "title": "נחיתה בארושה והתאקלמות",
       "detached": [
         "tza-arushanp"
       ],
       "reason": "The half-day safari in Arusha National Park is described in the day notes."
-    },
-    {
-      "destination": "cusco",
-      "title": "אגם הומנטאי או הר הקשת",
-      "long": {
-        "maxKm": 160,
-        "stops": [
-          "per-humantay",
-          "per-vinicunca"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
-    },
-    {
-      "destination": "queenstown",
-      "title": "הליכה בפיורדלנד",
-      "long": {
-        "maxKm": 150,
-        "stops": [
-          "nzl-routeburn",
-          "nzl-glenorchy",
-          "nzl-doubtful"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "new-york",
@@ -184,31 +130,6 @@
       "reason": "The Blue Lagoon is named in the title and lies next to the airport."
     },
     {
-      "destination": "kathmandu",
-      "title": "צ׳יטוואן או אזור האוורסט",
-      "long": {
-        "maxKm": 270,
-        "stops": [
-          "npl-chitwan",
-          "npl-sagarmatha",
-          "npl-everest"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
-    },
-    {
-      "destination": "halong",
-      "title": "הרחבה: הא ג׳יאנג או פונג ניה",
-      "long": {
-        "maxKm": 610,
-        "stops": [
-          "vnm-hagiang",
-          "vnm-phongnha"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
-    },
-    {
       "destination": "lofoten",
       "title": "ריינה והמפרצים",
       "detached": [
@@ -225,38 +146,12 @@
       "reason": "The scenic train between the fjord and Bergen is the plan of the day."
     },
     {
-      "destination": "bergen-fjords",
-      "title": "צוקים - פרייקסטולן או טרולטונגה",
-      "long": {
-        "maxKm": 160,
-        "stops": [
-          "nor-preikestolen",
-          "nor-trolltunga",
-          "nor-latefossen"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
-    },
-    {
       "destination": "yerevan",
       "title": "ירוואן",
       "detached": [
         "arm-echmiadzin"
       ],
       "reason": "Echmiadzin is the usual half-day trip from Yerevan."
-    },
-    {
-      "destination": "kyoto",
-      "title": "טבע בקנסאי",
-      "long": {
-        "maxKm": 320,
-        "stops": [
-          "kyo-biwa",
-          "kyo-amanohashidate",
-          "kyo-nachi"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "banff",
@@ -296,19 +191,6 @@
       "reason": "The notes plan the Ranua wildlife park as the trip of the first day."
     },
     {
-      "destination": "finnish-lapland",
-      "title": "צפונה ללוי או לסארישלקה",
-      "long": {
-        "maxKm": 160,
-        "stops": [
-          "fla-levi",
-          "fla-saariselka",
-          "fin-ivalo"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
-    },
-    {
       "destination": "vilnius",
       "title": "טראקאי ואוז׳ופיס",
       "detached": [
@@ -324,18 +206,6 @@
         "rga-gauja"
       ],
       "reason": "A drive along the Gauja valley, named in the title."
-    },
-    {
-      "destination": "yucatan",
-      "title": "פלמינגו",
-      "long": {
-        "maxKm": 250,
-        "stops": [
-          "mx-rio-lagartos",
-          "mx-celestun"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "tasmania",
@@ -462,19 +332,6 @@
         ]
       },
       "reason": "The drive east from Bishkek to Issyk-Kul, named in the title."
-    },
-    {
-      "destination": "costa-rica-classic",
-      "title": "הרחבה: טורטוגרו או קורקובדו",
-      "long": {
-        "maxKm": 230,
-        "stops": [
-          "cr-tortuguero",
-          "cri-osa-x",
-          "cr-corcovado"
-        ]
-      },
-      "reason": "The day offers a choice of trips, not one route."
     },
     {
       "destination": "torres-del-paine",

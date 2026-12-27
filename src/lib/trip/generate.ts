@@ -1,6 +1,7 @@
 import type { Destination, Place, PlaceCategory, PlaceTag } from '@/lib/types';
 import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
 import type { Trip, TripDay, TripPreferences, WizardPrefs } from './types';
+import { optionNote } from './dayOptions';
 import { newId } from './types';
 
 import { daysHe } from '@/lib/duration';
@@ -236,7 +237,8 @@ export function tripFromTemplate(
       id: newId(),
       citySlug: dest.slug,
       placeIds: d.placeIds.filter(allowed),
-      notes: d.notes,
+      ...(d.options ? { optionDay: d.day } : {}),
+      notes: d.options ? optionNote(d, d.options[0]) : d.notes,
     })),
     createdAt: Date.now(),
     ...(kosher ? { preferences: { kosher: true } } : {}),

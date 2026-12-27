@@ -104,7 +104,11 @@ function buildGrounding(citySlugs: string[]): string {
         ...(p.priceLevel !== undefined ? { priceLevel: p.priceLevel } : {}),
         ...(p.mustSee ? { mustSee: true } : {}),
       })),
-      itinerary: d.itinerary.map((day) => ({ title: day.title, placeIds: day.placeIds })),
+      itinerary: d.itinerary.map((day) =>
+        day.options
+          ? { title: day.title, chooseOne: day.options }
+          : { title: day.title, placeIds: day.placeIds },
+      ),
     })),
   );
 }

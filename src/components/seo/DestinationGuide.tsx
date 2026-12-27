@@ -154,10 +154,22 @@ export default function DestinationGuide({
                 <h4 className="font-bold text-night">
                   יום {d.day} · {d.title}
                 </h4>
-                {d.places.length > 0 && (
-                  <p className="mt-2 text-sm leading-relaxed text-night/75">
-                    {d.places.map((p) => p.name).join(' · ')}
-                  </p>
+                {d.options ? (
+                  <ul className="mt-2 space-y-3 text-sm leading-relaxed text-night/75">
+                    {d.options.map((o, i) => (
+                      <li key={o.label}>
+                        <strong className="text-night">אפשרות {i + 1}:</strong>{' '}
+                        {o.places.map((p) => p.name).join(' · ')}
+                        <span className="block text-night/70">{o.notes}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  d.places.length > 0 && (
+                    <p className="mt-2 text-sm leading-relaxed text-night/75">
+                      {d.places.map((p) => p.name).join(' · ')}
+                    </p>
+                  )
                 )}
                 {d.notes && <p className="mt-2 text-sm text-night/70">{d.notes}</p>}
               </li>

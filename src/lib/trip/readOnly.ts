@@ -44,6 +44,7 @@ export function readOnlyIfOffline(api: TripApi, offline: boolean): TripApi {
     addDay: () => {},
     removeDay: () => {},
     setDayNotes: () => {},
+    setDayPlaces: () => {},
     // `addPlace` returns { dayIndex } - a caller expecting an object must not receive
     // undefined and blow up, so a valid shape is returned.
     addPlace: () => ({ dayIndex: 0 }),
