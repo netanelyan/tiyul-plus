@@ -1,0 +1,39 @@
+/**
+ * The trip behind the destination page's main button. The button promises a
+ * number of days, so the trip has to have exactly those, each with stops.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { destinations } from '@/data/destinations';
+import { daysHe } from '@/lib/duration';
+import { fullRouteTrip } from './generate';
+
+const dest = (slug: string) => destinations.find((d) => d.slug === slug)!;
+
+test('the whole curated route opens, in order', () => {
+  const athens = dest('athens');
+  const trip = fullRouteTrip(athens);
+  assert.equal(trip.days.length, 7);
+  assert.deepEqual(trip.citySlugs, ['athens']);
+  trip.days.forEach((d, i) => {
+    assert.ok(d.placeIds.every((id) => athens.itinerary[i].placeIds.includes(id)), `day ${i + 1}`);
+  });
+});
+
+test('no destination opens with an empty day, and the name states the real length', () => {
+  for (const d of destinations) {
+    const trip = fullRouteTrip(d);
+    assert.ok(trip.days.length > 0, d.slug);
+    assert.ok(trip.days.every((x) => x.placeIds.length > 0), `${d.slug}: empty day`);
+    assert.ok(trip.name.includes(daysHe(trip.days.length)), `${d.slug}: ${trip.name}`);
+  }
+});
+
+test('London: the all-kosher fifth day is left out rather than opened empty', () => {
+  assert.equal(dest('london').itinerary.length, 5);
+  assert.equal(fullRouteTrip(dest('london')).days.length, 4);
+});
+
+test('opening twice makes two trips, never the same id', () => {
+  assert.notEqual(fullRouteTrip(dest('rome')).id, fullRouteTrip(dest('rome')).id);
+});

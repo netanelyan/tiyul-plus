@@ -3,7 +3,8 @@ import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
 import type { Trip, TripDay, TripPreferences, WizardPrefs } from './types';
 import { newId } from './types';
 
-import { hePrefix } from '@/lib/hebrew';
+import { daysHe } from '@/lib/duration';
+import { hePrefix, inHe } from '@/lib/hebrew';
 /**
  * The smart wizard: scoring and day-packing logic - client side only, with no AI and
  * no cost. A score per place from the trip type and the preferences, then geographic
@@ -240,4 +241,18 @@ export function tripFromTemplate(
     createdAt: Date.now(),
     ...(kosher ? { preferences: { kosher: true } } : {}),
   };
+}
+
+/**
+ * The destination's whole curated route as a trip, for the destination page's
+ * main button - named the way the itinerary pages name theirs.
+ *
+ * Days left with no stops are dropped. Kosher stops are opt-in, so London's
+ * fifth day (Golders Green, all of it kosher) comes out of the template empty,
+ * and an empty day on the map reads as a broken plan.
+ */
+export function fullRouteTrip(dest: Destination): Trip {
+  const built = tripFromTemplate(dest);
+  const days = built.days.filter((d) => d.placeIds.length > 0);
+  return { ...built, days, name: `מסלול ${daysHe(days.length)} ${inHe(dest.name)}` };
 }

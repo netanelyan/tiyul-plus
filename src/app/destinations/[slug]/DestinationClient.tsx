@@ -5,6 +5,7 @@ import { outboundAttrs, outboundTarget, placeMapUrl } from '@/lib/outbound';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { inHe } from '@/lib/hebrew';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { Country, Destination, PlaceCategory } from '@/lib/types';
 import { categoryMeta, isKosher } from '@/lib/categories';
 import { formatDurationHe } from '@/lib/duration';
@@ -16,6 +17,10 @@ import Flag from '@/components/Flag';
 import KosherBadge from '@/components/KosherBadge';
 import KosherNote from '@/components/KosherNote';
 import { travelFactTitle } from '@/lib/domestic';
+import { daysHe } from '@/lib/duration';
+import { track as gaTrack } from '@/lib/analytics';
+import { fullRouteTrip } from '@/lib/trip/generate';
+import { useTrip } from '@/lib/trip/TripContext';
 
 type Filter = 'all' | 'kosher' | PlaceCategory;
 
@@ -145,12 +150,7 @@ export default function DestinationClient({
               </div>
             )}
           </div>
-          <Link
-            href={`/planner?dest=${dest.slug}`}
-            className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep"
-          >
-            למסלול המלא ({dest.itinerary.length} ימים) ←
-          </Link>
+          <OpenRouteButton dest={dest} />
         </div>
       </div>
 
@@ -307,6 +307,43 @@ export default function DestinationClient({
         </div>
       </section>
     </div>
+  );
+}
+
+/**
+ * Opens the curated route itself, ready to edit - the same thing the itinerary
+ * pages' button does (`OpenInPlanner`, where the `?trip=` in the URL is
+ * explained). It used to link to `/planner?dest=`, an empty form set to 4 days,
+ * under a label promising a 7-day route.
+ *
+ * The route is added as a new trip, so trips the visitor already has stay as
+ * they are. No `/api/cities` request: this page already holds the destination.
+ */
+function OpenRouteButton({ dest }: { dest: Destination }) {
+  const trip = useTrip();
+  const router = useRouter();
+  const [opening, setOpening] = useState(false);
+  // The count comes from the trip that will open, not from the raw itinerary
+  const days = useMemo(() => fullRouteTrip(dest).days.length, [dest]);
+
+  function open() {
+    if (opening) return;
+    setOpening(true);
+    gaTrack('trip_created', { source: 'destination_page', product: `${dest.slug}-${days}` });
+    const built = fullRouteTrip(dest);
+    trip.createTripFrom(built);
+    router.push(`/chat?trip=${encodeURIComponent(built.id)}`);
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={open}
+      disabled={opening}
+      className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
+    >
+      {opening ? 'פותח את המסלול…' : `למסלול המלא (${daysHe(days)}) ←`}
+    </button>
   );
 }
 
