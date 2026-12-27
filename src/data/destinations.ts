@@ -2025,7 +2025,7 @@ export const destinations: Destination[] = [
       {
         day: 7,
         title: 'פראג הירוקה - שארקה וטרויה',
-        placeIds: ['prg-divoka-sarka', 'prg-botanical', 'prg-stromovka', 'prg-grebovka', 'prg-koneprusy'],
+        placeIds: ['prg-divoka-sarka', 'prg-botanical', 'prg-stromovka', 'prg-grebovka'],
         notes:
           'בוקר בקניון דיבוקה שארקה (חשמלית עד הסוף), ואחר הצהריים סטרומובקה והגן הבוטני בטרויה - הכול בתחבורה ציבורית. יום מנוחה מהעיר העתיקה, טוב במיוחד בקיץ.',
       },
@@ -2426,8 +2426,8 @@ export const destinations: Destination[] = [
         name: 'סנטנדרה',
         nameLocal: 'Szentendre',
         category: 'historic',
-        lat: 47.7044,
-        lng: 19.0686,
+        lat: 47.66776,
+        lng: 19.07605,
         description:
           'עיירת אמנים על גדת הדנובה, כ-40 דקות צפונית לבודפשט ברכבת הפרברים HÉV, עם סמטאות מרוצפות, בתים בצבעי פסטל וגלריות. תיירותית מאוד ובקיץ עמוסה; אפשר גם להגיע בשיט מהעיר.',
         rating: 4.3,
@@ -2669,7 +2669,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'שדרת אנדראשי, כיכר הגיבורים ופארק העיר',
-        placeIds: ['bud-andrassy', 'bud-heroes', 'bud-citypark', 'bud-szechenyi', 'bud-godollo'],
+        placeIds: ['bud-andrassy', 'bud-heroes', 'bud-citypark', 'bud-szechenyi'],
         notes:
           'אפשר לעשות את כל הציר ברכבת התחתית הצהובה, הקו ההיסטורי מ-1896. המרחצאות בפארק פתוחים עד הערב.',
       },
@@ -3442,7 +3442,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'טראסטוורה, ג׳ניקולו והדרך האפּיה',
-        placeIds: ['rom-trastevere', 'rom-porta-portese', 'rom-gianicolo', 'rom-appia', 'rom-castel-romano'],
+        placeIds: ['rom-trastevere', 'rom-porta-portese', 'rom-gianicolo', 'rom-appia'],
         notes:
           'טראסטוורה נעימה במיוחד לקראת הערב. הדרך האפּיה סגורה לתנועה בימי ראשון וטובה לאופניים.',
       },
@@ -4091,8 +4091,16 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'האקרופוליס ופלאקה',
-        placeIds: ['ath-acropolis', 'ath-plaka', 'ath-acropolis-museum', 'ath-gostijo', 'ath-parnitha'],
-        notes: 'אקרופוליס על הבוקר, מוזיאון בצהריים הממוזגים, פלאקה אחר הצהריים וערב כשר בפסירי.',
+        placeIds: [
+          'ath-acropolis',
+          'ath-acropolis-museum',
+          'ath-philopappos',
+          'ath-anafiotika',
+          'ath-plaka',
+          'ath-gostijo',
+        ],
+        notes:
+          'אקרופוליס על הבוקר, מוזיאון בצהריים הממוזגים, גבעת פילופאפוס מול האקרופוליס, ואחר הצהריים אנפיוטיקה ופלאקה. ערב כשר בפסירי.',
       },
       {
         day: 2,
@@ -4117,10 +4125,10 @@ export const destinations: Destination[] = [
       },
       {
         day: 5,
-        title: 'הרחבה: סוניון',
-        placeIds: ['ath-sounion', 'ath-anafiotika', 'ath-philopappos', 'ath-epidaurus', 'ath-mycenae'],
+        title: 'הרחבה: הימטוס, הריביירה וסוניון',
+        placeIds: ['ath-kaisariani', 'ath-hymettus', 'ath-vouliagmeni-lake', 'ath-sounion'],
         notes:
-            'יציאה לכף סוניון (כשעה וחצי באוטובוס KTEL מהמרכז) למקדש פוסידון. מי שנשאר בעיר: אנפיוטיקה הקיקלדית וגבעת פילופאפוס מול האקרופוליס.',
+          'עם רכב: בוקר במנזר קייסריאני ובשביל בהר הימטוס (להתחיל מוקדם, אין צל), רחצה באגם ווליאגמני, ומשם לאורך החוף למקדש פוסידון לשקיעה. בלי רכב מגיעים ישר לסוניון, כשעה וחצי באוטובוס KTEL מהמרכז.',
       },
       {
         day: 6,
@@ -4131,10 +4139,10 @@ export const destinations: Destination[] = [
       },
       {
         day: 7,
-        title: 'הימטוס והריביירה',
-        placeIds: ['ath-kaisariani', 'ath-hymettus', 'ath-designer-outlet', 'ath-marathon-lake', 'ath-vouliagmeni-lake'],
+        title: 'הרחבה: מיקנה ואפידאורוס',
+        placeIds: ['ath-mycenae', 'ath-epidaurus', 'ath-nafplio'],
         notes:
-          'בוקר במנזר קייסריאני ושביל בהר הימטוס לתצפית על העיר (להתחיל מוקדם, אין צל). אחר הצהריים ירידה לריביירה ורחצה באגם ווליאגמני. שילוב של טבע, היסטוריה וים ביום אחד.',
+          'יום שלם בפלופונס, כשעתיים נסיעה מאתונה, והכי נוח עם רכב שכור. מיקנה בבוקר, אחריה התיאטרון של אפידאורוס, וערב בנאפפליו. מי שיכול נשאר בה ללילה.',
       },
     ],
     practical: {
@@ -5170,7 +5178,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'גאודי הגדול',
-        placeIds: ['bcn-sagrada', 'bcn-sant-pau', 'bcn-guell', 'bcn-maccabi', 'bcn-la-roca'],
+        placeIds: ['bcn-sagrada', 'bcn-sant-pau', 'bcn-guell', 'bcn-maccabi'],
         notes:
           'כרטיסים לסגרדה פמיליה ולפארק גואל נמכרים לפי שעת כניסה וכדאי להזמין מראש. מתחם סנט פאו נמצא ממש מולה.',
       },
@@ -5204,10 +5212,10 @@ export const destinations: Destination[] = [
       },
       {
         day: 6,
-        title: 'טיולי יום: מונסראט והקוסטה בראווה',
-        placeIds: ['bcn-montserrat', 'bcn-tossa', 'bcn-girona', 'bcn-figueres', 'bcn-cadaques'],
+        title: 'טיולי יום: מונסראט, ג׳ירונה או קדאקס',
+        placeIds: ['bcn-montserrat', 'bcn-girona', 'bcn-figueres', 'bcn-cadaques'],
         notes:
-          'מונסראט היא נסיעת רכבת ורכבל של כשעה וחצי. טוסה וקדאקס רחוקות יותר ומתאימות ליום עם רכב שכור.',
+          'בוחרים כיוון אחד. מונסראט: רכבת ורכבל, כשעה וחצי. ברכבת המהירה צפונה: ג׳ירונה והרובע היהודי שלה, ומשם למוזיאון דאלי בפיגרס. עם רכב שכור: פיגרס ואז קדאקס, הכפר של דאלי, וזה כבר יום שלם.',
       },
     ],
     practical: {
@@ -5765,7 +5773,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'הציר ההיסטורי: שער ברנדנבורג, הרייכסטאג והאנדרטה',
-        placeIds: ['ber-brandenburg', 'ber-reichstag', 'ber-memorial', 'ber-potsdamer', 'ber-wannsee'],
+        placeIds: ['ber-brandenburg', 'ber-reichstag', 'ber-memorial', 'ber-potsdamer'],
         notes:
           'הביקור בכיפת הרייכסטאג הוא בחינם אבל דורש הרשמה מראש באינטרנט.',
       },
@@ -6119,7 +6127,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'קראבי: ריילאי',
-        placeIds: ['ayu-railay', 'th-phra-nang', 'th-chaofa-night', 'th-tiger-cave', 'th-thung-teao'],
+        placeIds: ['ayu-railay', 'th-phra-nang', 'th-chaofa-night', 'th-tiger-cave'],
         notes:
           'לריילאי מגיעים רק בסירת זנב ארוך מאו נאנג או מקראבי טאון. שווה לינה ולא רק יום.',
       },
@@ -6966,14 +6974,14 @@ export const destinations: Destination[] = [
         name: 'חוף ג׳יי בי אר',
         nameLocal: 'JBR Beach',
         category: 'nature',
-        lat: 25.2219,
-        lng: 55.2559,
+        lat: 25.07722,
+        lng: 55.13487,
         description:
           'חוף עירוני חופשי עם טיילת מסעדות וחנויות. מתאים למשפחות, עם מציל ומתקנים. אחר הצהריים לקראת השקיעה זה הזמן הנעים.',
         durationMin: 150,
         priceLevel: 0,
         tags: ['families', 'outdoors'],
-        externalUrl: 'https://maps.google.com/?q=25.2219,55.2559',
+        externalUrl: 'https://maps.google.com/?q=25.07722,55.13487',
         photo:
           'https://upload.wikimedia.org/wikipedia/commons/thumb/6/63/Beach_%40_Jumeirah_Beach_Residence_%40_Dubai_Marina_(15852332215).jpg/500px-Beach_%40_Jumeirah_Beach_Residence_%40_Dubai_Marina_(15852332215).jpg',
       },
@@ -7833,14 +7841,21 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'אי יאס - אדרנלין',
-        placeIds: ['auh-ferrariworld', 'auh-yas-mall', 'auh-yaswaterworld', 'auh-warnerbros', 'auh-eastern-mangroves'],
+        placeIds: ['auh-ferrariworld', 'auh-yas-mall', 'auh-yaswaterworld', 'auh-warnerbros'],
         notes:
           'שלושת הפארקים על אי יאס - כל אחד שווה יום שלם, ורוב המבקרים בוחרים אחד או שניים ולא את כולם. פרארי וורלד לחובבי מהירות, וורנר ברדרס למשפחות עם ילדים קטנים, יאס ווטרוורלד לימים החמים ביותר.',
       },
       {
         day: 4,
         title: 'העיר העתיקה, השווקים והקורניש',
-        placeIds: ['auh-qasralhosn', 'auh-corniche', 'auh-iraniansouk', 'auh-galleria', 'auh-sababa'],
+        placeIds: [
+          'auh-qasralhosn',
+          'auh-corniche',
+          'auh-iraniansouk',
+          'auh-galleria',
+          'auh-eastern-mangroves',
+          'auh-sababa',
+        ],
         notes:
           'קצר אל-חוסן בבוקר, טיול בקורניש, ואז השוק האיראני בנמל זאיד לחוויה מסורתית יותר. סבבה בקניון מושריף טוב לארוחת צהריים כשרה קלה בדרך לקניות בגלריה.',
       },
@@ -9335,13 +9350,13 @@ export const destinations: Destination[] = [
         name: 'אגמי קולסאי',
         nameLocal: 'Kolsai Lakes / Колсай көлдері',
         category: 'nature',
-        lat: 42.96446,
-        lng: 77.582245,
+        lat: 42.9525,
+        lng: 78.31,
         description:
           'שרשרת של שלושה אגמים הרריים בפארק לאומי בטיאן שאן, מוקפים יערות אשוח. האגם הראשון נגיש ברכב, השני בהליכה של כשלוש שעות במעלה, והשלישי כבר קרוב לגבול קירגיזסטן ודורש אישור. כארבע וחצי שעות נסיעה מאלמטי, ולכן זה יום שלם או לינה בכפר סאטי.',
         rating: 4.7,
         durationMin: 480,
-        externalUrl: 'https://maps.google.com/?q=42.96446,77.582245',
+        externalUrl: 'https://maps.google.com/?q=42.9525,78.31',
         photo:
           'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/020251009_Kolsay.jpg/500px-020251009_Kolsay.jpg',
         priceLevel: 1,
@@ -9473,7 +9488,14 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'העיר - קתדרלה, פארקים ותצפית',
-        placeIds: ['ala-zenkov', 'ala-panfilov', 'ala-republic', 'ala-firstpres', 'ala-koktobe'],
+        placeIds: [
+          'ala-zenkov',
+          'ala-panfilov',
+          'ala-green-bazaar',
+          'ala-republic',
+          'ala-firstpres',
+          'ala-koktobe',
+        ],
         notes:
           'יום עירוני: קתדרלת זנקוב ופארק פנפילוב, כיכר הרפובליקה ופארק הנשיא הראשון עם נוף ההרים, ולסיום עלייה ברכבל לקוק-טובה לשקיעה מעל העיר.',
       },
@@ -9487,7 +9509,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'קניון צ׳ארין',
-        placeIds: ['ala-charyn', 'ala-alasha', 'ala-central-museum', 'ala-green-bazaar', 'ala-chabad'],
+        placeIds: ['ala-charyn', 'ala-chabad'],
         notes:
           'טיול יום מלא מזרחה לקניון צ׳ארין (כ-200 ק"מ, נהג או טיול מאורגן) - הליכה בעמק הטירות בין עמודי הסלע האדומים. לתאם ארוחות כשרות מראש עם בית חב"ד.',
       },
@@ -10207,7 +10229,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'חופי הדרום ואי הצבאים',
-        placeIds: ['bud-svetistefan', 'bud-becici', 'bud-svnikola', 'bud-petrovac', 'bud-stari-bar'],
+        placeIds: ['bud-svetistefan', 'bud-becici', 'bud-svnikola', 'bud-petrovac'],
         notes:
           'תצפית על סווטי סטפן, חוף רגוע בבצ׳יצ׳י, וסירת טקסי אל האי סווטי ניקולה לשחייה ולשקט - יום ים קלאסי סביב בודווה.',
       },
@@ -10535,7 +10557,14 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'פטרה - הסיק, האוצר והמנזר',
-        placeIds: ['pet-treasury', 'pet-bynight', 'pet-highplace', 'pet-qasr-al-bint', 'pet-monastery'],
+        placeIds: [
+          'pet-treasury',
+          'pet-highplace',
+          'pet-qasr-al-bint',
+          'pet-monastery',
+          'jor-petra-museum',
+          'pet-bynight',
+        ],
         notes:
           'יום פטרה מלא: להיכנס מוקדם דרך הסיק אל הח׳זנה, לטפס לבמת ההקרבה לתצפית, ולסיים בטיפוס למנזר (800 מדרגות - מים והתחלה מוקדמת חובה). Jordan Pass כולל את הכניסה.',
       },
@@ -10549,7 +10578,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'אקבה והים האדום',
-        placeIds: ['pet-aqaba', 'pet-red-sea-reef', 'pet-wadimusa', 'jor-petra-museum'],
+        placeIds: ['pet-aqaba', 'pet-red-sea-reef'],
         notes:
           'רגיעה באקבה על הים האדום - חוף, שנורקלינג או צלילה - בדרך חזרה אל מעבר ערבה. מי שמעדיף עוד פטרה יכול להחליף בבוקר נוסף באתר.',
       },
@@ -12830,12 +12859,12 @@ export const destinations: Destination[] = [
         name: 'אגיופרנגו - קניון הנזירים',
         nameLocal: 'Agiofarago',
         category: 'nature',
-        lat: 34.95278,
-        lng: 25.09444,
+        lat: 34.93175,
+        lng: 24.77893,
         description:
           'קניון קצר ליד מנזר אודיגיטריה בדרום כרתים, שבמערותיו חיו נזירים מתבודדים - הליכה קלה של כשעה בין קירות סלע, דרך קפלה קטנה, אל מפרצון מבודד עם מים כחולים כהים. אין צל ואין שירותים בחוף.',
         durationMin: 180,
-        externalUrl: 'https://maps.google.com/?q=34.95278,25.09444',
+        externalUrl: 'https://maps.google.com/?q=34.93175,24.77893',
       },
       {
         id: 'her-lasithi',
@@ -12939,35 +12968,35 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'המערב - חאניה ולגונת באלוס',
-        placeIds: ['her-chania', 'her-chania-agora', 'her-dounias', 'her-balos', 'her-elafonisi'],
+        placeIds: ['her-chania', 'her-chania-agora', 'her-dounias', 'her-falasarna', 'her-balos'],
         notes:
           'בוקר בעיר העתיקה של חאניה ובנמל הוונציאני, ושיט/נסיעה אל לגונת באלוס הטורקיז - יום מערב קלאסי. אפשר להחליף את באלוס באלפוניסי לפי מזג הים.',
       },
       {
         day: 2,
         title: 'נקיק סמריה',
-        placeIds: ['her-samaria', 'cre-aradena', 'her-falasarna'],
+        placeIds: ['her-samaria'],
         notes:
           'יום שלם בנקיק סמריה: ירידה של כ-16 ק"מ בין קירות הסלע עד לחוף הדרומי, וחזרה בסירה ואוטובוס. נעליים טובות, כובע והרבה מים; מתאים למי שכשיר להליכה ארוכה.',
       },
       {
         day: 3,
         title: 'המרכז - רתימנו, אגם וחוף דקלים',
-        placeIds: ['her-rethymno', 'her-kournas', 'her-seitan-limania', 'her-preveli', 'her-psiloritis'],
+        placeIds: ['her-rethymno', 'cre-arkadi', 'her-preveli', 'her-kournas'],
         notes:
           'העיר העתיקה של רתימנו, עצירה רגועה באגם קורנאס, ובדרום חוף הדקלים של פרוולי. יום מגוון של עיר, אגם וחוף פראי.',
       },
       {
         day: 4,
         title: 'המרכז-מזרח - קנוסוס והרקליון',
-        placeIds: ['her-knossos', 'her-peskesi', 'her-matala', 'her-spinalonga', 'her-richtis'],
+        placeIds: ['her-knossos', 'her-peskesi', 'her-lasithi', 'her-spinalonga'],
         notes:
           'הארמון המינואי קנוסוס והמוזיאון הארכיאולוגי בהרקליון. מי שממשיך מזרחה יכול להוסיף שיט אל האי-מבצר ספינלונגה במפרץ אלונדה.',
       },
       {
         day: 5,
         title: 'הדרום הפראי - אימברוס ולוטרו',
-        placeIds: ['her-imbros', 'her-loutro', 'cre-arkadi', 'her-agiofarago', 'her-lasithi'],
+        placeIds: ['her-imbros', 'her-loutro'],
         notes:
           'ירידה בקניון אימברוס בבוקר (שעתיים-שלוש, מתאים למשפחות), הסעה לחורה ספאקיון וסירה ללוטרו - כפר בלי כביש, לשחייה ולטברנה על המים. סירה חזרה אחר הצהריים. החלופה הרגועה לסמריה.',
       },
@@ -13509,14 +13538,20 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'טירת נוישוונשטיין ונקיק פרטנאך',
-        placeIds: ['muc-neuschwanstein', 'muc-garmisch', 'muc-partnach', 'muc-andechs', 'muc-schliersee'],
+        placeIds: [
+          'muc-neuschwanstein',
+          'muc-garmisch',
+          'muc-partnach',
+          'muc-starnberg',
+          'muc-andechs',
+        ],
         notes:
           'בוקר בטירת נוישוונשטיין (כרטיסים מראש, תצפית מגשר מרי), ובדרך חזרה דרך גרמיש - נקיק פרטנאך הדרמטי. יום אלפיני קלאסי, רכב מומלץ.',
       },
       {
         day: 3,
         title: 'צוגשפיצה ואגם אייבזה',
-        placeIds: ['muc-zugspitze', 'muc-hoellentalklamm', 'muc-alpspix', 'muc-linderhof', 'muc-starnberg'],
+        placeIds: ['muc-zugspitze', 'muc-hoellentalklamm', 'muc-alpspix', 'muc-linderhof'],
         notes:
           'עולים ברכבת השיניים/רכבל אל פסגת צוגשפיצה, הגבוהה בגרמניה - נוף אלפים ושלג גם בקיץ - ולמטה הקפת אגם אייבזה הטורקיז. בגדים חמים גם בקיץ.',
       },
@@ -14464,7 +14499,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'מעבר לנהר: פיטי, בובולי ומיכלאנג׳לו',
-        placeIds: ['flo-pitti', 'flo-boboli', 'flo-michelangelo', 'flo-the-mall', 'flo-chianti'],
+        placeIds: ['flo-pitti', 'flo-boboli', 'flo-michelangelo'],
         notes:
           'לסיים בפיאצאלה מיכלאנג׳לו לקראת השקיעה. העלייה ברגל תלולה אך קצרה.',
       },
@@ -14478,7 +14513,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'טוסקנה מעל העיר: פייזולה',
-        placeIds: ['flo-fiesole', 'flo-vallombrosa'],
+        placeIds: ['flo-fiesole'],
         notes:
           'אוטובוס 7 מכיכר סן מרקו, כעשרים דקות. חצי יום נעים במיוחד לקראת הערב.',
       },
@@ -15815,7 +15850,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'טרמונטנה - כפרים והרים',
-        placeIds: ['pmi-valldemossa', 'mlc-deia', 'pmi-tramuntana', 'pmi-soller', 'pmi-dragonera'],
+        placeIds: ['pmi-valldemossa', 'mlc-deia', 'pmi-tramuntana', 'pmi-soller'],
         notes:
           'יום בהרי טרמונטנה: הכפר ואלדמוסה, סולר עם החשמלית והרכבת העתיקה, ומסלול הליכה קצר עם תצפית ים. נופים וכפרי אבן לאורך כל הדרך.',
       },
@@ -16374,7 +16409,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'עמק לאוטרברונן והמפלים',
-        placeIds: ['int-lauterbrunnen', 'int-staubbach', 'int-trummelbach', 'int-murren', 'int-niederhorn'],
+        placeIds: ['int-lauterbrunnen', 'int-staubbach', 'int-trummelbach', 'int-murren'],
         notes:
           'יום המפלים: שביל העמק בין קירות הסלע, שטאובבאך שנופל מעל הכפר, מפלי טרימלבאך שבתוך ההר - ועלייה במסלול לכפר מירן חסר המכוניות.',
       },
@@ -16402,7 +16437,7 @@ export const destinations: Destination[] = [
       {
         day: 6,
         title: 'פירסט, מנליכן וקליינה שיידג',
-        placeIds: ['int-first', 'int-maennlichen', 'int-kleine-scheidegg', 'int-schynige-platte', 'int-rothorn'],
+        placeIds: ['int-first', 'int-maennlichen', 'int-kleine-scheidegg', 'int-schynige-platte'],
         notes:
           'רכבל מגרינדלוואלד לפירסט והליכת הצוק, ואז שביל לבאכאלפזה (או רכבל שכיבה בירידה). אחר הצהריים רכבל למנליכן ושביל הפנורמה השטוח לקליינה שיידג מול הקיר הצפוני של האייגר, ורכבת חזרה.',
       },
@@ -17010,8 +17045,8 @@ export const destinations: Destination[] = [
         name: 'מכתש נגורונגורו',
         nameLocal: 'Ngorongoro Crater',
         category: 'nature',
-        lat: -3.21,
-        lng: 35.46,
+        lat: -3.1776,
+        lng: 35.5709,
         description:
           'קלדרה של הר געש שקרס, בקוטר של כ-20 ק"מ ובעומק כ-600 מ׳, ובתוכה מערכת אקולוגית סגורה עם עשרות אלפי בעלי חיים - כולל אוכלוסיית קרנפים שחורים. יורדים אל רצפת המכתש ברכב שטח.',
         rating: 4.9,
@@ -17063,7 +17098,7 @@ export const destinations: Destination[] = [
         nameLocal: 'Lake Manyara National Park',
         category: 'nature',
         lat: -3.5,
-        lng: 36.0,
+        lng: 35.8333,
         description:
           'פארק צר בין מצוק השבר האפריקאי לאגם מלוח, עם יער עד, להקות בבונים, היפופוטמים ולהקות פלמינגו על המים. עצירה נוחה בדרך מארושה אל נגורונגורו.',
         rating: 4.5,
@@ -17297,7 +17332,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'נחיתה בארושה והתאקלמות',
-        placeIds: ['tza-arusha', 'tza-chabad', 'tza-arusha-market', 'tza-arushanp', 'tza-kilimanjaro-np'],
+        placeIds: ['tza-arusha', 'tza-chabad', 'tza-arusha-market', 'tza-arushanp'],
         notes:
           'מגיעים לארושה, מסדרים ציוד וסוכנות ספארי, ויוצאים לחצי יום בפארק ארושה - ספארי רגלי ואגמי מומלה. ארוחת ערב כשרה בבית חב"ד (בהזמנה מראש).',
       },
@@ -17311,14 +17346,14 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'אגם מניארה ונקיק אולדובאי',
-        placeIds: ['tza-manyara', 'tza-mto-wa-mbu', 'tza-olduvai', 'tza-lake-natron'],
+        placeIds: ['tza-manyara', 'tza-mto-wa-mbu', 'tza-olduvai'],
         notes:
           'בוקר במניארה - יער עד, בבונים ופלמינגו על האגם. אחר הצהריים עלייה לרמת נגורונגורו עם עצירה בנקיק אולדובאי.',
       },
       {
         day: 4,
         title: 'מכתש נגורונגורו',
-        placeIds: ['tza-ngorongoro', 'tza-empakaai', 'tza-lake-eyasi'],
+        placeIds: ['tza-ngorongoro', 'tza-empakaai'],
         notes:
           'יורדים לרצפת המכתש עם אור ראשון - הצפיפות הגבוהה ביותר של חיות בר בטנזניה, כולל סיכוי לקרנף שחור. לצאת מוקדם, המכתש מתחמם ומתמלא בצהריים.',
       },
@@ -17719,7 +17754,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'אגם הומנטאי או הר הקשת',
-        placeIds: ['per-humantay', 'per-choquequirao', 'per-vinicunca'],
+        placeIds: ['per-humantay', 'per-vinicunca'],
         notes:
           'יום הליכה בגובה - בוחרים אחד: אגם הומנטאי הקרחוני, או ויניקונקה בצבעי הקשת. שניהם יוצאים לפנות בוקר ודורשים התאקלמות מוקדמת.',
       },
@@ -18131,16 +18166,16 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'הליכה בפיורדלנד',
-        placeIds: ['nzl-routeburn', 'nzl-glenorchy', 'nzl-ben-lomond', 'nzl-arrowtown', 'nzl-doubtful'],
+        placeIds: ['nzl-routeburn', 'nzl-glenorchy', 'nzl-doubtful'],
         notes:
           'בוחרים: הליכת יום בקטע קי סאמיט של מסלול רוטבורן, או יום שלם בדאוטפול סאונד השקט. שניהם דורשים הזמנה מראש בעונה.',
       },
       {
         day: 4,
         title: 'ואנאקה ומאונט אספיירינג',
-        placeIds: ['nzl-wanaka', 'nzl-rob-roy', 'nzl-aspiring'],
+        placeIds: ['nzl-arrowtown', 'nzl-wanaka', 'nzl-rob-roy', 'nzl-aspiring'],
         notes:
-          'נסיעה נופית לוואנאקה, טיפוס לרוי׳ס פיק למי שכשיר, ואחר הצהריים עמק מטוקיטוקי בפארק מאונט אספיירינג.',
+          'עצירה בארוטאון ומשם נסיעה נופית לוואנאקה, טיפוס לרוי׳ס פיק למי שכשיר, ואחר הצהריים עמק מטוקיטוקי בפארק מאונט אספיירינג.',
       },
       {
         day: 5,
@@ -19064,7 +19099,14 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'צ׳לסי, הכפר וכיכר וושינגטון',
-        placeIds: ['nyc-chelsea-market', 'nyc-flatiron', 'nyc-washington-sq', 'nyc-katz', 'nyc-kosher-marketplace'],
+        placeIds: [
+          'nyc-hudson-river-park',
+          'nyc-chelsea-market',
+          'nyc-flatiron',
+          'nyc-washington-sq',
+          'nyc-katz',
+          'nyc-kosher-marketplace',
+        ],
         notes:
           'יום עירוני ורגוע. שימו לב שכץ אינו כשר; מי שמקפיד ימצא חלופות כשרות רבות במידטאון ובאפר ווסט סייד.',
       },
@@ -19078,13 +19120,13 @@ export const destinations: Destination[] = [
       {
         day: 7,
         title: 'ברוקלין הירוקה וקוני איילנד',
-        placeIds: ['nyc-prospect', 'nyc-coney', 'nyc-jamaica-bay', 'nyc-hudson-river-park', 'nyc-cloisters'],
+        placeIds: ['nyc-prospect', 'nyc-coney', 'nyc-jamaica-bay'],
         notes: 'קוני איילנד בסוף קו הרכבת התחתית, כשעה ממנהטן. מתאים ליום קיץ.',
       },
       {
         day: 8,
         title: 'צפון מנהטן - פורט טריון ואינווד',
-        placeIds: ['nyc-fort-tryon', 'nyc-inwood', 'nyc-wave-hill', 'nyc-nybg', 'nyc-roosevelt-island'],
+        placeIds: ['nyc-fort-tryon', 'nyc-cloisters', 'nyc-inwood', 'nyc-wave-hill', 'nyc-nybg'],
         notes:
           'רכבת A לקצה הצפוני: גני פורט טריון והקלויסטרס בבוקר, היער של אינווד היל אחר הצהריים, ולמי שנשאר כוח - רכבת מטרו-נורת׳ לווייב היל בשקיעה. מנהטן שאף אחד לא מכיר.',
       },
@@ -19172,8 +19214,8 @@ export const destinations: Destination[] = [
         name: 'הפארק הלאומי זאיון',
         nameLocal: 'Zion National Park',
         category: 'nature',
-        lat: 37.3,
-        lng: -113.05,
+        lat: 37.20011,
+        lng: -112.98692,
         description:
           'קניון אבן חול אדומה עם קירות אנכיים גבוהים, ובו שני מסלולים מפורסמים: הנרוז - הליכה בתוך הנחל בין קירות צרים, ואנג׳לס לנדינג התלול (דורש אישור בהגרלה). בעונה נכנסים לקניון רק בשאטל.',
         rating: 4.8,
@@ -19501,7 +19543,7 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'פייג׳ - אנטלופה, הורסשו ואגם פאוול',
-        placeIds: ['usa-antelope', 'usa-horseshoe', 'usa-powell', 'usa-bright-angel'],
+        placeIds: ['usa-antelope', 'usa-horseshoe', 'usa-powell'],
         notes:
           'סיור מודרך בקניון האנטלופה (חובה להזמין מראש), תצפית הורסשו בנד, ואחר הצהריים על אגם פאוול.',
       },
@@ -19522,9 +19564,9 @@ export const destinations: Destination[] = [
       {
         day: 7,
         title: 'הגרנד קניון ובחזרה',
-        placeIds: ['usa-grandcanyon', 'usa-sedona', 'usa-deathvalley'],
+        placeIds: ['usa-grandcanyon', 'usa-bright-angel', 'usa-sedona'],
         notes:
-          'השפה הדרומית של הגרנד קניון, ובדרך חזרה לווגאס אפשר לשלב את סדונה או להאריך לעמק המוות (בעונה הקרירה בלבד).',
+          'השפה הדרומית של הגרנד קניון ותחילת שביל ברייט אנג׳ל. בדרך חזרה לווגאס אפשר לעבור דרך סדונה, וזה מאריך את הנסיעה.',
       },
     ],
     practical: {
@@ -20339,7 +20381,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'שער הסלע והנקיקים',
-        placeIds: ['cbs-hrensko', 'cbs-kamenice', 'cbs-pravcicka', 'cbs-kyjov-valley', 'cze-panska-skala'],
+        placeIds: ['cbs-hrensko', 'cbs-kamenice', 'cbs-pravcicka', 'cbs-kyjov-valley'],
         notes:
           'מגיעים להז׳נסקו, עולים לשער פראבצ׳יצה ויורדים לנקיקי קמניצה כולל קטע השיט. יום הליכה מלא - נעליים טובות ומים.',
       },
@@ -20353,7 +20395,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'טיסא ודצ׳ין',
-        placeIds: ['cbs-tisa', 'cze-decin-x', 'cbs-decin', 'cze-mezna'],
+        placeIds: ['cbs-tisa', 'cze-decin-x', 'cbs-decin', 'cze-mezna', 'cze-panska-skala'],
         notes:
           'בוקר במבוך הסלעים של טיסא (קל ומתאים למשפחות), ואחר הצהריים ארמון דצ׳ין וגן הוורדים לפני החזרה לפראג.',
       },
@@ -21345,14 +21387,14 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'חצי האי סניפלסנס',
-        placeIds: ['isl-kirkjufell', 'isl-arnarstapi', 'isl-snaefellsjokull', 'isl-reykjanes-x'],
+        placeIds: ['isl-kirkjufell', 'isl-arnarstapi', 'isl-snaefellsjokull'],
         notes:
           'הרחבה צפונית-מערבית: הר קירקיופל, כפרי דייגים, מצוקים ושדות לבה - "איסלנד בזעיר אנפין".',
       },
       {
         day: 6,
         title: 'החוף הדרומי הרחוק - קניון וקרחון',
-        placeIds: ['isl-fjadrargljufur', 'isl-landmannalaugar', 'isl-thorsmork', 'isl-seljavallalaug', 'isl-svartifoss'],
+        placeIds: ['isl-fjadrargljufur', 'isl-svartifoss'],
         notes:
           'יום ארוך מזרחה: קניון פיאדראגליופור בבוקר, סקפטאפל והליכה למפל סוורטיפוס אחר הצהריים, וסיום בלגונת הקרחון. לינה בסביבת ואטנאיוקול; לא לחזור לרייקיאוויק באותו יום.',
       },
@@ -21679,12 +21721,12 @@ export const destinations: Destination[] = [
         name: 'מפל פריצ׳ניק',
         nameLocal: 'Slap Peričnik',
         category: 'nature',
-        lat: 46.10686,
-        lng: 13.8532,
+        lat: 46.43923,
+        lng: 13.89353,
         description:
           'מפל בעמק ורטה ליד מויסטרנה, שאפשר ללכת מאחוריו - שביל קצר מהכביש מטפס לוילון המים, ומעליו מפל שני. בחורף קופא לכדי פסל קרח. משתלב עם הנסיעה בעמק ורטה עד סופו.',
         durationMin: 90,
-        externalUrl: 'https://maps.google.com/?q=46.10686,13.8532',
+        externalUrl: 'https://maps.google.com/?q=46.43923,13.89353',
       },
       {
         id: 'svn-tolmin-gorges',
@@ -22223,12 +22265,12 @@ export const destinations: Destination[] = [
         name: 'ביוקובו וטיילת השמיים',
         nameLocal: 'Biokovo Nature Park / Skywalk',
         category: 'nature',
-        lat: 43.34516,
-        lng: 17.00477,
+        lat: 43.2854,
+        lng: 17.08458,
         description:
           'רכס שניצב ישר מעל הריביירה של מאקארסקה - כביש הרים מפותל עולה לסקייווק, מרפסת זכוכית בצורת פרסה 1,200 מ׳ מעל הים, וממשיך לפסגת סוטי סבטי יורה. מלמעלה רואים את האיים ואת איטליה בימים בהירים.',
         durationMin: 240,
-        externalUrl: 'https://maps.google.com/?q=43.34516,17.00477',
+        externalUrl: 'https://maps.google.com/?q=43.2854,17.08458',
       },
       {
         id: 'hr-ston',
@@ -22288,14 +22330,14 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'קרקה והאיים',
-        placeIds: ['hrv-krka', 'hrv-cetina-spring', 'hrv-kornati', 'hrv-telascica'],
+        placeIds: ['hrv-krka', 'hrv-kornati', 'hrv-telascica'],
         notes:
           'מפלי קרקה בבוקר, ולמי שיש יום נוסף - שיט אל איי קורנאטי הקרסטיים.',
       },
       {
         day: 5,
         title: 'ספליט',
-        placeIds: ['hrv-split', 'hrv-diocletian', 'hrv-vidova-gora', 'hrv-biokovo'],
+        placeIds: ['hrv-split', 'hrv-diocletian'],
         notes:
           'יום בעיר העתיקה שבתוך ארמון דיוקלטיאנוס, טיילת ריווה, ואפשר מעבורת קצרה לאי סמוך.',
       },
@@ -22932,8 +22974,8 @@ export const destinations: Destination[] = [
         name: 'בית חב"ד האנוי',
         nameLocal: 'Chabad of Hanoi',
         category: 'kosher-food',
-        lat: 21.0,
-        lng: 105.85,
+        lat: 21.0677,
+        lng: 105.8252,
         description:
           'בית חב"ד בהאנוי (אזור To Ngoc Van) עם מסעדה כשרה - בשר, עוף וצמחוני - ארוחות שבת בהרשמה מראש ומשלוחים בעיר. פועל בימים ראשון-חמישי ובשישי סגור; לוודא שעות מולם. הסימון הוא באזור העיר.',
         kosherNote: 'בהשגחת Kosher Vietnam (רב הקהילה בווייטנאם). לתאם ארוחות שבת ומשלוחים מראש.',
@@ -23100,7 +23142,14 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'האנוי',
-        placeIds: ['vnm-hanoi', 'vnm-chabad', 'vnm-hoankiem', 'vnm-old-quarter', 'vnm-dong-xuan'],
+        placeIds: [
+          'vnm-hanoi',
+          'vnm-chabad',
+          'vnm-temple-literature',
+          'vnm-hoankiem',
+          'vnm-old-quarter',
+          'vnm-dong-xuan',
+        ],
         notes:
           'יום התאקלמות: רובע 36 הרחובות, אגם הואן קיים ואוכל רחוב. למי שמקפיד - ארוחה כשרה בבית חב"ד (בימים א-ה).',
       },
@@ -23114,14 +23163,14 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'נין בין',
-        placeIds: ['vnm-ninhbinh', 'vnm-bai-dinh', 'vnm-cuc-phuong', 'vnm-temple-literature', 'vnm-hcm-mausoleum'],
+        placeIds: ['vnm-ninhbinh', 'vnm-bai-dinh', 'vnm-cuc-phuong'],
         notes:
           'סירת משוטים בין צוקי הגיר בטראנג אן או תאם קוק, אופניים בין שדות האורז וטיפוס לתצפית מוא קייב.',
       },
       {
         day: 4,
         title: 'סאפה והרי הצפון',
-        placeIds: ['vnm-sapa', 'vnm-fansipan', 'vnm-mu-cang-chai'],
+        placeIds: ['vnm-sapa', 'vnm-fansipan'],
         notes:
           'רכבת לילה או אוטובוס לסאפה, הליכה בין כפרי המדרגות, ולמי שרוצה - רכבל לפסגת פאנסיפן.',
       },
@@ -23393,12 +23442,12 @@ export const destinations: Destination[] = [
         name: 'חוף קוואלוויקה',
         nameLocal: 'Kvalvika Beach',
         category: 'nature',
-        lat: 67.30333,
-        lng: 14.39894,
+        lat: 68.07695,
+        lng: 13.09629,
         description:
           'חוף חולי מבודד בין הרים, מול הים הפתוח, שמגיעים אליו רק ברגל - כשעה של הליכה מהכביש דרך מעבר בהרים. מי שממשיך לפסגת ריטן מקבל את החוף מלמעלה, בצבעים שלא מאמינים שהם בחוג הארקטי.',
         durationMin: 240,
-        externalUrl: 'https://maps.google.com/?q=67.30333,14.39894',
+        externalUrl: 'https://maps.google.com/?q=68.07695,13.09629',
       },
       {
         id: 'lof-haukland',
@@ -23493,14 +23542,14 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'ריינה והמפרצים',
-        placeIds: ['nor-reine', 'nor-reinebringen', 'lof-anitas', 'nor-lofoten'],
+        placeIds: ['nor-reine', 'nor-reinebringen', 'lof-anitas', 'lof-kvalvika'],
         notes:
-          'בוקר בריינה - בקתות רורבו אדומות מול הפסגות - ולמי שכשיר, מסלול המדרגות התלול לריינברינגן. אחר הצהריים חופים לבנים כמו קוואלוויקה או האוקלנד.',
+          'בוקר בריינה - בקתות רורבו אדומות מול הפסגות - ולמי שכשיר, מסלול המדרגות התלול לריינברינגן. אחר הצהריים חוף קוואלוויקה, שמגיעים אליו בהליכה של כשעה.',
       },
       {
         day: 3,
         title: 'טרומסו',
-        placeIds: ['nor-tromso', 'lof-fiskekompaniet', 'lof-fjellheisen', 'lof-sommaroy', 'lof-segla'],
+        placeIds: ['nor-tromso', 'lof-fiskekompaniet', 'lof-fjellheisen'],
         notes:
           'מעבר צפונה-מזרחה (טיסה קצרה או נסיעה ארוכה): קתדרלת הארקטי, רכבל פיילהיים, ובעונה - יציאת ציד זוהר צפוני בלילה.',
       },
@@ -23514,7 +23563,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'מערב לופוטן - נוספיורד, הנינגסוור ואו',
-        placeIds: ['lof-henningsvaer', 'lof-haukland', 'lof-nusfjord', 'lof-a', 'lof-kvalvika'],
+        placeIds: ['lof-henningsvaer', 'lof-haukland', 'lof-nusfjord', 'lof-a'],
         notes:
           'נסיעה איטית מערבה לאורך הכביש הראשי: הנינגסוור ומגרש הכדורגל על הסלע, כפר הדייגים המשומר נוספיורד, ועד קצה הדרך בכפר או. שקיעה (או שמש חצות) מהמזח.',
       },
@@ -23979,14 +24028,14 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'גיירנגר',
-        placeIds: ['nor-geiranger', 'nor-dalsnibba', 'nor-trollstigen', 'nor-runde'],
+        placeIds: ['nor-geiranger', 'nor-dalsnibba', 'nor-trollstigen'],
         notes:
           'שיט בגיירנגר-פיורד מול מפלי שבע האחיות, ותצפיות דלסניבה וכביש הנשרים מלמעלה.',
       },
       {
         day: 4,
         title: 'צוקים - פרייקסטולן או טרולטונגה',
-        placeIds: ['nor-preikestolen', 'nor-kjeragbolten', 'nor-latefossen', 'nor-trolltunga', 'nor-voringsfossen'],
+        placeIds: ['nor-preikestolen', 'nor-trolltunga', 'nor-latefossen'],
         notes:
           'בוחרים לפי כושר ומזג אוויר: פרייקסטולן (כ-8 ק"מ, 3-4 שעות) או טרולטונגה (יום שלם ותובעני). לצאת מוקדם ולבדוק תחזית.',
       },
@@ -24000,14 +24049,14 @@ export const destinations: Destination[] = [
       {
         day: 6,
         title: 'פלום - רכבת ותצפית',
-        placeIds: ['nor-flamsbana', 'nor-stegastein', 'nor-borgund', 'nor-hardangervidda'],
+        placeIds: ['nor-flamsbana', 'nor-stegastein', 'nor-borgund'],
         notes:
           'רכבת פלום למירדל וחזרה (או ירידה באופניים בעמק), ואחר הצהריים נסיעה למרפסת סטגסטיין מעל הפיורד. אפשר להגיע לפלום ברכבת מברגן ולישון בכפר.',
       },
       {
         day: 7,
         title: 'ברגן מלמעלה',
-        placeIds: ['nor-floyen', 'nor-ulriken', 'nor-lofthus-x', 'nor-folgefonna', 'nor-utne-x'],
+        placeIds: ['nor-ulriken', 'nor-floyen'],
         notes:
           'רכבל לאולריקן בבוקר ומסלול הרכס וידן (כארבע שעות) עד פלויין, וירידה בפוניקולר למרכז. מי שמעדיף קל - פלויין בלבד, עם השבילים ואגם הטרולים למעלה.',
       },
@@ -24465,8 +24514,8 @@ export const destinations: Destination[] = [
         name: 'קניון נהר הבלייד',
         nameLocal: 'Blyde River Canyon',
         category: 'nature',
-        lat: -24.6789,
-        lng: 30.8843,
+        lat: -24.57375,
+        lng: 30.79891,
         description:
           'אחד הקניונים הגדולים בעולם, ירוק כמעט לכל אורכו, בדרך לקרוגר: תצפית "שלושת הרונדוואלים", בורות הענק של בורקס לאק וחלון האלוהים.',
         rating: 4.7,
@@ -24500,12 +24549,12 @@ export const destinations: Destination[] = [
         name: 'חלון האלוהים - מסלול הפנורמה',
         nameLocal: "God's Window (Panorama Route)",
         category: 'viewpoint',
-        lat: -24.6,
-        lng: 30.825,
+        lat: -24.87628,
+        lng: 30.8879,
         description:
           'תצפית מקצה השבר הדרקוני, 700 מ׳ מעל הלואולד - ביום בהיר רואים עד קרוגר ומוזמביק, ובעננים רואים לתוך ענן. שביל קצר ביער גשם לתצפית העליונה. חלק ממסלול הפנורמה עם בורקס לאק ובליידה; בדרך מהפארק לגראסקופ.',
         durationMin: 120,
-        externalUrl: 'https://maps.google.com/?q=-24.6,30.825',
+        externalUrl: 'https://maps.google.com/?q=-24.87628,30.8879',
       },
       {
         id: 'zaf-bourkes-luck',
@@ -24514,12 +24563,12 @@ export const destinations: Destination[] = [
         name: 'בורות בורק',
         nameLocal: "Bourke's Luck Potholes",
         category: 'nature',
-        lat: -24.6,
-        lng: 30.825,
+        lat: -24.67417,
+        lng: 30.81111,
         description:
           'בורות גליליים שנחקקו בסלע במפגש נהרות בליידה וטרור, בתחילת קניון בליידה - גשרים מעל התהום, מים אדומים וצהובים בבורות, ושביל קצר. על שם מחפש זהב שלא מצא כאן דבר. תחנה במסלול הפנורמה, עם מרכז מבקרים.',
         durationMin: 90,
-        externalUrl: 'https://maps.google.com/?q=-24.6,30.825',
+        externalUrl: 'https://maps.google.com/?q=-24.67417,30.81111',
       },
       {
         id: 'zaf-sabi-sand',
@@ -24739,7 +24788,7 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'קרוגר - יום ספארי',
-        placeIds: ['zaf-skukuza', 'zaf-kruger', 'zaf-timbavati'],
+        placeIds: ['zaf-skukuza', 'zaf-timbavati', 'zaf-kruger'],
         notes:
           'נכנסים לפארק עם פתיחת השערים: יציאה מוקדמת ואחר צהריים מאוחר הן שעות הפעילות של החיות. לנהוג לאט, לא לצאת מהרכב.',
       },
@@ -25686,8 +25735,8 @@ export const destinations: Destination[] = [
         name: 'וילדרנס',
         nameLocal: 'Wilderness National Park',
         category: 'nature',
-        lat: -34.0,
-        lng: 23.25,
+        lat: -33.9899,
+        lng: 22.6088,
         description:
           'מערכת של אגמים, נהרות וביצות בין הים להרים, עם מסלולי הליכה קצרים אל מפלים, קאנו על הנהר ותצפית "מפת האלוהים" מעל האזור.',
         rating: 4.5,
@@ -26732,7 +26781,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'קלגרי ובאנף',
-        placeIds: ['can-calgary', 'can-calgary-farmers', 'can-crossiron', 'can-banff'],
+        placeIds: ['can-calgary', 'can-banff'],
         notes:
           'נוחתים בקלגרי, לוקחים רכב ונוסעים כשעה וחצי לבאנף. אחר צהריים קל בעיירה ובסביבתה - מעיינות חמים או רכבל הגופרית.',
       },
@@ -28256,12 +28305,12 @@ export const destinations: Destination[] = [
         name: 'מנזר אגיוס נאופיטוס',
         nameLocal: 'Agios Neophytos Monastery',
         category: 'historic',
-        lat: 34.725,
-        lng: 32.6042,
+        lat: 34.8464,
+        lng: 32.4462,
         description:
           'המערה שהנזיר נאופיטוס חצב לעצמו בצוק ב-1159 - תא, קפלה וקבר שהכין - שכולה פרסקאות ביזנטיות מהמאה ה-12 שצוירו בחייו. מנזר של המאה ה-16 למטה עם מוזיאון של איקונות. רבע שעה מפאפוס בהרים; שקט, וקדושה שהפכה למקום.',
         durationMin: 90,
-        externalUrl: 'https://maps.google.com/?q=34.725,32.6042',
+        externalUrl: 'https://maps.google.com/?q=34.8464,32.4462',
       },
       {
         id: 'cyp-polis',
@@ -28332,7 +28381,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'פאפוס העתיקה והנמל',
-        placeIds: ['paf-archaeological', 'paf-castle', 'paf-tombs', 'pfo-municipal-market', 'cy-chrysorrogiatissa'],
+        placeIds: ['paf-archaeological', 'paf-castle', 'paf-tombs', 'pfo-municipal-market'],
         notes:
           'בוקר בפארק הארכיאולוגי לפני החום, אחר הצהריים בקברי המלכים, וסיום בנמל לשקיעה ולארוחה. שני האתרים פתוחים ובלי צל - כובע ומים.',
       },
@@ -29044,14 +29093,20 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'עמאן',
-        placeIds: ['amn-citadel', 'jor-habibah', 'jor-souq-khodra', 'amn-roman-theatre', 'jor-as-salt'],
+        placeIds: [
+          'amn-citadel',
+          'jor-habibah',
+          'jor-souq-khodra',
+          'amn-roman-theatre',
+          'amn-abdullah-mosque',
+        ],
         notes:
           'יום קצר בעיר: המצדה לתצפית והתאטרון מתחתיו, שניהם במרחק הליכה זה מזה אבל המדרון תלול.',
       },
       {
         day: 2,
         title: 'הצפון: גרש, עגלון ואום קיס',
-        placeIds: ['amn-jerash', 'amn-ajloun', 'jor-pella', 'amn-umm-qais', 'amn-abdullah-mosque'],
+        placeIds: ['amn-jerash', 'amn-ajloun', 'jor-pella', 'amn-umm-qais'],
         notes:
           'יום ארוך צפונה עם נהג או רכב שכור. גרש בבוקר לפני החום ולפני קבוצות הסיורים. מי שאין לו יום שלם שיוותר על אום קיס.',
       },
@@ -29285,12 +29340,12 @@ export const destinations: Destination[] = [
         name: 'טופאנדאג - רכבל קבלה',
         nameLocal: 'Tufandağ Mountain Resort',
         category: 'nature',
-        lat: 41.1625,
-        lng: 47.99139,
+        lat: 41.00638,
+        lng: 47.88005,
         description:
           'אתר הסקי של אזרבייג׳ן מעל קבלה - בקיץ רכבלים בשלושה קטעים עד 2,000 מ׳, נוף על יערות הקווקז והמישור, ומסעדה על הפסגה. ילדים, קיץ קריר, וטיול קצר בין הפסגות; מהעיירה עשר דקות.',
         durationMin: 180,
-        externalUrl: 'https://maps.google.com/?q=41.1625,47.99139',
+        externalUrl: 'https://maps.google.com/?q=41.00638,47.88005',
       },
       {
         id: 'aze-yeddi-gozel',
@@ -29391,21 +29446,28 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'מבאקו מערבה: שמאחי וקבלה',
-        placeIds: ['she-shamakhi', 'aze-lahij', 'aze-yeddi-gozel', 'aze-nohur', 'she-qabala'],
+        placeIds: [
+          'she-shamakhi',
+          'aze-lahij',
+          'aze-yeddi-gozel',
+          'aze-nohur',
+          'she-qabala',
+          'aze-gabala-x',
+        ],
         notes:
           'יוצאים מבאקו בבוקר, עוצרים בשמאחי לשעה, ולנים בקבלה. הנסיעה עצמה ארוכה - עדיף נהג ולא נהיגה עצמית ביום הראשון.',
       },
       {
         day: 2,
         title: 'שקי',
-        placeIds: ['she-palace', 'aze-taza-bazar', 'she-old-town', 'aze-kish', 'aze-ilisu'],
+        placeIds: ['she-palace', 'aze-taza-bazar', 'she-old-town', 'aze-kish'],
         notes:
           'ארמון החאנים בבוקר (הכניסה בסיורים בשעות קבועות), ואחר הצהריים הליכה בעיר העתיקה ובקרוואנסראי.',
       },
       {
         day: 3,
         title: 'קובה, הכפר האדום וחינאלוג',
-        placeIds: ['she-qirmizi', 'she-khinalug', 'aze-gabala-x'],
+        placeIds: ['she-qirmizi', 'she-khinalug'],
         notes:
           'יום ארוך במיוחד בצפון-מזרח: הכפר האדום בבוקר, ואחר כך עלייה לחינאלוג ברכב גבוה או ג׳יפ מקומי. מי שאין לו יום שלם שיוותר על חינאלוג ולא על הכפר האדום.',
       },
@@ -30360,12 +30422,12 @@ export const destinations: Destination[] = [
         name: 'וישקרי',
         nameLocal: 'Viscri',
         category: 'historic',
-        lat: 46.10722,
-        lng: 25.06083,
+        lat: 46.0567,
+        lng: 25.09737,
         description:
           'כפר סקסוני עם כנסייה מבוצרת מהמאה ה-12, אתר מורשת עולמית - בתים כחולים בשורות, גדרות, ועגלות סוסים ברחוב היחיד; המלך צ׳ארלס קנה כאן בית ומקדם את שימור הכפרים. גרביים סרוגות בפתחי הבתים, ולינה אצל משפחות. דרך עפר מהכביש הראשי.',
         durationMin: 180,
-        externalUrl: 'https://maps.google.com/?q=46.10722,25.06083',
+        externalUrl: 'https://maps.google.com/?q=46.0567,25.09737',
       },
       {
         id: 'trn-turda',
@@ -32217,12 +32279,12 @@ export const destinations: Destination[] = [
         name: 'פארק הדובים הרוקדים בבליצה',
         nameLocal: 'Dancing Bears Park',
         category: 'nature',
-        lat: 41.95,
-        lng: 23.56667,
+        lat: 42.03028,
+        lng: 23.57963,
         description:
           'שמורת יער של 12 הקטאר ליד בנסקו, שבה חיים דובים חומים שהוצאו מידי ״מאלפים״ צוענים אחרי שהדובים הרוקדים נאסרו ב-2007 - יער, בריכות, וחיים ראשונים בטבע אחרי שרשרת באף. תצפיות ממרפסות, ומרכז הסבר. שעה עם ילדים; הסיפור העצוב והטוב של הבלקן.',
         durationMin: 120,
-        externalUrl: 'https://maps.google.com/?q=41.95,23.56667',
+        externalUrl: 'https://maps.google.com/?q=42.03028,23.57963',
       },
       {
         id: 'bg-dobarsko',
@@ -32686,7 +32748,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'יורגורדן והמוזיאונים',
-        placeIds: ['sth-vasa', 'sth-skansen', 'sth-djurgarden', 'swe-nk', 'sth-tyresta'],
+        placeIds: ['sth-vasa', 'sth-skansen', 'sth-djurgarden', 'swe-nk'],
         notes:
           'להגיע במעבורת מסלוסן. ווסה בפתיחה, סקנסן אחר הצהריים, וסיום בהליכה על קו המים. לקנות כרטיסים לווסה מראש בעונה.',
       },
@@ -33404,7 +33466,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'רובניימי והחוג הארקטי',
-        placeIds: ['fla-rovaniemi', 'fla-ranua', 'fla-korouoma', 'fla-riisitunturi', 'fla-oulanka'],
+        placeIds: ['fla-rovaniemi', 'fin-ounasvaara', 'fin-santa-village', 'fla-ranua'],
         notes:
           'יום נחיתה והתאקלמות: להצטייד בביגוד תרמי, לסדר רכב או טרנספרים, ולשלב את גן החיות הארקטי בראנואה כפעילות ראשונה. לא לתכנן יותר מדי ליום הראשון - האור קצר מאוד בחורף.',
       },
@@ -33418,14 +33480,14 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'פארק לאומי ומסלולי שלג',
-        placeIds: ['fla-pyha-luosto', 'fin-santa-village', 'fin-ounasvaara'],
+        placeIds: ['fla-pyha-luosto'],
         notes:
           'נסיעה של כשעה וחצי מרובניימי, מסלול הליכת שלג או סקי חתירה, וסאונה בסוף היום. לצאת מוקדם כדי לנצל את שעות האור.',
       },
       {
         day: 4,
         title: 'צפונה ללוי או לסארישלקה',
-        placeIds: ['fla-levi', 'fla-pallas', 'fin-lemmenjoki', 'fla-saariselka', 'fin-ivalo'],
+        placeIds: ['fla-levi', 'fla-saariselka', 'fin-ivalo'],
         notes:
           'יום מעבר צפונה. לוי מתאים למי שרוצה סקי ותשתית מלאה, סארישלקה למי שמחפש שקט וסיכוי טוב יותר לזוהר צפוני. לא לנסות לעשות את שניהם באותו יום.',
       },
@@ -34584,7 +34646,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'אנדרטת החירות והארט נובו',
-        placeIds: ['rga-freedom-monument', 'lva-mezaparks', 'rga-jurmala', 'rga-kemeri', 'lva-saulkrasti'],
+        placeIds: ['rga-freedom-monument', 'rga-alberta', 'lva-mezaparks'],
         notes:
           'מהאנדרטה צפונה, הליכה איטית ברחובות רובע הארט נובו והסתכלות למעלה על החזיתות. אפשר לשלב עם השוק המרכזי בבוקר ועם פארק העיר.',
       },
@@ -35294,12 +35356,12 @@ export const destinations: Destination[] = [
         name: 'רפטינג בנרטבה',
         nameLocal: 'Neretva Rafting',
         category: 'nature',
-        lat: 43.01972,
-        lng: 17.445,
+        lat: 43.5236,
+        lng: 18.0816,
         description:
           'הנהר הירוק-קר של הרצגובינה בקניון בין קוניץ לגלבוצ׳יצה - יום של רפטינג של 20 ק״מ במים בדרגה 2-3, עם הפסקות לשחייה במים של 10 מעלות ומפלים בצד. מסעדה על הנהר בסוף. מפעילים בקוניץ; מאי-אוקטובר, ואחר כך ההמשך של הנהר עד מוסטר.',
         durationMin: 300,
-        externalUrl: 'https://maps.google.com/?q=43.01972,17.445',
+        externalUrl: 'https://maps.google.com/?q=43.5236,18.0816',
       },
       {
         id: 'bih-sarajevo',
@@ -35360,9 +35422,9 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'בלגאי ומפלי קרביצה',
-        placeIds: ['bih-blagaj', 'bih-medjugorje', 'bih-kravica', 'bih-neretva-rafting', 'bih-stolac'],
+        placeIds: ['bih-blagaj', 'bih-medjugorje', 'bih-kravica', 'bih-stolac'],
         notes:
-          'שני האתרים בכיוונים שונים ממוסטר אבל שניהם קרובים. בלגאי בבוקר, קרביצה אחר הצהריים לשחייה בקיץ. רכב שכור מקל מאוד על היום הזה.',
+          'כמה אתרים קרובים בכיוונים שונים ממוסטר. בלגאי בבוקר, קרביצה אחר הצהריים לשחייה בקיץ. רכב שכור מקל מאוד על היום הזה.',
       },
       {
         day: 3,
@@ -35381,9 +35443,9 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'הרצגובינה - פוצ׳יטלי ואגם בורצ׳קו',
-        placeIds: ['bih-pocitelj', 'bih-boracko', 'bih-jajce-x', 'bih-lukomir', 'bih-bjelasnica'],
+        placeIds: ['bih-pocitelj', 'bih-jajce-x', 'bih-boracko', 'bih-neretva-rafting'],
         notes:
-          'בדרך בין מוסטר לסרייבו: פוצ׳יטלי בבוקר (המצודה, שקט), והמשך צפונה לאגם בורצ׳קו - רחצה, או רפטינג בקניון נרטבה למי שהזמין מראש. לינה בסביבת קוניץ או המשך לסרייבו.',
+          'בדרך בין מוסטר לסרייבו: פוצ׳יטלי בבוקר (המצודה, שקט), והמשך צפונה לקוניץ. אחר הצהריים רחצה באגם בורצ׳קו, או רפטינג בקניון נרטבה למי שהזמין מראש. לינה בסביבת קוניץ או המשך לסרייבו.',
       },
       {
         day: 6,
@@ -35749,7 +35811,7 @@ export const destinations: Destination[] = [
         title: 'יקבים ומנזרים',
         notes:
             'נסיעה קצרה לסרמסקי קרלובצי ומשם לרכס פרושקה גורה. אם אתם ללא רכב, קחו רק את קרלובצי וותרו על ההר.',
-        placeIds: ['rs-karlovci', 'rs-krusedol', 'rs-fruska-gora', 'rs-zasavica', 'rs-carska-bara'],
+        placeIds: ['rs-karlovci', 'rs-krusedol', 'rs-fruska-gora'],
       },
       {
         day: 3,
@@ -35763,7 +35825,7 @@ export const destinations: Destination[] = [
         title: 'מזרחה, אם נשאר זמן',
         notes:
             'ורשאץ רחוקה ומחייבת יום שלם. זו תוספת למי שנשאר לילה נוסף ולא למי שמנסה לדחוס הכל לשלושה ימים.',
-        placeIds: ['rs-vrsac', 'rs-deliblato', 'srb-titel', 'srb-sremski-x'],
+        placeIds: ['rs-vrsac', 'rs-deliblato'],
       },
     ],
     practical: {
@@ -36514,19 +36576,19 @@ export const destinations: Destination[] = [
         title: 'מעבר לבוסן והחוף',
         notes:
             'רכבת קצרה דרומה לבוסן. אחר הצהריים למקדש שעל הסלעים בצפון-מזרח העיר, ולא בסוף שבוע אם אפשר.',
-        placeIds: ['kr-yonggungsa', 'kor-lotte-outlet'],
+        placeIds: ['kr-yonggungsa', 'kor-lotte-outlet', 'kr-beomeosa'],
       },
       {
         day: 5,
         title: 'בוסן העירונית',
         notes:
             'בוקר בשכונת הגבעה הצבעונית, צהריים בשוק. הרבה מדרגות היום, נעליים נוחות.',
-        placeIds: ['kr-gamcheon', 'kor-gukje', 'kr-jagalchi', 'kor-oedo'],
+        placeIds: ['kr-gamcheon', 'kor-gukje', 'kr-jagalchi'],
       },
       {
         day: 6,
         title: 'בוסאן והים - האונדה וטאג׳ונגדה',
-        placeIds: ['kr-haeundae', 'kr-gwangalli', 'kor-igidae', 'kr-taejongdae', 'kr-beomeosa'],
+        placeIds: ['kr-haeundae', 'kr-gwangalli', 'kor-igidae', 'kr-taejongdae'],
         notes:
           'בוקר בחוף האונדה ושביל הסלעים של דונגבק, ואחר הצהריים דרומה לטאג׳ונגדה: הרכבת סביב הפארק, המגדלור ופירות ים על הסלעים. מטרו ואוטובוס; בוסאן היא עיר של חופים.',
       },
@@ -36927,7 +36989,7 @@ export const destinations: Destination[] = [
         title: 'מערבה להר קרייל',
         notes:
             'נסיעה ארוכה חוצה אי. אם התחזית גרועה שקלו להחליף את סדר הימים, כי בערפל אין מה לראות שם.',
-        placeIds: ['au-cradle-mountain', 'aus-mount-field-x', 'aus-tarkine'],
+        placeIds: ['au-cradle-mountain', 'aus-mount-field-x'],
       },
     ],
     practical: {
@@ -37666,7 +37728,7 @@ export const destinations: Destination[] = [
         title: 'ג׳ורג׳טאון, העיר העתיקה',
         notes:
             'יום רגלי במרכז. לצאת מוקדם בבוקר ולחזור למנוחה בין אחת לארבע, כי בשעות האלה הלחות באמת מגבילה.',
-        placeIds: ['my-fort-cornwallis', 'my-khoo-kongsi', 'mys-clan-jetties', 'mys-chowrasta', 'mys-design-village'],
+        placeIds: ['my-fort-cornwallis', 'my-khoo-kongsi', 'mys-clan-jetties', 'mys-chowrasta'],
       },
       {
         day: 2,
@@ -37687,7 +37749,12 @@ export const destinations: Destination[] = [
         title: 'עלייה לרמות',
         notes:
             'עוצרים בטירה בדרך ואז עולים בכביש המפותל. מי שסובל ממחלת נסיעה שייקח תרופה לפני, זו עלייה ארוכה ומתפתלת.',
-        placeIds: ['my-kellies-castle', 'mys-gua-tempurung', 'mys-sin-yoon-loong', 'my-cameron-highlands', 'mys-pangkor'],
+        placeIds: [
+          'my-kellies-castle',
+          'mys-gua-tempurung',
+          'mys-sin-yoon-loong',
+          'my-cameron-highlands',
+        ],
       },
     ],
     practical: {
@@ -38769,14 +38836,20 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'התאקלמות באראקיפה',
-        placeIds: ['pe-misti', 'per-nueva-palomino', 'per-yanahuara', 'per-santa-catalina', 'per-san-camilo'],
+        placeIds: [
+          'pe-arequipa',
+          'per-nueva-palomino',
+          'per-yanahuara',
+          'per-santa-catalina',
+          'per-san-camilo',
+        ],
         notes:
           'לא לתכנן כלום תובעני ביום הראשון. שתייה מרובה, הליכה איטית, ולישון בגובה נמוך יחסית לפני שעולים לקולקה.',
       },
       {
         day: 2,
         title: 'דרך הרמה הגבוהה לקולקה',
-        placeIds: ['pe-salinas-reserve', 'pe-arequipa', 'pe-chivay'],
+        placeIds: ['pe-salinas-reserve', 'pe-chivay'],
         notes:
           'הכביש עובר בנקודות גבוהות מאוד. לעצור לעתים קרובות ולא להישאר זמן רב בנקודה הגבוהה ביותר.',
       },
@@ -39900,17 +39973,17 @@ export const destinations: Destination[] = [
     itinerary: [
       {
         day: 1,
-        title: 'עמק אנפוליס',
-        placeIds: ['ca-grand-pre', 'can-peggys-cove', 'can-halifax-seaport', 'can-lunenburg', 'ca-annapolis-royal'],
+        title: 'עמק אנפוליס וקג׳ימקוג׳יק',
+        placeIds: ['ca-grand-pre', 'ca-annapolis-royal', 'ca-kejimkujik'],
         notes:
-          'יום נינוח מהליפקס מערבה. שווה לבדוק מראש את לוח הגאות אם רוצים לראות את ההפרש במפרץ.',
+          'מהליפקס מערבה לאורך העמק. שווה לבדוק מראש את לוח הגאות אם רוצים לראות את ההפרש במפרץ. לנים באזור קג׳ימקוג׳יק: צריך שם דוחה חרקים בעוצמה גבוהה, ואת הקאנו כדאי להזמין מראש בעונה.',
       },
       {
         day: 2,
-        title: 'יערות ואגמים',
-        placeIds: ['ca-kejimkujik', 'ca-digby', 'can-bay-of-fundy', 'can-cape-split', 'can-mahone-bay'],
+        title: 'החוף הדרומי',
+        placeIds: ['can-lunenburg', 'can-mahone-bay', 'can-peggys-cove'],
         notes:
-          'להביא דוחה חרקים בעוצמה גבוהה. את הקאנו כדאי להזמין מראש בעונה.',
+          'לוננבורג בבוקר, מאהון ביי בדרך, ומפרצון פגי לפני החזרה להליפקס. ליד המגדלור להתרחק מהסלעים השחורים, שהגלים שוטפים.',
       },
       {
         day: 3,
@@ -40310,7 +40383,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'ההרים הלבנים',
-        placeIds: ['us-franconia-notch', 'usa-flume', 'usa-kancamagus', 'usa-white-mountains', 'usa-portland-head'],
+        placeIds: ['us-franconia-notch', 'usa-flume', 'usa-kancamagus', 'usa-white-mountains'],
         notes:
           'החניונים במעבר מתמלאים לפני תשע בבוקר בעונה. אם מגיעים מאוחר, אין כמעט סיכוי למקום.',
       },
@@ -40324,9 +40397,9 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'דרומה לאוקיינוס',
-        placeIds: ['us-cape-cod', 'us-mikes-pastry', 'us-union-oyster', 'usa-salem', 'us-wrentham'],
+        placeIds: ['usa-salem', 'us-cape-cod'],
         notes:
-          'נסיעה ארוכה. בקיץ הפקקים בכניסה לזרוע היבשה קשים בסופי שבוע, עדיף באמצע השבוע.',
+          'נסיעה ארוכה, וסיילם היא עצירה טובה בדרך דרומה. בקיץ הפקקים בכניסה לזרוע היבשה קשים בסופי שבוע, עדיף באמצע השבוע.',
       },
     ],
     practical: {
@@ -40694,7 +40767,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'לווייתנים',
-        placeIds: ['is-husavik', 'is-akureyri', 'isl-hvitserkur-x', 'isl-siglufjordur', 'isl-hofsos-pool'],
+        placeIds: ['is-husavik', 'is-akureyri', 'isl-siglufjordur'],
         notes:
           'השייט קר מאוד גם בקיץ, להתלבש בשכבות ולקחת כובע וכפפות. להזמין מראש בעונה.',
       },
@@ -41073,7 +41146,7 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'סיגט',
-        placeIds: ['ro-sighet', 'rou-budesti', 'ro-ieud', 'rou-rodna', 'ro-baia-mare'],
+        placeIds: ['ro-sighet', 'rou-budesti', 'ro-ieud', 'rou-rodna'],
         notes:
           'יום כבד רגשית. לוודא מראש את שעות הפתיחה של האתרים, הן משתנות ולעתים סוגרים באמצע השבוע.',
       },
@@ -41453,8 +41526,8 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'רוטרדם המודרנית',
-        placeIds: ['nl-euromast', 'nld-kaag-x', 'nld-markthal', 'nl-cube-houses', 'nld-naaldwijk-x'],
-        notes: 'שני האתרים בקצוות שונים של מרכז רוטרדם, המטרו ביניהם לוקח כרבע שעה.',
+        placeIds: ['nl-euromast', 'nld-kaag-x', 'nld-markthal', 'nl-cube-houses'],
+        notes: 'האתרים בקצוות שונים של מרכז רוטרדם, המטרו ביניהם לוקח כרבע שעה.',
       },
       {
         day: 4,
@@ -42132,12 +42205,12 @@ export const destinations: Destination[] = [
         name: 'כנסיית קירונה - שהועברה',
         nameLocal: 'Kiruna Church',
         category: 'historic',
-        lat: 67.852,
-        lng: 20.23297,
+        lat: 67.84959,
+        lng: 20.28885,
         description:
           'כנסיית עץ אדומה מ-1912 בצורת אוהל סאמי, שנבחרה לבניין היפה בשוודיה - וב-2025 הועברה בשלמותה חמישה קילומטרים על משאיות, כי המכרה בולע את העיר הישנה. חלק ממעבר עיר שלמה. בפנים: מזבח של הנסיך אויגן, ותקרה של עץ. סמל של עיר שזזה.',
         durationMin: 60,
-        externalUrl: 'https://maps.google.com/?q=67.852,20.23297',
+        externalUrl: 'https://maps.google.com/?q=67.84959,20.28885',
       },
       {
         id: 'swe-lkab-mine',
@@ -42180,12 +42253,12 @@ export const destinations: Destination[] = [
         name: 'מוזיאון אייטה - הסאמים',
         nameLocal: 'Ájtte Museum',
         category: 'museum',
-        lat: 66.60333,
-        lng: 19.9925,
+        lat: 66.60399,
+        lng: 19.8413,
         description:
           'המוזיאון הראשי של תרבות הסאמים בשוודיה, ביוקמוק - איילי צפון, נדידה, מסורת, קסמים ותופים, ההרים של לפוניה בתערוכה, וגן צמחי הרים. בפברואר שוק החורף של יוקמוק בן 400 השנים סביבו. הנקודה להבין את מי שגר כאן לפני הכל; שעתיים מקירונה.',
         durationMin: 120,
-        externalUrl: 'https://maps.google.com/?q=66.60333,19.9925',
+        externalUrl: 'https://maps.google.com/?q=66.60399,19.8413',
       },
       {
         id: 'se-padjelanta',
@@ -42256,13 +42329,13 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'עמק קבנקאיסה',
-        placeIds: ['se-kebnekaise', 'swe-nikkaluokta', 'se-padjelanta'],
+        placeIds: ['se-kebnekaise', 'swe-nikkaluokta'],
         notes: 'בקיץ בלבד. בחורף מחליפים בפעילות שלג מאורגנת מאביסקו.',
       },
       {
         day: 5,
         title: 'דרומה לתרבות הסאמי',
-        placeIds: ['se-jokkmokk', 'swe-jokkmokk-x', 'swe-stora-sjofallet', 'se-sarek', 'swe-laponia'],
+        placeIds: ['se-jokkmokk', 'swe-jokkmokk-x', 'se-sarek', 'swe-laponia'],
         notes: 'יום נסיעה ארוך. סארק נצפה מהמרחק אלא אם תכננתם טיול שטח עצמאי.',
       },
       {
@@ -42982,7 +43055,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'קילקני',
-        placeIds: ['ie-kilkenny-castle', 'irl-rock-of-cashel', 'irl-wicklow-way', 'irl-glendalough-x'],
+        placeIds: ['ie-kilkenny-castle', 'irl-rock-of-cashel'],
         notes: 'עיירה קטנה שנוח ללון בה. אחר הצהריים חופשי ברחוב הראשי.',
       },
       {
@@ -43342,13 +43415,20 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'אורהוס',
-        placeIds: ['dk-aros', 'dnk-aarhus-streetfood', 'dk-den-gamle-by', 'dk-moesgaard', 'dk-mols-bjerge'],
-        notes: 'שני האתרים במרחק הליכה זה מזה במרכז אורהוס. יום שלם בעיר.',
+        placeIds: [
+          'dk-aros',
+          'dnk-aarhus-streetfood',
+          'dk-den-gamle-by',
+          'dk-aarhus',
+          'dk-moesgaard',
+        ],
+        notes:
+          'רוב האתרים במרחק הליכה זה מזה במרכז אורהוס, ומוסגארד נמצא מדרום לעיר. יום שלם בעיר.',
       },
       {
         day: 2,
         title: 'הוויקינגים ולגו',
-        placeIds: ['dk-jelling', 'dk-legoland', 'dnk-himmelbjerget', 'dnk-ebeltoft', 'dnk-mons-klint-x'],
+        placeIds: ['dk-jelling', 'dk-legoland', 'dnk-himmelbjerget'],
         notes: 'כשעה נסיעה מאורהוס. בלי ילדים אפשר לוותר על לגולנד ולהמשיך ישר מערבה.',
       },
       {
@@ -43360,13 +43440,13 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'צפונה לדיונות',
-        placeIds: ['dk-rabjerg-mile', 'dnk-hirtshals-x', 'dk-lindholm-hoje', 'dk-bulbjerg', 'dk-aarhus'],
+        placeIds: ['dk-aalborg', 'dk-lindholm-hoje', 'dnk-hirtshals-x', 'dk-rabjerg-mile'],
         notes: 'יום נסיעה ארוך, כשלוש שעות וחצי צפונה. לנים באזור סקאגן.',
       },
       {
         day: 5,
         title: 'קצה דנמרק',
-        placeIds: ['dk-grenen', 'dk-skagen', 'dk-aalborg'],
+        placeIds: ['dk-grenen', 'dk-skagen'],
         notes: 'בוקר בגרנן ואז חזרה דרומה או מעבורת. בדקו שעות הטרקטור לפני שיוצאים.',
       },
     ],
@@ -43737,7 +43817,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'ארץ ההוביטים',
-        placeIds: ['nz-hobbiton', 'nzl-waitomo', 'nzl-hot-water-beach', 'nzl-cathedral-cove'],
+        placeIds: ['nz-hobbiton', 'nzl-waitomo'],
         notes: 'בדרך דרומה מאוקלנד. הזמינו את הסיור מראש, המקומות נגמרים בעונה.',
       },
       {
@@ -44478,7 +44558,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'לינאנסארי בקיאק',
-        placeIds: ['fi-linnansaari', 'fi-kolovesi', 'fi-valamo', 'fin-kuopio-hall', 'fi-kuopio-puijo'],
+        placeIds: ['fi-linnansaari', 'fi-kolovesi'],
         notes: 'הפלגות לאי יוצאות מראנטסלמי והן עונתיות לגמרי.',
       },
       {
@@ -44490,7 +44570,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'רפווסי',
-        placeIds: ['fi-repovesi', 'fi-astuvansalmi', 'fin-oravi', 'fi-lappeenranta', 'fi-imatra'],
+        placeIds: ['fi-repovesi', 'fi-astuvansalmi', 'fin-oravi', 'fi-lappeenranta'],
         notes: 'בדרך חזרה דרומה; המסלול לגשר התלוי לוקח כשעתיים הלוך וחזור.',
       },
       {
@@ -45144,12 +45224,12 @@ export const destinations: Destination[] = [
         name: 'עמק אבאבה - ״שווייץ של קורזמה״',
         nameLocal: 'Abava Valley',
         category: 'nature',
-        lat: 57.09194,
-        lng: 21.89444,
+        lat: 57.04246,
+        lng: 22.77858,
         description:
           'עמק נהר רחב ומיוער בין קנדבה לסאבילה, השם היומרני של הלטבים לגבעות שלהם - קאנו בנהר, אבני חול, כרם היין הצפוני באירופה בסאבילה, ופארק פסלים ביער פדוואלה. שקט כפרי שעה מריגה, בדרך לקולדיגה.',
         durationMin: 180,
-        externalUrl: 'https://maps.google.com/?q=57.09194,21.89444',
+        externalUrl: 'https://maps.google.com/?q=57.04246,22.77858',
       },
       {
         id: 'lv-talsi',
@@ -45210,7 +45290,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'קולדיגה',
-        placeIds: ['lv-kuldiga', 'lva-ventas-rumba', 'lva-abava', 'lva-jurkalne', 'lv-sabile'],
+        placeIds: ['lv-kuldiga', 'lva-ventas-rumba', 'lv-sabile', 'lva-abava'],
         notes: 'המפל מרשים יותר באביב כשהנהר מלא; בקיץ יבש הוא כמעט לא נראה.',
       },
       {
@@ -45228,7 +45308,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'דרומה לליאפיה',
-        placeIds: ['lv-liepaja', 'lva-karosta', 'lv-pavilosta', 'lv-pape'],
+        placeIds: ['lva-jurkalne', 'lv-pavilosta', 'lva-karosta', 'lv-liepaja', 'lv-pape'],
         notes: 'נסיעה ארוכה לאורך החוף; קרוסטה שווה כמה שעות בפני עצמה.',
       },
     ],
@@ -45673,15 +45753,15 @@ export const destinations: Destination[] = [
         name: 'כנסיות הסלע של איבאנובו',
         nameLocal: 'Rock-hewn Churches of Ivanovo',
         category: 'historic',
-        lat: 43.71666717529297,
-        lng: 25.96666717529297,
+        lat: 43.69467,
+        lng: 25.98776,
         description: 'מנזרים וכנסיות חצובים בקירות קניון נהר לום, עם ציורי קיר מהמאה ה-14 שנחשבים מהיפים באמנות הביזנטית המאוחרת. אתר מורשת עולם.',
         rating: 4.5,
         durationMin: 120,
         tags: ['history', 'art'],
         priceLevel: 1,
         mustSee: true,
-        externalUrl: 'https://maps.google.com/?q=43.71666717529297,25.96666717529297',
+        externalUrl: 'https://maps.google.com/?q=43.69467,25.98776',
       },
       {
         id: 'bg-devetashka',
@@ -45905,13 +45985,14 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'בלוגראדצ׳יק',
-        placeIds: ['bg-belogradchik', 'bg-magura'],
-        notes: 'נמצאת בקצה הצפון-מערבי; מסופיה זו נסיעה של כשלוש שעות בכל כיוון.',
+        placeIds: ['bg-cherepish', 'bg-vratsa', 'bg-belogradchik', 'bg-magura'],
+        notes:
+          'יוצאים מסופיה צפונה דרך ערוץ האיסקר וההרים שליד ורצה, וממשיכים לבלוגראדצ׳יק בקצה הצפון-מערבי. בנסיעה ישירה מסופיה זה כשלוש שעות, אז יוצאים מוקדם ולנים באזור. אם מתעכבים בדרך, מוותרים על מערת מגורה.',
       },
       {
         day: 2,
         title: 'מערת דבטשקה',
-        placeIds: ['bg-devetashka', 'bg-krushuna', 'bg-prohodna', 'bg-vratsa', 'bg-cherepish'],
+        placeIds: ['bg-prohodna', 'bg-devetashka', 'bg-krushuna'],
         notes: 'עצירה בדרך מזרחה; בעונת קינון העטלפים הגישה מוגבלת.',
       },
       {
@@ -46071,15 +46152,15 @@ export const destinations: Destination[] = [
         name: 'מנזר הגרצין',
         nameLocal: 'Haghartsin Monastery',
         category: 'historic',
-        lat: 40.76848983764648,
-        lng: 44.89087677001953,
+        lat: 40.80186,
+        lng: 44.89067,
         description: 'מנזר מהמאות ה-10 עד ה-13 בלב יער צפוף מעל דיליז׳אן, שעבר שחזור נרחב. אחד המקומות המצולמים בארמניה.',
         rating: 4.6,
         durationMin: 120,
         tags: ['history', 'outdoors'],
         priceLevel: 0,
         mustSee: true,
-        externalUrl: 'https://maps.google.com/?q=40.76848983764648,44.89087677001953',
+        externalUrl: 'https://maps.google.com/?q=40.80186,44.89067',
       },
       {
         id: 'am-goshavank',
@@ -46138,12 +46219,12 @@ export const destinations: Destination[] = [
         name: 'קניון הדבד',
         nameLocal: 'Debed Canyon',
         category: 'nature',
-        lat: 41.3753,
-        lng: 44.9652,
+        lat: 41.08968,
+        lng: 44.7362,
         description:
           'הנהר שחוצה את לורי בקניון עמוק, והכביש לגאורגיה שעובר בו - המנזרים הגדולים (האגפאט, סנאהין, אחטלה, קובאיר) יושבים על שפתו, וביניהם עיירת המכרות אלאוורדי הסובייטית ורכבל שלא פועל. נסיעה בקניון היא הדרך לראות את כולם ביום.',
         durationMin: 240,
-        externalUrl: 'https://maps.google.com/?q=41.3753,44.9652',
+        externalUrl: 'https://maps.google.com/?q=41.08968,44.7362',
       },
       {
         id: 'arm-ijevan',
@@ -46168,12 +46249,12 @@ export const destinations: Destination[] = [
         name: 'סטפאנאבן והדנדרופארק',
         nameLocal: 'Stepanavan Dendropark',
         category: 'nature',
-        lat: 41.00962,
-        lng: 44.38409,
+        lat: 40.93661,
+        lng: 44.48402,
         description:
           'ארבורטום של 35 הקטאר ביער לורי, שנטע יערן פולני ב-1931 - ארזים, סקויות, אורנים מכל העולם בשבילים על גבעה, ליד עיירה קטנה על קניון הדזורגט. הצל של הצפון; שקט, פיקניקים, ובסתיו צבעים. שעה מהאגפאט.',
         durationMin: 150,
-        externalUrl: 'https://maps.google.com/?q=41.00962,44.38409',
+        externalUrl: 'https://maps.google.com/?q=40.93661,44.48402',
       },
       {
         id: 'arm-lori-berd',
@@ -46677,7 +46758,12 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'ירידה לחוף',
-        placeIds: ['mx-puerto-escondido', 'mex-mazunte', 'mx-zipolite', 'mex-huatulco', 'mex-san-jose-del-pacifico'],
+        placeIds: [
+          'mex-san-jose-del-pacifico',
+          'mx-zipolite',
+          'mex-mazunte',
+          'mx-puerto-escondido',
+        ],
         notes: 'טיסה פנימית קצרה עדיפה בהרבה על שש שעות פיתולים בהרים.',
       },
     ],
@@ -46909,12 +46995,12 @@ export const destinations: Destination[] = [
         name: 'צ׳ודאק - הכפר בהרים',
         nameLocal: 'Chodak',
         category: 'nature',
-        lat: 41,
-        lng: 71.2333,
+        lat: 40.93617,
+        lng: 70.77516,
         description:
           'כפר בעמק צר ברכס קוראמה מעל צ׳וסט, שמגדל אגוזי מלך ותפוחים בטרסות - נחל, טחנות, מסעדות של פילאף על מזרנים לאורך המים, וקרירות של הרים. הבריחה של תושבי העמק בקיץ; שעה מנמנגאן. הפרגנה הירוקה שמחוץ לערים.',
         durationMin: 240,
-        externalUrl: 'https://maps.google.com/?q=41,71.2333',
+        externalUrl: 'https://maps.google.com/?q=40.93617,70.77516',
       },
       {
         id: 'uzb-akhsikent',
@@ -46954,13 +47040,13 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'מטשקנט לקוקנד',
-        placeIds: ['uz-kokand', 'uz-khudayar'],
+        placeIds: ['uz-kokand', 'uz-khudayar', 'uzb-rishtan'],
         notes: 'הנסיעה עוברת במעבר קמצ׳יק; בחורף בדקו שהמעבר פתוח לפני שיוצאים.',
       },
       {
         day: 2,
         title: 'מרגילן והמשי',
-        placeIds: ['uz-margilan', 'uzb-yodgorlik', 'uzb-kumtepa', 'uzb-rishtan'],
+        placeIds: ['uz-margilan', 'uzb-yodgorlik', 'uzb-kumtepa'],
         notes: 'בתי המלאכה עובדים בשעות הבוקר; אחר הצהריים חלקם סגורים.',
       },
       {
@@ -47144,12 +47230,12 @@ export const destinations: Destination[] = [
         name: 'דבגאט',
         nameLocal: 'Devghat',
         category: 'historic',
-        lat: 27.8105,
-        lng: 84.3671,
+        lat: 27.74294,
+        lng: 84.42308,
         description:
           'מקום מפגש נהרות קדוש בפתח ההרים ליד נאראיאנגאט, שבו הינדים זקנים באים לחיות את ימיהם האחרונים ליד המים - מקדשים, אשרמים, מערות מתבודדים, וגשר תלוי מעל הנהר. ביום הפסטיבל מקאר סנקרנטי מתאספים כאן רבבות.',
         durationMin: 120,
-        externalUrl: 'https://maps.google.com/?q=27.8105,84.3671',
+        externalUrl: 'https://maps.google.com/?q=27.74294,84.42308',
       },
       {
         id: 'npl-ramgram',
@@ -47251,13 +47337,13 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'לומביני ואתרי הבודהה',
-        placeIds: ['np-lumbini', 'np-maya-devi', 'np-lumbini-monasteries', 'np-tilaurakot', 'npl-ramgram'],
+        placeIds: ['np-lumbini', 'np-maya-devi', 'np-lumbini-monasteries', 'np-tilaurakot'],
         notes: 'להתחיל מוקדם בבוקר לפני החום. אופניים או ריקשה חיוניים בתוך האזור המנזרי הענק.',
       },
       {
         day: 2,
         title: 'צפונה לגבעות טנסן',
-        placeIds: ['np-tansen', 'np-bandipur-x', 'npl-devghat', 'np-chitwan-sauraha', 'np-parsa'],
+        placeIds: ['np-tansen', 'npl-devghat', 'np-chitwan-sauraha'],
         notes: 'כשעתיים נסיעה מלומביני, עם ירידה משמעותית בטמפרטורה. לינה בעיירה.',
       },
       {
@@ -47625,7 +47711,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'סטון טאון',
-        placeIds: ['tz-stone-town', 'tza-darajani', 'tza-forodhani', 'tza-cheetahs-rock-x', 'tza-jambiani'],
+        placeIds: ['tz-stone-town', 'tza-darajani', 'tza-forodhani'],
         notes: 'סיור רגלי עם מדריך מקומי בבוקר, שוק פורודהאני בערב. לבוש צנוע מחוץ למלון.',
       },
       {
@@ -48009,7 +48095,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'ספילוק',
-        placeIds: ['my-sepilok', 'my-sandakan', 'mys-danum'],
+        placeIds: ['my-sepilok', 'my-sandakan'],
         notes: 'טיסה קצרה לסנדקאן. להגיע להאכלה של 10:00 ולשלב את מרכז דוב השמש.',
       },
       {
@@ -48027,7 +48113,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'סראוואק: מערות מולו',
-        placeIds: ['my-mulu', 'mys-niah'],
+        placeIds: ['my-mulu'],
         notes: 'טיסה דרך קוטה קינבלו או מירי. יציאת העטלפים בשעת בין הערביים היא השיא.',
       },
       {
@@ -48321,12 +48407,12 @@ export const destinations: Destination[] = [
         name: 'טרסות האורז של ג׳אטילוויה',
         nameLocal: 'Jatiluwih Rice Terraces',
         category: 'nature',
-        lat: -8.55115,
-        lng: 115.12161,
+        lat: -8.3702,
+        lng: 115.1312,
         description:
           'טרסות האורז הגדולות בבאלי, 600 הקטאר על מדרון הר בטוקארו, אתר מורשת עולמית של שיטת ההשקיה סובאק - שבילים מסומנים של שעה או שלוש בתוך הטרסות, בלי הנדנדות והקהל של טגאלאלאנג. שעה וחצי מאובוד; ירוק בכל עונה, זהוב לפני הקציר.',
         durationMin: 180,
-        externalUrl: 'https://maps.google.com/?q=-8.55115,115.12161',
+        externalUrl: 'https://maps.google.com/?q=-8.3702,115.1312',
       },
       {
         id: 'idn-amed',
@@ -48396,19 +48482,25 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'דרום באלי והמקדשים שעל הים',
-        placeIds: ['id-uluwatu', 'id-tanah-lot', 'idn-jatiluwih', 'id-tirta-gangga', 'idn-amed'],
+        placeIds: ['id-uluwatu', 'id-tanah-lot'],
         notes: 'אולוואטו בבוקר, טאנה לוט לקראת שקיעה. לחשב זמן נסיעה כפול בגלל פקקים.',
       },
       {
         day: 2,
         title: 'הלב הפנימי סביב אובוד',
-        placeIds: ['id-goa-gajah', 'idn-ibu-oka', 'idn-senggol-gianyar', 'idn-tirta-empul', 'idn-nusa-penida'],
+        placeIds: [
+          'id-goa-gajah',
+          'idn-tirta-empul',
+          'idn-tegallalang',
+          'idn-ibu-oka',
+          'idn-senggol-gianyar',
+        ],
         notes: 'בוקר באתר ואחר הצהריים במדרגות האורז ובשווקים. לינה באזור אובוד.',
       },
       {
         day: 3,
         title: 'זריחה על באטור',
-        placeIds: ['id-batur', 'id-besakih', 'idn-tegallalang', 'idn-sekumpul', 'idn-munduk'],
+        placeIds: ['id-batur', 'id-besakih'],
         notes: 'יציאה בשתיים בלילה עם מדריך, ובדרך חזרה עצירה בבסאקי. יום ארוך מאוד.',
       },
       {
@@ -49102,8 +49194,9 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'מזרחה לטרווניק',
-        placeIds: ['ba-travnik', 'ba-jajce', 'bih-pliva-lakes', 'bih-tesanj', 'bih-blidinje'],
-        notes: 'כשלוש שעות נסיעה. משם קרוב יחסית להמשיך לסרייבו.',
+        placeIds: ['ba-jajce', 'bih-pliva-lakes', 'ba-travnik'],
+        notes:
+          'כשלוש שעות נסיעה, עם עצירה ביאייצה ובאגמי פליבה בדרך. מטרווניק קרוב יחסית להמשיך לסרייבו.',
       },
     ],
     practical: {
@@ -50531,7 +50624,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'טורקסטן',
-        placeIds: ['kz-yasawi', 'kaz-turkestan-hilvet', 'kz-sauran', 'kaz-shymkent-x'],
+        placeIds: ['kz-yasawi', 'kaz-turkestan-hilvet'],
         notes: 'הגעה ברכבת לילה מאלמטי או בטיסה לשדה החדש של טורקסטן. את המאוזוליאום כדאי לראות גם בשעת שקיעה, כשהכיפות הטורקיזיות מקבלות צבע.',
       },
       {
@@ -51026,26 +51119,28 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'פלרמו ומונראלה',
-        placeIds: ['it-monreale', 'it-ballaro', 'it-focacceria-san-francesco', 'it-vucciria', 'it-zingaro'],
+        placeIds: ['it-monreale', 'it-ballaro', 'it-focacceria-san-francesco', 'it-vucciria'],
         notes: 'נחיתה בפלרמו. מונראלה בבוקר, כשהאור נכנס מהחלונות המזרחיים ומדליק את הזהב. אחר הצהריים בשווקי פלרמו.',
       },
       {
         day: 2,
-        title: 'מערבה לאורך החוף',
+        title: 'מזרחה לאורך החוף',
         placeIds: ['it-cefalu'],
         notes: 'שעה מפלרמו. אפשר לשלב טיפוס לרוקה בבוקר וים אחר הצהריים.',
       },
       {
         day: 3,
-        title: 'אגריג׳נטו',
-        placeIds: ['it-valle-templi', 'it-scala-dei-turchi', 'sic-segesta', 'sic-erice', 'sic-favignana'],
-        notes: 'נסיעה דרומה. הגיעו לפתיחה או להארה בערב, לא בצהריים - אין צל בכל האתר.',
+        title: 'מערבה: סג׳סטה ואריצ׳ה',
+        placeIds: ['sic-segesta', 'sic-erice'],
+        notes:
+          'סג׳סטה בבוקר, כשעה מפלרמו, ומשם לאריצ׳ה שעל ההר מעל טראפאני. אחר כך נסיעה ארוכה דרומה ללינה באגריג׳נטו.',
       },
       {
         day: 4,
-        title: 'פסיפסים בלב האי',
-        placeIds: ['it-villa-casale', 'it-sicilia-outlet'],
-        notes: 'עצירה בדרך מזרחה. שעתיים מספיקות, ואז ממשיכים לרגוזה או לנוטו ללינה.',
+        title: 'אגריג׳נטו ופסיפסים בלב האי',
+        placeIds: ['it-valle-templi', 'it-villa-casale'],
+        notes:
+          'עמק המקדשים עם הפתיחה, לפני החום, כי אין צל בכל האתר. משם לווילה הרומית, ששעתיים מספיקות לה, וממשיכים לרגוזה או לנוטו ללינה.',
       },
       {
         day: 5,
@@ -51433,7 +51528,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'סביליה',
-        placeIds: ['es-alcazar-seville', 'es-mercado-triana', 'esp-doñana'],
+        placeIds: ['es-alcazar-seville', 'es-mercado-triana'],
         notes: 'האלקאסר בשעת הפתיחה, בכרטיס שהוזמן מראש. אחר הצהריים סנטה קרוס והקתדרלה, וערב בטריאנה.',
       },
       {
@@ -51445,7 +51540,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'רונדה והכפרים הלבנים',
-        placeIds: ['es-ronda', 'es-setenil', 'esp-tarifa'],
+        placeIds: ['es-ronda', 'es-setenil'],
         notes: 'ברכב. רונדה בבוקר לפני האוטובוסים, סטניל לארוחת צהריים מתחת לסלע.',
       },
       {
@@ -51709,12 +51804,12 @@ export const destinations: Destination[] = [
         name: 'מעיינות האכרון',
         nameLocal: 'Acheron Springs (Glyki)',
         category: 'nature',
-        lat: 39.23611,
-        lng: 20.47611,
+        lat: 39.329,
+        lng: 20.6216,
         description:
           'הנהר שלפי המיתולוגיה הוליך למלכות המתים - במציאות מעיינות קרים בכפר גליקי, שבהם הולכים בתוך המים בקניון בין קירות סלע, ורפטינג קליל. יער פלטנים, מים בטמפרטורה של מקרר גם ביולי, וטברנות על הגדה.',
         durationMin: 180,
-        externalUrl: 'https://maps.google.com/?q=39.23611,20.47611',
+        externalUrl: 'https://maps.google.com/?q=39.329,20.6216',
       },
       {
         id: 'gr-perama-cave',
@@ -51739,12 +51834,12 @@ export const destinations: Destination[] = [
         name: 'צ׳ומרקה - הגשרים והכפרים',
         nameLocal: 'Tzoumerka',
         category: 'nature',
-        lat: 39.83333,
-        lng: 21.11667,
+        lat: 39.4833,
+        lng: 21.2,
         description:
           'הרים דרומית לזאגורי שאף אחד לא הגיע אליהם - כפרי אבן על צוקים (סירקו, קאלארייטס), גשר פלאקה עם הקשת הגדולה בבלקן (קרס ב-2015 ושוחזר), רפטינג בנהר ארחתוס, וקניון. פארק לאומי; שעה מיואנינה. ההמשך הריק של אפירוס, בלי הבוטיק של פאפינגו.',
         durationMin: 300,
-        externalUrl: 'https://maps.google.com/?q=39.83333,21.11667',
+        externalUrl: 'https://maps.google.com/?q=39.4833,21.2',
       },
       {
         id: 'gr-kastraki',
@@ -53059,7 +53154,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'צ׳יאנג ראי והמקדש הלבן',
-        placeIds: ['th-wat-rong-khun', 'th-doi-mae-salong', 'th-golden-triangle', 'th-phu-chi-fa'],
+        placeIds: ['th-wat-rong-khun', 'th-doi-mae-salong', 'th-golden-triangle'],
         notes:
           'שלוש שעות נסיעה צפונה. להגיע עם הפתיחה כדי לראות את המקדש לפני האוטובוסים.',
       },
@@ -53080,7 +53175,7 @@ export const destinations: Destination[] = [
       {
         day: 6,
         title: 'צפונה מצ׳יאנג מאי - המפל הדביק וצ׳יאנג דאו',
-        placeIds: ['th-bua-tong', 'th-mae-sa', 'th-chiang-dao-cave', 'th-chiang-dao', 'th-doi-ang-khang'],
+        placeIds: ['th-bua-tong', 'th-mae-sa', 'th-chiang-dao-cave', 'th-chiang-dao'],
         notes:
           'שעה צפונה למפל בואה טונג, טיפוס יחף על אבן הגיר, ואז המשך לצ׳יאנג דאו: המערה והמקדש למרגלות ההר. חזרה לצ׳יאנג מאי בערב, או לינה בצ׳יאנג דאו למי שמתכנן את הטרק לפסגה.',
       },
@@ -54167,28 +54262,35 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'ספליט בתוך הארמון',
-        placeIds: ['hr-diocletian', 'hrv-villa-spiza', 'hr-marjan', 'hr-salona', 'hr-trogir'],
+        placeIds: [
+          'hr-diocletian',
+          'hrv-villa-spiza',
+          'hr-marjan',
+          'hr-salona',
+          'hr-klis',
+          'hr-trogir',
+        ],
         notes:
           'בוקר מוקדם במרתפי הארמון ובפריסטיל לפני ההמונים, אחר הצהריים נסיעה קצרה לסלונה עם כובע ומים.',
       },
       {
         day: 2,
         title: 'המפלים',
-        placeIds: ['hr-krka', 'hr-sibenik', 'hr-klis', 'hr-vis', 'hr-bisevo'],
+        placeIds: ['hr-krka', 'hr-sibenik'],
         notes:
           'יום בקרקה. להזמין כרטיס מראש לשעה מוקדמת, ולזכור שאין שחייה מתחת למפל.',
       },
       {
         day: 3,
         title: 'האיים הקרחים',
-        placeIds: ['hr-kornati', 'hr-primosten', 'hr-cetina'],
+        placeIds: ['hr-kornati'],
         notes:
           'הפלגת יום מאורגנת. לבדוק תחזית רוח בערב הקודם, בבורה ההפלגות מתבטלות.',
       },
       {
         day: 4,
         title: 'הוואר וקורצ׳ולה',
-        placeIds: ['hr-hvar', 'hr-zlatni-rat', 'hrv-konoba-menego', 'hr-omis', 'hr-korcula'],
+        placeIds: ['hr-hvar', 'hr-zlatni-rat', 'hrv-konoba-menego', 'hr-korcula'],
         notes:
           'מעבורת מספליט. להזמין מראש, במיוחד עם רכב, ולתכנן לפחות לילה אחד על אי במקום קפיצה ביום.',
       },
@@ -54958,7 +55060,7 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'הפילים',
-        placeIds: ['lk-udawalawe', 'lka-sinharaja', 'lka-bundala', 'lk-yala'],
+        placeIds: ['lk-udawalawe', 'lka-bundala', 'lk-yala'],
         notes:
           'ספארי בוקר באודוואלווה, ואם רוצים ברדלס אז לילה נוסף ליד יאלה עם יציאה ב-5:30.',
       },
@@ -56118,7 +56220,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'ואנג ויאנג',
-        placeIds: ['la-vang-vieng', 'lao-vang-vieng-x', 'lao-plain-of-jars'],
+        placeIds: ['la-vang-vieng', 'lao-vang-vieng-x'],
         notes: 'יום נסיעה ארוך דרומה, או ברכבת המהירה מלואנג פראבנג אם הצלחתם להשיג כרטיס מראש. לינה מחוץ למרכז אם מחפשים שקט.',
       },
       {
@@ -56441,19 +56543,19 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'חציית האטלס',
-        placeIds: ['ma-tichka', 'mar-telouet', 'ma-ait-benhaddou', 'mar-toubkal', 'mar-imlil'],
+        placeIds: ['ma-tichka', 'mar-telouet', 'ma-ait-benhaddou'],
         notes: 'יוצאים מוקדם מהצפון. המעבר לוקח כשלוש שעות עם עצירות, ומגיעים לאייט בן חדו אחר הצהריים כשהאוטובוסים כבר עזבו. לנים באזור או בוורזאזאת.',
       },
       {
         day: 2,
         title: 'ורזאזאת ונאת סקורה',
-        placeIds: ['ma-ouarzazate', 'ma-amridil', 'ma-skoura', 'mar-ait-bougmez'],
+        placeIds: ['ma-ouarzazate', 'ma-amridil', 'ma-skoura'],
         notes: 'יום קצר יחסית. בוקר בעיר ואחר הצהריים בנאת הדקלים, שנעימה בשעות אור נמוך. לינה בקסבה משוחזרת בסקורה היא מהחוויות הטובות במסלול.',
       },
       {
         day: 3,
         title: 'עמק הדאדס',
-        placeIds: ['ma-dades', 'mar-ouzoud-x'],
+        placeIds: ['ma-dades'],
         notes: 'עולים בעמק עד הסרפנטינות ונעצרים בתצפית. הכביש צר, נוסעים לאט. הערב קר גם באביב, כדאי שכבה חמה.',
       },
       {
@@ -56679,12 +56781,12 @@ export const destinations: Destination[] = [
         name: 'ג׳טי אוגוז - שבעת השוורים',
         nameLocal: 'Jeti-Ögüz',
         category: 'nature',
-        lat: 42.3396,
-        lng: 78.0017,
+        lat: 42.33904,
+        lng: 78.23813,
         description:
           'צוקי אבן חול אדומים בצורת שבעה שוורים כורעים, ומולם ״הלב השבור״ - בכניסה לעמק ירוק עם יורטות, נחל, ומרפא סובייטי ישן. הליכה במעלה העמק לאחו הפרחים ולמפל. חצי שעה מקראקול; מהנופים המזוהים של האגם.',
         durationMin: 240,
-        externalUrl: 'https://maps.google.com/?q=42.3396,78.0017',
+        externalUrl: 'https://maps.google.com/?q=42.33904,78.23813',
       },
       {
         id: 'kgz-skazka',
@@ -56802,7 +56904,7 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'דרומה דרך נארין',
-        placeIds: ['kg-naryn', 'kgz-song-kol', 'kgz-kel-suu'],
+        placeIds: ['kg-naryn', 'kgz-song-kol'],
         notes: 'יום נסיעה ארוך בדרכים הרריות. מצטיידים כאן במזון, במים ובדלק, כי מדרום לנקודה הזו אין הרבה.',
       },
       {
@@ -57629,12 +57731,12 @@ export const destinations: Destination[] = [
         name: 'לגונה אסמרלדה',
         nameLocal: 'Laguna Esmeralda',
         category: 'nature',
-        lat: -54.80722,
-        lng: -68.30806,
+        lat: -54.69231,
+        lng: -68.12884,
         description:
           'ההליכה הקלה של אושואיה - שעתיים ביער לנגה ובביצות טורף (בוץ!) לאגם ירוק-אזמרגד לרגלי קרחון אלבינו, עם סכרי בונים בדרך. חצי יום, בלי ציוד מיוחד, וכל האושואיים בסופי שבוע. עשרים דקות מהעיר בכביש 3 לצ׳ילה; מגפיים, ושמש שמחליפה גשם כל רבע שעה.',
         durationMin: 240,
-        externalUrl: 'https://maps.google.com/?q=-54.80722,-68.30806',
+        externalUrl: 'https://maps.google.com/?q=-54.69231,-68.12884',
       },
       {
         id: 'arg-cueva-manos',
@@ -58067,8 +58169,9 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'צפונה אל ארנל',
-        placeIds: ['cr-la-fortuna', 'cr-braulio', 'cr-san-jose'],
-        notes: 'כשלוש שעות נסיעה משדה התעופה בסן חוסה. מגיעים אחר הצהריים ומסיימים במעיינות החמים, שנעימים במיוחד אחרי גשם.',
+        placeIds: ['cr-san-jose', 'cri-poas', 'cri-la-paz', 'cr-la-fortuna'],
+        notes:
+          'כשלוש שעות נסיעה משדה התעופה בסן חוסה, בלי העצירות בפואס ובלה פאס שבדרך. מסיימים במעיינות החמים, שנעימים במיוחד אחרי גשם.',
       },
       {
         day: 2,
@@ -58079,7 +58182,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'מעבר למונטה ורדה',
-        placeIds: ['cr-monteverde', 'cri-montezuma'],
+        placeIds: ['cr-monteverde'],
         notes: 'המעבר הנוח הוא שילוב של סירה על האגם והמשך ברכב, כשלוש שעות בסך הכל. לוקחים שכבה חמה ומעיל גשם, כאן קר.',
       },
       {
@@ -58091,13 +58194,13 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'דרומה אל החוף',
-        placeIds: ['cr-manuel-antonio', 'cri-mercado-central', 'cri-la-paz', 'cri-poas', 'cri-cerro-chirripo'],
+        placeIds: ['cri-mercado-central', 'cr-manuel-antonio'],
         notes: 'יום נסיעה ארוך, ארבע עד חמש שעות. קונים כרטיסים לפארק מראש, יש מכסה יומית.',
       },
       {
         day: 6,
         title: 'הרחבה: טורטוגרו או קורקובדו',
-        placeIds: ['cr-tortuguero', 'cri-sarapiqui', 'cri-irazu', 'cri-osa-x', 'cr-corcovado'],
+        placeIds: ['cr-tortuguero', 'cri-osa-x', 'cr-corcovado'],
         notes: 'שתי הרחבות שדורשות יומיים כל אחת ולא משתלבות באותו טיול קצר. טורטוגרו נגיש יותר, קורקובדו פראי יותר ודורש מדריך והזמנה מראש.',
       },
     ],
@@ -58184,15 +58287,15 @@ export const destinations: Destination[] = [
         name: 'קניון טארוקו',
         nameLocal: 'Taroko Gorge',
         category: 'nature',
-        lat: 24.166666,
-        lng: 121.333336,
+        lat: 24.177,
+        lng: 121.5195,
         description: 'קניון שיש עמוק שנחצב בידי נהר לירו, עם קירות אנכיים, מנהרות חצובות ומקדשים שתלויים על הצוק. זהו האתר הטבעי המזוהה ביותר עם האי. חשוב מאוד לדעת שרעידות אדמה ומפולות סלעים גרמו לסגירות ארוכות של שבילים וכבישים באזור, ולכן יש לבדוק את סטטוס הפתיחה העדכני של כל מסלול לפני ההגעה. קסדה נדרשת בחלק מהשבילים ומחולקת בכניסה.',
         rating: 4.8,
         durationMin: 420,
         tags: ['outdoors'],
         priceLevel: 0,
         mustSee: true,
-        externalUrl: 'https://maps.google.com/?q=24.166666,121.333336',
+        externalUrl: 'https://maps.google.com/?q=24.177,121.5195',
       },
       {
         id: 'tw-hualien',
@@ -58481,7 +58584,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'הבירה והמעיינות החמים',
-        placeIds: ['tw-beitou', 'twn-shilin', 'twn-raohe', 'twn-yangmingshan', 'twn-gloria-outlets'],
+        placeIds: ['tw-beitou', 'twn-yangmingshan', 'twn-shilin', 'tw-ckss', 'twn-raohe'],
         notes: 'יום התאקלמות אחרי הטיסה. רכבת תחתית צפונה, אחר הצהריים בבית מרחץ וערב בשוק לילה. קונים כרטיס תחבורה נטען כבר בשדה.',
       },
       {
@@ -58499,13 +58602,13 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'קניון טארוקו',
-        placeIds: ['tw-taroko', 'twn-qingjing', 'tw-ckss'],
+        placeIds: ['tw-taroko'],
         notes: 'יום שלם בקניון. בודקים באתר הפארק אילו שבילים פתוחים לפני שיוצאים, וזה קריטי כאן. לוקחים קסדה בכניסה ולא נעצרים מתחת למדרונות סלע.',
       },
       {
         day: 5,
         title: 'למרכז ההררי',
-        placeIds: ['tw-sun-moon-lake', 'twn-alishan', 'twn-lukang', 'twn-tainan', 'tw-kaohsiung'],
+        placeIds: ['tw-sun-moon-lake'],
         notes: 'המעבר מהמזרח למרכז ארוך ועובר דרך הצפון. יום נסיעה בעיקר, עם ערב שקט על האגם.',
       },
       {
@@ -59187,19 +59290,19 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'נחיתה בפונטה ארנאס ומיצר מגלן',
-        placeIds: ['cl-punta-arenas', 'cl-mercado-punta-arenas', 'cl-fuerte-bulnes'],
+        placeIds: ['cl-punta-arenas', 'cl-mercado-punta-arenas'],
         notes: 'יום ההגעה מוקדש לעיר עצמה: הכיכר המרכזית, האחוזות ההיסטוריות והטיילת מול המיצר. זה גם היום להצטייד במה שחסר, כי כאן ההיצע הגדול ביותר בכל האזור. אם מתכננים את ההפלגה לאי הפינגווינים, כדאי להזמין אותה מיד עם ההגעה כי היא מבוטלת לעיתים קרובות בגלל ים גבוה ועדיף להשאיר חלופה.',
       },
       {
         day: 2,
         title: 'הפינגווינים באי מגדלנה ומעבר לפוארטו נטאלס',
-        placeIds: ['cl-isla-magdalena', 'cl-puerto-natales', 'cl-asador-patagonico', 'cl-cerro-dorotea', 'cl-cueva-milodon'],
+        placeIds: ['cl-isla-magdalena', 'cl-puerto-natales', 'cl-asador-patagonico'],
         notes: 'ההפלגה יוצאת בבוקר ואורכת כחמש שעות הלוך ושוב. אחריה נוסעים כשלוש שעות צפונה לפוארטו נטאלס. בערב מסדרים את הציוד לפארק, שוכרים מה שחסר בחנויות הציוד ומצטיידים במזון בסופרמרקט, כי בתוך הפארק אין כמעט מה לקנות.',
       },
       {
         day: 3,
         title: 'כניסה לפארק, אגם פאהואה ואגם נורדנשלד',
-        placeIds: ['cl-lago-pehoe', 'cl-salto-grande', 'cl-lago-nordenskjold', 'cl-mirador-base-torres', 'cl-grey-x'],
+        placeIds: ['cl-lago-pehoe', 'cl-salto-grande', 'cl-lago-nordenskjold'],
         notes: 'הכניסה לפארק דורשת רישום מקוון מראש ותשלום, ורצוי להסדיר זאת לפני היציאה. היום הראשון בפארק הוא יום נסיעה בין תצפיות: אגם פאהואה מול המסיב, ואז לאורך אגם נורדנשלד לרגלי הקרנות. הרוח בנקודות התצפית עזה מאוד, וכדאי לאחוז היטב בכל דבר שעלול לעוף.',
       },
       {
@@ -59211,7 +59314,13 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'מסיב פאינה מהצד המזרחי השקט',
-        placeIds: ['cl-cordillera-paine', 'cl-mirador-condor', 'cl-lago-sarmiento', 'cl-laguna-amarga'],
+        placeIds: [
+          'cl-mirador-base-torres',
+          'cl-cordillera-paine',
+          'cl-mirador-condor',
+          'cl-lago-sarmiento',
+          'cl-laguna-amarga',
+        ],
         notes: 'מי שמסוגל לכך יוצא לפני הזריחה למסלול הארוך אל תצפית בסיס המגדלים, כשמונה עד עשר שעות הלוך ושוב. מי שמעדיף יום קל נוסע לאזור אגם סרמיינטו בשוליים המזרחיים, שקט בהרבה, עם סיכוי טוב לראות גואנקו ולעיתים גם פומה בשעות הבוקר המוקדמות.',
       },
     ],
@@ -59507,12 +59616,12 @@ export const destinations: Destination[] = [
         name: 'מדבר אגאפאי',
         nameLocal: 'Agafay Desert',
         category: 'nature',
-        lat: 31.3701,
-        lng: -7.93695,
+        lat: 31.484,
+        lng: -8.1911,
         description:
           'מדבר סלעי בצבע חום-אפור חצי שעה ממרקש, שהפך לחלופה לסהרה למי שאין לו שלושה ימים - מחנות אוהלים מפוארים, גמלים, ערבי בדואים עם אש, ורוכבי טרקטורונים. האטלס עם שלג ברקע בחורף. לילה או ערב שקיעה; לא דיונות, אבל הכי קרוב שיש.',
         durationMin: 300,
-        externalUrl: 'https://maps.google.com/?q=31.3701,-7.93695',
+        externalUrl: 'https://maps.google.com/?q=31.484,-8.1911',
       },
       {
         id: 'mar-essaouira',
@@ -59576,7 +59685,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'האטלס - עמק אוריקה',
-        placeIds: ['mar-ourika', 'mar-agafay', 'mar-oukaimeden', 'mar-tin-mal'],
+        placeIds: ['mar-ourika', 'mar-oukaimeden'],
         notes:
           'כשעה לעמק אוריקה: סטי פאטמה, שביל לשבעת המפלים (כשעה, עם מדריך מקומי אם רוצים), וצהריים בשולחן בתוך הנחל. בחורף ובאביב אפשר להמשיך לאוקאימדן לשלג. רכב או טיול מאורגן.',
       },
@@ -59977,7 +60086,7 @@ export const destinations: Destination[] = [
       {
         day: 6,
         title: 'עמק טירתן והפארק הלאומי',
-        placeIds: ['in-ghnp', 'ind-jibhi', 'ind-kaza', 'ind-spiti', 'ind-key-monastery'],
+        placeIds: ['in-ghnp', 'ind-jibhi'],
         notes: 'יום בטבע האמיתי של האזור, בכפרים שבשולי הפארק. הכניסה לפארק עצמו בהיתר, ולטרק ארוך צריך מדריך מקומי. גם הליכת יום מהכפרים נותנת תחושה טובה של המקום, והוא שקט בהרבה מכל שאר התחנות במסלול הזה.',
       },
     ],
@@ -61776,7 +61885,7 @@ export const destinations: Destination[] = [
       {
         day: 6,
         title: 'פריז הירוקה - ביוט-שומון ויער ונסן',
-        placeIds: ['par-buttes-chaumont', 'par-bois-de-vincennes', 'par-la-vallee-village', 'par-vaux-le-vicomte', 'par-auvers'],
+        placeIds: ['par-buttes-chaumont', 'par-bois-de-vincennes', 'par-la-vallee-village'],
         notes:
           'בוקר בפארק ביוט-שומון (המקדש על הסלע, הגשר התלוי), ואחר הצהריים מטרו ליער ונסן: הטירה, האגם והסירות. יום מנוחה מהמוזיאונים, כולו בתחבורה ציבורית.',
       },
@@ -63046,7 +63155,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'מרינה ביי',
-        placeIds: ['sg-merlion', 'sg-mbs', 'sg-gardens', 'sgp-maxwell', 'sgp-pulau-ubin'],
+        placeIds: ['sg-merlion', 'sg-mbs', 'sg-gardens', 'sgp-maxwell'],
         notes:
           'מתחילים אחר הצהריים כי כל הציר הזה הכי טוב לקראת ערב. מהמרליון הולכים סביב המפרץ למרינה ביי סנדס, ומסיימים בגני המפרץ למופע האור בעצי העל.',
       },
@@ -63067,7 +63176,7 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'סנטוסה',
-        placeIds: ['sg-sentosa', 'sgp-southern-ridges', 'sgp-sungei-buloh'],
+        placeIds: ['sg-sentosa', 'sgp-southern-ridges'],
         notes:
           'יום שלם באי, ורק אם נוסעים עם ילדים או שיש זמן פנוי. מגיעים ברכבל מהר פאבר בשביל הנוף, וחוזרים ברכבת הקלה. כל אטרקציה באי היא כרטיס בפני עצמו, ולכן בוחרים שתיים מראש.',
       },
@@ -63452,14 +63561,21 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'מדינה והדרום העתיק',
-        placeIds: ['mt-mdina', 'mlt-crystal-palace', 'mlt-dingli', 'mt-hagar-qim', 'mt-blue-grotto'],
+        placeIds: [
+          'mt-mdina',
+          'mt-mosta',
+          'mlt-crystal-palace',
+          'mlt-dingli',
+          'mt-hagar-qim',
+          'mt-blue-grotto',
+        ],
         notes:
           'יום שדורש רכב או סיור מאורגן. אפשר גם להפוך את הסדר ולהתחיל במערה הכחולה בשעות האור הטובות, ואז לעלות למדינה לקראת השקיעה, שזו השעה היפה שלה.',
       },
       {
         day: 3,
         title: 'גוזו',
-        placeIds: ['mt-cittadella', 'mlt-mgarr-ix-xini', 'mlt-ramla', 'mt-mosta'],
+        placeIds: ['mt-cittadella', 'mlt-mgarr-ix-xini', 'mlt-ramla'],
         notes:
           'מעבורת מצ׳ירקווה, כרבע שעה. את הרכב אפשר להעלות למעבורת, וזו הדרך הנוחה לראות גם את שאר האי - מלחי הים בשלנדי ומפרץ רמלה החולי. אפשר גם ללון לילה בגוזו כדי לא לרוץ.',
       },
@@ -63849,7 +63965,14 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'בריסל',
-        placeIds: ['be-grand-place', 'be-manneken', 'bel-maison-antoine', 'be-atomium', 'bel-sonian'],
+        placeIds: [
+          'be-grand-place',
+          'be-manneken',
+          'bel-maison-antoine',
+          'be-fine-arts',
+          'be-horta',
+          'be-atomium',
+        ],
         notes:
           'בוקר בכיכר הגדולה ובסמטאות סביבה, ומשם שני רחובות למאנקן פיס. אחר הצהריים מטרו צפונה לאטומיום, ואם יש ילדים גם למיני אירופה שלידו. חוזרים לכיכר לשעה שאחרי השקיעה.',
       },
@@ -63863,14 +63986,14 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'אנטוורפן',
-        placeIds: ['be-antwerp-jewish', 'be-kleinblatt', 'be-antwerp-cathedral', 'be-leuven-hall', 'be-horta'],
+        placeIds: ['be-antwerp-jewish', 'be-kleinblatt', 'be-antwerp-cathedral'],
         notes:
           'מגיעים לתחנה המרכזית, מקדישים כמה דקות לבניין עצמו, ויוצאים דרומה לרובע היהודי. ארוחת צהריים כשרה שם, ואחר הצהריים הליכה של עשרים דקות מערבה לקתדרלה ולעיר העתיקה. לא ביום שישי אחר הצהריים ולא בשבת.',
       },
       {
         day: 4,
         title: 'גנט וווטרלו',
-        placeIds: ['be-ghent', 'bel-tierenteyn', 'be-st-bavo', 'be-fine-arts', 'be-waterloo'],
+        placeIds: ['be-ghent', 'bel-tierenteyn', 'be-st-bavo', 'be-waterloo'],
         notes:
           'אפשר לפצל את השניים לשני ימים נפרדים, כי ווטרלו נמצא דרומית לבריסל וגנט צפונית מערבית. מי שיש לו רכב יעשה את שניהם ביום אחד, ומי שנוסע ברכבת יבחר אחד.',
       },
@@ -64235,7 +64358,7 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'סנטה קתרינה והר סיני',
-        placeIds: ['eg-mount-sinai', 'eg-st-catherine', 'egy-blue-hole-x', 'egy-jebel-katherina', 'egy-wadi-feiran'],
+        placeIds: ['eg-mount-sinai', 'eg-st-catherine', 'egy-blue-hole-x', 'egy-jebel-katherina'],
         notes:
           'יוצאים מדהב אחרי חצות, מטפסים להר לזריחה, ויורדים בדיוק כשהמנזר נפתח למבקרים בשבע וחצי. שכבה חמה ופנס ראש הם חובה גם בקיץ. חוזרים לדהב סביב הצהריים לישון. לא מגיעים בימי ראשון ושישי, שבהם המנזר סגור.',
       },
@@ -64615,16 +64738,16 @@ export const destinations: Destination[] = [
       {
         day: 4,
         title: 'חוף הוואדיות',
-        placeIds: ['om-bimmah', 'om-wadi-shab', 'omn-wadi-tiwi', 'omn-wadi-bani-khalid', 'om-sur'],
+        placeIds: ['om-bimmah', 'om-wadi-shab', 'omn-wadi-tiwi', 'om-sur', 'omn-ras-al-jinz'],
         notes:
           'נוסעים דרומה בכביש החוף. עצירה קצרה בבולען, ואחריה ואדי שאב שדורש חצי יום שלם עם בגד ים. ממשיכים לסור ללינה, ובערב אפשר לצאת לסיור צבי הים ברס אל ג׳ינז - מזמינים מראש.',
       },
       {
         day: 5,
         title: 'הדיונות',
-        placeIds: ['om-wahiba', 'omn-ras-al-jinz'],
+        placeIds: ['omn-wadi-bani-khalid', 'om-wahiba'],
         notes:
-          'שעתיים מסור. נכנסים לחול רק עם מחנה שאסף אתכם או עם מדריך, ולא לבד. שקיעה על רכס, לילה במחנה, וזריחה למחרת. משם כשעתיים וחצי חזרה למסקאט.',
+          'שעתיים מסור, עם עצירה בוואדי בני חאלד בדרך. נכנסים לחול רק עם מחנה שאסף אתכם או עם מדריך, ולא לבד. שקיעה על רכס, לילה במחנה, וזריחה למחרת. משם כשעתיים וחצי חזרה למסקאט.',
       },
     ],
     practical: {
@@ -64958,7 +65081,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'סקופיה',
-        placeIds: ['mk-bazaar', 'mk-holocaust', 'mkd-bit-pazar', 'mk-vodno', 'mkd-kokino'],
+        placeIds: ['mk-bazaar', 'mk-holocaust', 'mkd-bit-pazar', 'mk-vodno'],
         notes:
           'בוקר במוזיאון השואה, שנמצא בקצה הרובע היהודי ההיסטורי, וממנו הליכה קצרה אל הבזאר העתיק. אחר הצהריים בסמטאות הבזאר, ובערב לאכול שם. מרכז העיר עם הפסלים נמצא מעבר לגשר האבן והוא חצי שעה של סיבוב, לא יותר.',
       },
@@ -65342,7 +65465,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'אולן באטור',
-        placeIds: ['mn-gandan', 'mn-sukhbaatar', 'mng-narantuul', 'mng-zaisan', 'mng-khustai'],
+        placeIds: ['mn-gandan', 'mn-sukhbaatar', 'mng-narantuul', 'mng-zaisan'],
         notes:
           'בוקר במנזר גנדן בזמן התפילה, ואחריו הכיכר והמוזיאון הלאומי - שווה להקדיש לו שעתיים לפני שיוצאים לשטח, כי הוא נותן את ההקשר לכל השאר. בערב לקנות מזומן ומים לימים הבאים, כי מחוץ לעיר אין כספומטים.',
       },
@@ -65649,12 +65772,12 @@ export const destinations: Destination[] = [
         name: 'עמק האא',
         nameLocal: 'Haa Valley',
         category: 'nature',
-        lat: 27.25,
-        lng: 89.16667,
+        lat: 27.3825,
+        lng: 89.285,
         description:
           'העמק שנפתח לתיירים רק ב-2002, מעבר למעבר צ׳לה לה מפארו - כפרים מסורתיים, שני מקדשים לבן ושחור מהמאה ה-7, שדות תפוחי אדמה, וכמעט אף תייר. שביל של יום עם רועי יאקים, ולינה בבית חווה. הבהוטן של הכפר; שעתיים מפארו בכביש הרים.',
         durationMin: 360,
-        externalUrl: 'https://maps.google.com/?q=27.25,89.16667',
+        externalUrl: 'https://maps.google.com/?q=27.3825,89.285',
       },
       {
         id: 'btn-bumthang',
@@ -66086,7 +66209,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'קישינב',
-        placeIds: ['md-nativity', 'md-park', 'mda-piata-centrala', 'mda-castel-mimi', 'md-bender'],
+        placeIds: ['md-nativity', 'md-park', 'mda-piata-centrala'],
         notes:
           'יום הליכה במרכז. מתחילים בקתדרלה ובשער הניצחון, ממשיכים לפארק שטפן הגדול ולסמטת הסופרים, ומשם ברגל בשדרה הראשית. אחר הצהריים כדאי לשריין שעתיים לרובע היהודי ההיסטורי ולאנדרטת הפוגרום - הכתובות בעיר לא תמיד ברורות, אז שווה סיור מודרך בעברית או באנגלית.',
       },
@@ -66100,7 +66223,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'יין',
-        placeIds: ['md-milestii', 'mda-manuc-bei', 'md-cricova', 'mda-tiraspol', 'mda-gagauzia'],
+        placeIds: ['md-milestii', 'mda-manuc-bei', 'md-cricova'],
         notes:
           'שני המרתפים באותו יום זה אפשרי אבל צפוף, ומי שמסתפק באחד שיבחר את מילשטי מיץ׳ לגודל או את קריקובה לעיצוב. שניהם דורשים הזמנה מראש. חובה נהג שלא טועם - מוניות מקישינב זולות וזו האפשרות הפשוטה.',
       },
@@ -66413,7 +66536,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'אויוני והמלחה',
-        placeIds: ['bo-uyuni-town', 'bol-uyuni-mercado', 'bo-salar', 'bo-incahuasi', 'bol-tunupa'],
+        placeIds: ['bo-uyuni-town', 'bol-uyuni-mercado', 'bo-salar', 'bo-incahuasi'],
         notes:
           'יוצאים מאויוני בבוקר, עוצרים בבית הקברות של הרכבות ובכפר קולצ׳אני שבו מייבשים מלח, ונכנסים למלחה. ארוחת בוקר מאוחרת באי אינקאוואסי, אחר הצהריים לצילומי הפרספקטיבה על המלח הפתוח, ולינה במלון מלח בקצה המלחה. אל תתחילו את הסיור ביום שבו נחתתם - הגובה כאן מתחיל ב-3,650 מטר.',
       },
@@ -66639,12 +66762,12 @@ export const destinations: Destination[] = [
         name: 'סן חואן לה לגונה',
         nameLocal: 'San Juan La Laguna',
         category: 'attraction',
-        lat: 14.67099,
-        lng: -91.30514,
+        lat: 14.6945,
+        lng: -91.28668,
         description:
           'הכפר הצבעוני על אגם אטיטלן - רחובות עם ציורי קיר וסמטת מטריות, קואופרטיבים של אורגות צוטוחיל שצובעות בצבעי צמחים, גלריות של ציירים מקומיים, וקפה מהגבעה. שקט מסן פדרו השכן; סירה מפנחצ׳ל.',
         durationMin: 150,
-        externalUrl: 'https://maps.google.com/?q=14.67099,-91.30514',
+        externalUrl: 'https://maps.google.com/?q=14.6945,-91.28668',
       },
       {
         id: 'gtm-yaxha',
@@ -66812,7 +66935,7 @@ export const destinations: Destination[] = [
       {
         day: 6,
         title: 'פלורס וטיקאל',
-        placeIds: ['gt-flores', 'gt-tikal', 'gtm-yaxha', 'gtm-el-mirador'],
+        placeIds: ['gt-flores', 'gt-tikal', 'gtm-yaxha'],
         notes:
           'מגיעים לפלורס בערב, ולמחרת יוצאים לטיקאל בשש בבוקר - הג׳ונגל פעיל אז והחום נסבל. מקדישים לאתר לפחות חצי יום, ומטפסים למקדש הרביעי לתצפית מעל חופת העצים. משם אפשר לטוס חזרה לעיר גואטמלה או להמשיך יבשתית לבליז.',
       },
@@ -67469,7 +67592,13 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'עיר פנמה והתעלה',
-        placeIds: ['pa-canal', 'pa-casco', 'pan-panama-viejo', 'pan-gamboa', 'pan-portobelo'],
+        placeIds: [
+          'pa-canal',
+          'pan-gamboa',
+          'pan-metropolitan-park',
+          'pan-panama-viejo',
+          'pa-casco',
+        ],
         notes:
           'בוקר במרכז המבקרים של מיראפלורס, אחרי שבודקים מתי צפויות אוניות לעבור. אחר הצהריים והערב בקסקו ויכו: הליכה בין הכיכרות, מוזיאון התעלה, ותצפית על קו הרקיע מהטיילת בשקיעה. בעיר יש קהילה יהודית גדולה, וזה היום הנוח להצטייד באוכל כשר להמשך.',
       },
@@ -67483,7 +67612,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'אל ואיה דה אנטון',
-        placeIds: ['pa-elvalle', 'pa-soberania', 'pan-metropolitan-park', 'pa-panama-city'],
+        placeIds: ['pa-panama-city', 'pa-elvalle'],
         notes:
           'יום מעבר נוח בדרך מערבה: לוע הר הגעש, מפל צ׳ורו אל מכו, מעיינות חמים והשוק. אפשר לעשות אותו כטיול יום מהעיר, או ללון בכפר ולהמשיך למחרת לדוד ולבוקטה. מכאן ממשיכים מערבה בנסיעה ארוכה או חוזרים לעיר לטיסה פנימית.',
       },
@@ -67555,13 +67684,13 @@ export const destinations: Destination[] = [
         name: 'קיטו העתיקה',
         nameLocal: 'Centro Histórico de Quito',
         category: 'historic',
-        lat: -0.25,
-        lng: -78.5833,
+        lat: -0.22,
+        lng: -78.51208,
         description:
           'המרכז ההיסטורי הגדול והשמור ביותר באמריקה הלטינית, ואחד משני האתרים הראשונים שנרשמו כמורשת עולמית ב-1978. רחובות אבן צרים, כיכר גרנדה, ובתוכה כנסיות ברוק עמוסות זהב כמו לה קומפניה. הבזיליקה של הנדר הלאומי מרשימה במיוחד, ובמגדליה יש עלייה לתצפית לא לבעלי גובה. שכונת לה רונדה מתעוררת בערב.',
         rating: 4.6,
         durationMin: 480,
-        externalUrl: 'https://maps.google.com/?q=-0.25,-78.5833',
+        externalUrl: 'https://maps.google.com/?q=-0.22,-78.51208',
         photo:
           'https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/Basilica_of_the_National_Vow.jpg/500px-Basilica_of_the_National_Vow.jpg',
         priceLevel: 1,
@@ -67868,7 +67997,7 @@ export const destinations: Destination[] = [
       {
         day: 1,
         title: 'קיטו והתאקלמות לגובה',
-        placeIds: ['ec-quito', 'ecu-mercado-central', 'ecu-teleferico', 'ecu-mindo', 'ecu-papallacta'],
+        placeIds: ['ec-quito', 'ecu-mercado-central', 'ecu-teleferico'],
         notes:
           'יום ראשון קל בכוונה, כי 2,850 מטר מורגשים. הליכה במרכז ההיסטורי, כיכר גרנדה, כנסיית לה קומפניה והבזיליקה, ובשעת אחר הצהריים עלייה ברכבל לפיצ׳ינצ׳ה או לגבעת אל פנסייו לתצפית על העיר. שתו הרבה מים, ותנו לגוף להסתגל לפני מאמץ אמיתי.',
       },
@@ -67882,7 +68011,7 @@ export const destinations: Destination[] = [
       {
         day: 3,
         title: 'הפארק הלאומי קוטופחשי',
-        placeIds: ['ec-cotopaxi', 'ecu-quilotoa-x', 'ec-antisana'],
+        placeIds: ['ec-cotopaxi', 'ecu-quilotoa-x'],
         notes:
           'יציאה מוקדמת, כי הפסגה מתכסה עננים אחרי הצהריים. נסיעה עד החניון בגובה 4,500 מטר, הליכה איטית אל המקלט, ולמי שנשאר בכוח גם ירידה ללגונה לימפיופונגו. קחו שכבות, כובע, קרם הגנה חזק וכפפות - כאן קר ורוחני גם בשמש.',
       },
@@ -68276,7 +68405,7 @@ export const destinations: Destination[] = [
       {
         day: 2,
         title: 'פורט לואי',
-        placeIds: ['mu-portlouis', 'mus-port-louis-market', 'mu-le-pouce', 'mus-trou-aux-cerfs', 'mu-flic-en-flac'],
+        placeIds: ['mu-portlouis', 'mus-port-louis-market', 'mu-le-pouce', 'mus-trou-aux-cerfs'],
         notes:
           'לצאת מוקדם, כי השוק המרכזי בשיאו לפני עשר ואחר כך חם מאוד. שוק, צ׳יינטאון, מוזיאון הבול הכחול בקודן, ומי שיש לו זמן ימשיך לאפרוודי או למקדש ההינדי גראן בסן שבדרך דרומה. אין בעיר אוכל כשר, אבל יש שפע פירות ומאפים צמחוניים בשוק.',
       },
@@ -68297,7 +68426,7 @@ export const destinations: Destination[] = [
       {
         day: 5,
         title: 'לה מורן',
-        placeIds: ['mu-lemorne', 'mus-rochester-falls', 'mu-curepipe'],
+        placeIds: ['mu-lemorne', 'mu-flic-en-flac', 'mu-curepipe', 'mus-rochester-falls'],
         notes:
           'יום אחרון בפינה היפה של האי. חוף לה מורן הציבורי בבוקר, ומי שרוצה עולה על ההר עם מדריך ביציאה מוקדמת. אחר הצהריים קייטסרף או פשוט לגונה. אם הטיסה בערב, זו נקודה נוחה כי השדה נמצא כשעה משם.',
       },
@@ -69228,8 +69357,8 @@ export const destinations: Destination[] = [
       name: 'נחל ערוגות',
       nameLocal: 'Nahal Arugot',
       category: 'nature',
-      lat: 31.71422,
-      lng: 34.98438,
+      lat: 31.46173,
+      lng: 35.39971,
       description: 'הנחל השני בשמורת עין גדי, ארוך ופחות עמוס מנחל דוד. מסלול המים דורש הליכה בתוך הזרם.',
       durationMin: 180,
       priceLevel: 2,
@@ -69264,8 +69393,8 @@ export const destinations: Destination[] = [
       name: 'הר סדום',
       nameLocal: 'Mount Sodom',
       category: 'nature',
-      lat: 31.84018,
-      lng: 35.67377,
+      lat: 31.0922,
+      lng: 35.3828,
       description: 'הר מלח בקצה הדרומי של הים, ובו מערות ותצפיות. המסלולים חשופים לחלוטין - רק בחורף ובבוקר.',
       durationMin: 150,
       priceLevel: 0,
@@ -69544,8 +69673,8 @@ export const destinations: Destination[] = [
       name: 'קבר בן-גוריון בשדה בוקר',
       nameLocal: 'Ben-Gurion\'s Tomb, Sde Boker',
       category: 'historic',
-      lat: 30.87372,
-      lng: 34.79028,
+      lat: 30.8481,
+      lng: 34.7822,
       description: 'קברם של דוד ופולה בן-גוריון על מצוק מעל נחל צין, עם אחת התצפיות היפות בנגב. כניסה חופשית.',
       durationMin: 60,
       priceLevel: 0,
@@ -69755,8 +69884,8 @@ export const destinations: Destination[] = [
       name: 'תל חצור',
       nameLocal: 'Tel Hazor National Park',
       category: 'historic',
-      lat: 32.58543,
-      lng: 35.18419,
+      lat: 33.01788,
+      lng: 35.56878,
       description: 'העיר הכנענית הגדולה בארץ ואתר מורשת עולמית, עם מערכת מים חצובה עמוקה. ליד ראש פינה.',
       durationMin: 90,
       priceLevel: 1,
@@ -70260,8 +70389,8 @@ export const destinations: Destination[] = [
       name: 'מנהרת הטמפלרים',
       nameLocal: 'Templars Tunnel',
       category: 'historic',
-      lat: 32.91102,
-      lng: 35.23038,
+      lat: 32.92033,
+      lng: 35.06681,
       description: 'מנהרה צלבנית שחיברה את המצודה לנמל, שהתגלתה במקרה ב-1994. הליכה קצרה ומוארת מתחת לעיר.',
       durationMin: 45,
       priceLevel: 1,

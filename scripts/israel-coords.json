@@ -238,11 +238,11 @@
     "label": "פארק (גן לאומי) קומראן"
   },
   "ds-nahal-arugot": {
-    "lat": 31.714222,
-    "lng": 34.984377,
-    "via": "nominatim",
-    "q": "Nahal Arugot Ein Gedi",
-    "label": "נחל עין גדי/נחל ערוגות, נחל עין גדי, שז\"ר, רמת בית שמש א, בית שמש, נפת ירושלים, מחוז ירושלים, 9962175, ישראל"
+    "lat": 31.46173,
+    "lng": 35.39971,
+    "via": "manual",
+    "q": "Wikidata Q1138503",
+    "label": "נחל ערוגות"
   },
   "ds-einot-tzukim": {
     "lat": 31.704322,
@@ -259,11 +259,11 @@
     "label": "قصر اليهود"
   },
   "ds-mount-sodom": {
-    "lat": 31.8401825,
-    "lng": 35.6737661,
-    "via": "photon",
-    "q": "Mount Sodom",
-    "label": "Mount Sodom"
+    "lat": 31.0922,
+    "lng": 35.3828,
+    "via": "manual",
+    "q": "Wikidata Q2670801",
+    "label": "הר סדום"
   },
   "ds-metzoke-dragot": {
     "lat": 31.5914906,
@@ -357,11 +357,11 @@
     "label": "Avdat National Park, 40, מועצה אזורית רמת נגב, נפת באר שבע, מחוז הדרום, ישראל"
   },
   "ram-sde-boker": {
-    "lat": 30.8737206,
-    "lng": 34.7902789,
-    "via": "photon",
-    "q": "Ben-Gurion Tomb Sde Boker",
-    "label": "צריף בן גוריון"
+    "lat": 30.8481,
+    "lng": 34.7822,
+    "via": "manual",
+    "q": "OSM tomb",
+    "label": "קבר בן-גוריון"
   },
   "ram-alpaca": {
     "lat": 30.6107795,
@@ -441,11 +441,11 @@
     "label": "Magdala, 90, מגדל, נפת כנרת, מחוז הצפון, 1427943, ישראל"
   },
   "gal-tel-hazor": {
-    "lat": 32.5854306,
-    "lng": 35.1841863,
-    "via": "photon",
-    "q": "Tel Hazor National Park",
-    "label": "גן לאומי תל מגידו"
+    "lat": 33.01788,
+    "lng": 35.56878,
+    "via": "manual",
+    "q": "OSM way 230115066",
+    "label": "תל חצור"
   },
   "gal-kinneret-beach": {
     "lat": 32.8008444,
@@ -651,11 +651,11 @@
     "label": "גן לאומי בית שערים, אגודת השומרים, מועצה אזורית עמק יזרעאל, נפת יזרעאל, מחוז הצפון, ישראל"
   },
   "acr-ramhal": {
-    "lat": 32.9110173,
-    "lng": 35.2303786,
-    "via": "photon",
-    "q": "Templars Tunnel Acre",
-    "label": ""
+    "lat": 32.92033,
+    "lng": 35.06681,
+    "via": "manual",
+    "q": "Wikidata Q12248757",
+    "label": "מנהרת הטמפלרים"
   },
   "acr-ein-afek": {
     "lat": 32.8456606,

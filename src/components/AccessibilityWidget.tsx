@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   type A11ySettings,
   applyA11y,
@@ -20,6 +21,14 @@ import {
  */
 export default function AccessibilityWidget() {
   const [open, setOpen] = useState(false);
+  /*
+    On a phone the homepage puts the button in the other bottom corner. Its first
+    screen ends inside the trip preview, and in the usual corner the button sat on
+    the first word of the card's title before anybody had scrolled. Hebrew lines
+    end raggedly on that side, so there is nothing under it there. The other pages
+    keep the usual corner: the chat bar reserves its space on that side.
+  */
+  const corner = usePathname() === '/' ? 'end-4 sm:end-auto sm:start-4' : 'start-4';
   /*
     **On a phone the button slides away while the page is read downwards.** It sits
     in the corner where right-aligned Hebrew lines start, so on a 390px screen it
@@ -113,7 +122,7 @@ export default function AccessibilityWidget() {
         // the button does not sit under the home indicator. The rest of the
         // layout reserves this corner through --a11y-corner (globals.css).
         style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
-        className={`fixed start-4 z-[60] flex h-11 w-11 items-center justify-center rounded-full bg-night text-cream shadow-[0_6px_20px_-6px_rgba(36,27,77,0.5)] ring-2 ring-cream transition duration-300 hover:bg-night-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-sunset sm:h-12 sm:w-12 ${
+        className={`fixed ${corner} z-[60] flex h-11 w-11 items-center justify-center rounded-full bg-night text-cream shadow-[0_6px_20px_-6px_rgba(36,27,77,0.5)] ring-2 ring-cream transition duration-300 hover:bg-night-soft focus:outline-none focus-visible:ring-4 focus-visible:ring-sunset sm:h-12 sm:w-12 ${
           tucked && !open ? 'pointer-events-none translate-y-24 opacity-0' : ''
         }`}
       >
@@ -131,7 +140,7 @@ export default function AccessibilityWidget() {
           aria-label="הגדרות נגישות"
           // Sits above the button, which has itself moved up by the safe area.
           style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}
-          className="fixed start-4 z-[60] max-h-[80vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl bg-shell p-4 shadow-[var(--shadow-pop)] ring-1 ring-night/15"
+          className={`fixed ${corner} z-[60] max-h-[80vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl bg-shell p-4 shadow-[var(--shadow-pop)] ring-1 ring-night/15`}
         >
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-bold text-night">הגדרות נגישות</h2>

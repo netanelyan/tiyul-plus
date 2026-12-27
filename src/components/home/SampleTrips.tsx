@@ -6,9 +6,11 @@ import { useTrip } from '@/lib/trip/TripContext';
 import { fetchCities } from '@/lib/trip/cityData';
 import { SAMPLE_TRIPS, buildSampleTrip, type SampleTrip } from '@/lib/trip/sampleTrips';
 import { track as gaTrack } from '@/lib/analytics';
+import TripPreview from '@/components/home/TripPreview';
+import type { SamplePreview } from '@/lib/server/homeSections';
 
 /**
- * The hero's three one-tap sample trips.
+ * The hero's three one-tap sample trips: one shown as a preview, the others as buttons.
  *
  * The hero used to be a promise and an empty text box: a visitor arriving from TikTok
  * or a search had to invent a sentence before seeing anything the product does. These
@@ -24,8 +26,11 @@ import { track as gaTrack } from '@/lib/analytics';
  * component is the 492kB regression this project already fixed once, and doing it in
  * the homepage hero would put it on the one page every visitor loads. The fetch happens
  * on the press, so a visitor who never taps pays nothing at all.
+ *
+ * The preview follows the same rule: the server reads the trip and passes down only the
+ * lines the card prints (the import from `homeSections` is a type, erased at build).
  */
-export default function SampleTrips() {
+export default function SampleTrips({ preview }: { preview: SamplePreview | null }) {
   const trip = useTrip();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -62,18 +67,31 @@ export default function SampleTrips() {
     }
   }
 
+  const previewed = preview && SAMPLE_TRIPS.find((s) => s.key === preview.key);
+  const others = SAMPLE_TRIPS.filter((s) => s !== previewed);
+
   return (
     <div className="mt-6">
       <p className="text-center text-xs font-bold text-night/65">
-        או שפשוט תציצו: לחיצה אחת ויש מסלול מלא עם מפה.
+        ככה נראה מסלול מוכן. לחיצה אחת והוא נפתח עם המפה.
       </p>
+      {preview && previewed && (
+        <div className="mt-2.5">
+          <TripPreview
+            preview={preview}
+            busy={busy === previewed.key}
+            disabled={busy !== null}
+            onOpen={() => void open(previewed)}
+          />
+        </div>
+      )}
       {/*
         One column on a phone: three side-by-side cards at 390px would each be ~120px
         wide, which cannot hold "Athens + Santorini, 7 days" without truncating the one
         thing the button is promising.
       */}
-      <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
-        {SAMPLE_TRIPS.map((s) => (
+      <div className={`mt-2.5 grid gap-2 ${previewed ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+        {others.map((s) => (
           <button
             key={s.key}
             type="button"

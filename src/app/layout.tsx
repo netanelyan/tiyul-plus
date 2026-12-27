@@ -14,45 +14,8 @@ import AccessibilityWidget from '@/components/AccessibilityWidget';
 import Analytics from '@/components/Analytics';
 import CookieConsent from '@/components/CookieConsent';
 import Logo from '@/components/Logo';
-import { Frank_Ruhl_Libre, Heebo } from 'next/font/google';
+import { fontVariables } from './fonts';
 import './globals.css';
-
-/**
- * The site font, self-hosted by Next at build time.
- *
- * It used to be a render-blocking <link> to fonts.googleapis.com plus two
- * preconnects - 118KB over 6 requests from a third origin, before anything
- * could paint. Two things were measured and are gone rather than merely
- * moved: **Yellowtail and Space Grotesk were requested and used nowhere in
- * the codebase**, and Heebo 300 had no callers either (`font-light` appears
- * zero times).
- *
- * What is left is the five weights the site actually uses. Self-hosting also
- * removes an origin the browser had to contact on every visit, which is one
- * fewer third party in the privacy policy rather than only a speed change.
- */
-const heebo = Heebo({
-  // Hebrew first: it is the product's language and the subset that must not
-  // arrive late.
-  subsets: ['hebrew', 'latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  display: 'swap',
-  variable: '--font-heebo',
-});
-
-/**
- * The headline face (2026-12-09): Frank Ruhl Libre, the classic Hebrew book and
- * newspaper serif, for `.display` headings only. The owner asked for the site to
- * look classier and less like an AI template; a serif on the headlines over
- * Heebo for everything else is the one change that does most of that, without
- * touching the layout. Two weights: 500 for large headlines, 700 for small ones.
- */
-const serif = Frank_Ruhl_Libre({
-  subsets: ['hebrew', 'latin'],
-  weight: ['500', '700'],
-  display: 'swap',
-  variable: '--font-serif',
-});
 
 // Applies the saved accessibility settings before the first paint (no flash).
 const A11Y_BOOT = `(function(){try{var s=JSON.parse(localStorage.getItem('tiyul-plus:a11y')||'{}');var el=document.documentElement;if(s.contrast)el.classList.add('a11y-contrast');if(s.grayscale)el.classList.add('a11y-grayscale');if(s.underlineLinks)el.classList.add('a11y-underline-links');if(s.highlightLinks)el.classList.add('a11y-highlight-links');if(s.spacing)el.classList.add('a11y-spacing');if(s.bigCursor)el.classList.add('a11y-cursor');if(s.noMotion)el.classList.add('a11y-no-motion');if(s.fontLevel)el.style.setProperty('--a11y-font-scale',String(1+s.fontLevel*0.12));}catch(e){}})();`;
@@ -170,7 +133,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="he" dir="rtl" className={`${heebo.variable} ${serif.variable}`}>
+    <html lang="he" dir="rtl" className={fontVariables}>
       <head>
         {/* Applies saved accessibility settings before paint - no flash */}
         <script dangerouslySetInnerHTML={{ __html: A11Y_BOOT }} />
