@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { authHeader } from '@/lib/auth/client';
 import { track } from '@/lib/analytics';
 import { requestLogin, takePendingLogin } from '@/components/LoginGate';
 import PanelSection from '@/components/PanelSection';
 import GroupComments from '@/components/group/GroupComments';
 import GroupDates from '@/components/group/GroupDates';
 import GroupRsvp from '@/components/group/GroupRsvp';
+import InviteLink from '@/components/group/InviteLink';
+import ThinkingIndicator from '@/components/ThinkingIndicator';
 import PlaceThumb from '@/components/PlaceThumb';
 import { useGroup, commentsFor } from '@/lib/trip/groupClient';
 import { useTrip } from '@/lib/trip/TripContext';
@@ -38,9 +39,6 @@ export default function TripGroupPanel({
   const auth = useAuth();
   const tripApi = useTrip();
   const [open, setOpen] = useState(false);
-  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newDay, setNewDay] = useState('');
 
@@ -69,35 +67,21 @@ export default function TripGroupPanel({
     return () => clearTimeout(t);
   }, [auth.user]);
 
-  // A link the organizer created earlier survives a reload: the GET hands the
-  // existing code back, so the panel shows it instead of minting a second one.
-  const url =
-    inviteUrl ?? (group.data.code ? `${typeof window === 'undefined' ? '' : window.location.origin}/join/${group.data.code}` : null);
+  const invite = group.data.invite;
 
   async function makeInvite() {
-    setBusy(true);
     setError(null);
-    try {
-      const res = await fetch('/api/group', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
-        body: JSON.stringify({ action: 'invite', tripId: trip.id }),
-      });
-      const data = (await res.json().catch(() => null)) as { code?: string; error?: string } | null;
-      if (data?.code) {
-        track('group_invite_created');
-        setInviteUrl(`${window.location.origin}/join/${data.code}`);
-        void group.reload();
-      } else if (data?.error === 'trip-not-found') {
-        setError('הטיול צריך להיות שמור בחשבון קודם (מתחברים והוא נשמר לבד).');
-      } else {
-        setError('משהו השתבש. נסו שוב עוד רגע.');
-      }
-    } catch {
-      setError('משהו השתבש. נסו שוב עוד רגע.');
-    } finally {
-      setBusy(false);
+    const res = await group.send('invite');
+    if (res.created) track('group_invite_created');
+    if (!res.ok) {
+      setError(
+        res.error === 'trip-not-found'
+          ? 'הטיול צריך להיות שמור בחשבון קודם (מתחברים והוא נשמר לבד).'
+          : 'משהו השתבש. נסו שוב עוד רגע.',
+      );
+      return;
     }
+    void group.reload();
   }
 
   /** A real stop name for a result - a vote with no name is not displayed */
@@ -209,7 +193,12 @@ export default function TripGroupPanel({
 
         {auth.user && (
           <div className="space-y-4">
-            {!url ? (
+            {invite ? (
+              <InviteLink invite={invite} busy={group.busy} onExtend={() => group.send('extend')} />
+            ) : !group.loaded ? (
+              // Not the create button yet: this trip may already have a link
+              <ThinkingIndicator label="רגע" className="text-sm text-night/65" />
+            ) : (
               <>
                 <p className="text-sm font-semibold leading-relaxed text-night/75">
                   קישור אחד למשפחה או לחברים: הם רואים את הטיול (גם אחרי שתערכו אותו),
@@ -217,35 +206,15 @@ export default function TripGroupPanel({
                 </p>
                 <button
                   onClick={() => void makeInvite()}
-                  disabled={busy}
+                  disabled={group.busy}
                   className="rounded-xl bg-sunset px-4 py-2 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-50"
                 >
-                  {busy ? 'רגע…' : 'יצירת קישור הזמנה'}
+                  {group.busy ? 'רגע…' : 'יצירת קישור הזמנה'}
                 </button>
               </>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                <code
-                  className="min-w-0 flex-1 truncate rounded-lg bg-cream px-3 py-2 text-xs text-night/70"
-                  dir="ltr"
-                >
-                  {url}
-                </code>
-                <button
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(url).then(() => {
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 2000);
-                    });
-                  }}
-                  className="rounded-xl bg-sunset px-3.5 py-2 text-xs font-bold text-cream transition hover:bg-sunset-deep"
-                >
-                  {copied ? '✓ הועתק' : 'העתקה'}
-                </button>
-              </div>
             )}
 
-            {url && (
+            {invite && (
               <>
                 {/* Suggestions first: they are the only thing here that is waiting
                     on the organizer, and burying a decision under results is how it
@@ -405,7 +374,7 @@ export default function TripGroupPanel({
                   />
                 </div>
 
-                {members === 0 && (
+                {members === 0 && invite.state !== 'expired' && (
                   <p className="text-xs font-medium text-night/65">
                     עוד לא הצטרף אף אחד. שלחו את הקישור בוואטסאפ.
                   </p>

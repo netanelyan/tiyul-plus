@@ -22,10 +22,13 @@
 
 import { buildSnapshot, enrichSnapshot, type EnrichedSnapshot } from '@/lib/server/tripSnapshot';
 import { findOwnTrip } from '@/lib/server/userTrips';
+import type { InviteStatus } from '@/lib/trip/groupClient';
 import { adminDelete, adminInsert, adminSelect, adminUpdate } from '@/lib/server/supabaseAdmin';
 import { eq, pgQuery, pgSelect } from '@/lib/server/pgrest';
 
 export const INVITE_TTL_DAYS = 30;
+/** From here on the organizer is told the link is about to expire, and offered to extend it. */
+export const INVITE_ENDING_DAYS = 7;
 export const MAX_MEMBERS = 20;
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -50,6 +53,9 @@ export function newInviteCode(): string {
   return `gr${s}`;
 }
 
+/** Codes from before 2026-12-27 are shorter and came from Math.random. */
+export const isStrongCode = (code: string) => code.length >= 2 + CODE_LENGTH;
+
 export const isInviteCode = (code: string) => /^gr[a-z2-9]{8,12}$/.test(code);
 
 export interface InviteRow {
@@ -59,23 +65,96 @@ export interface InviteRow {
   expires_at: string;
   /** Candidate dates the organiser put up for the group to answer (supabase-group-planning.sql) */
   date_options?: string[];
+  /** The row was found through a replaced code: good for existing members only */
+  retired?: true;
 }
 
-/** Create an invite link (or replace the existing one) - organizer only, premium is enforced in the route */
-export async function createInvite(ownerId: string, tripId: string): Promise<InviteRow | null> {
+const newExpiry = () => new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000).toISOString();
+
+/**
+ * Create the trip's invite link - organizer only. A trip that already has one
+ * keeps it, whatever its state: friends hold that link, and `extendInvite` is
+ * the only thing that changes it.
+ */
+export async function createInvite(
+  ownerId: string,
+  tripId: string,
+): Promise<{ invite: InviteRow; created: boolean } | null> {
   const trip = await findOwnTrip(ownerId, tripId);
   if (!trip) return null;
+  const existing = await inviteForTrip(ownerId, tripId);
+  if (existing) return { invite: existing, created: false };
   const row = {
     code: newInviteCode(),
     owner_id: ownerId,
     trip_id: tripId,
     created_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000).toISOString(),
+    expires_at: newExpiry(),
   };
-  // An existing invite for the trip is replaced (unique on owner+trip) - delete then insert
-  await adminDelete('trip_group_invites', pgQuery(eq('owner_id', ownerId), eq('trip_id', tripId)));
+  // Unique on owner+trip: if one appeared meanwhile the insert fails, nothing is overwritten
   const rows = await adminInsert<InviteRow>('trip_group_invites', row);
-  return rows?.[0] ?? null;
+  return rows?.[0] ? { invite: rows[0], created: true } : null;
+}
+
+export type ExtendResult =
+  | { ok: true; invite: InviteRow; replaced: boolean }
+  | { ok: false; error: 'trip-not-found' | 'not-allowed' | 'failed' };
+
+/**
+ * A fresh 30 days from now, on the same code, so every link already sent keeps
+ * working. A code from before the strong ones is replaced instead: the old one
+ * goes to `trip_group_old_codes`, where it still opens the trip for whoever
+ * joined and lets nobody new in.
+ *
+ * The old code is written there BEFORE the invite changes. If that fails (or
+ * supabase-group-old-codes.sql has not run) and the trip has members, nothing
+ * changes - a failed extension is better than friends losing the trip.
+ */
+export async function extendInvite(invite: InviteRow, actorId: string): Promise<ExtendResult> {
+  if (actorId !== invite.owner_id) return { ok: false, error: 'not-allowed' };
+  if (!(await findOwnTrip(invite.owner_id, invite.trip_id))) {
+    return { ok: false, error: 'trip-not-found' };
+  }
+  const replaced = !isStrongCode(invite.code);
+  if (replaced) {
+    const kept = await adminInsert(
+      'trip_group_old_codes',
+      { code: invite.code, owner_id: invite.owner_id, trip_id: invite.trip_id },
+      { ignoreDuplicates: true },
+    );
+    if (!kept && (await hasMembers(invite)) !== false) return { ok: false, error: 'failed' };
+  }
+  // Filtered by the code we read, so of two simultaneous requests only one replaces it
+  const rows = await adminUpdate<InviteRow>(
+    'trip_group_invites',
+    pgQuery(
+      eq('code', invite.code),
+      eq('owner_id', invite.owner_id),
+      eq('trip_id', invite.trip_id),
+    ),
+    { expires_at: newExpiry(), ...(replaced ? { code: newInviteCode() } : {}) },
+  );
+  return rows?.[0] ? { ok: true, invite: rows[0], replaced } : { ok: false, error: 'failed' };
+}
+
+/** Null when the database did not answer, which is not the same as "nobody joined". */
+async function hasMembers(invite: InviteRow): Promise<boolean | null> {
+  const rows = await adminSelect<{ member_id: string }>(
+    'trip_group_members',
+    pgQuery(eq('owner_id', invite.owner_id), eq('trip_id', invite.trip_id), pgSelect(['member_id'])),
+  );
+  return rows && rows.length > 0;
+}
+
+/** The link's state for the organizer's panel, decided by the server's clock. */
+export function inviteStatus(invite: InviteRow): InviteStatus {
+  const left = Date.parse(invite.expires_at) - Date.now();
+  return {
+    code: invite.code,
+    expiresAt: invite.expires_at,
+    state: left < 0 ? 'expired' : left < INVITE_ENDING_DAYS * 86_400_000 ? 'ending' : 'active',
+    extendReplaces: !isStrongCode(invite.code),
+  };
 }
 
 export async function findInvite(code: string): Promise<InviteRow | null> {
@@ -84,10 +163,21 @@ export async function findInvite(code: string): Promise<InviteRow | null> {
     'trip_group_invites',
     pgQuery(eq('code', code), pgSelect(['code', 'owner_id', 'trip_id', 'expires_at', 'date_options'])),
   );
-  return rows?.[0] ?? null;
+  if (rows?.[0]) return rows[0];
+  // A strong code is never replaced, so only an old one can be on the replaced list
+  if (!rows || isStrongCode(code)) return null;
+  const old = await adminSelect<{ owner_id: string; trip_id: string }>(
+    'trip_group_old_codes',
+    pgQuery(eq('code', code), pgSelect(['owner_id', 'trip_id'])),
+  );
+  if (!old?.[0]) return null;
+  const current = await inviteForTrip(old[0].owner_id, old[0].trip_id);
+  return current ? { ...current, retired: true } : null;
 }
 
-export const isInviteExpired = (invite: InviteRow) => Date.parse(invite.expires_at) < Date.now();
+/** A replaced code counts as expired: members pass their own check before this one. */
+export const isInviteExpired = (invite: InviteRow) =>
+  invite.retired === true || Date.parse(invite.expires_at) < Date.now();
 
 export const isGroupFull = async (invite: InviteRow) =>
   (await memberCount(invite.owner_id, invite.trip_id)) >= MAX_MEMBERS;
