@@ -207,8 +207,8 @@ export default function PremiumClient() {
           התכנון חינם. משלמים רק על מה שבאמת צריך.
         </h1>
         <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-night/70">
-          כל התכנון חינם, בלי כרטיס אשראי. משלמים רק כדי לתכנן ביחד עם מי שנוסע איתכם, או כדי לבדוק
-          את הטיול לפני היציאה.
+          כל התכנון חינם, גם ביחד עם מי שנוסע איתכם. משלמים רק אם רוצים בדיקה לפני הנסיעה,
+          מכסות גבוהות או סוכן שזמין גם כשהאתר עמוס.
         </p>
         {/*
           Stated once, here, where every price on the page is still ahead of
@@ -232,8 +232,8 @@ export default function PremiumClient() {
         {[
           {
             href: '#plan-premium',
-            emoji: '🤝',
-            title: 'מתכננים עם עוד אנשים',
+            emoji: '🛫',
+            title: 'טיול אחד עם הבדיקה כלולה',
             price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ לטיול`,
             who: 'כרטיס טיול, הכי מתאים לרוב האנשים',
             highlight: true,
@@ -241,9 +241,9 @@ export default function PremiumClient() {
           {
             href: '#plan-free',
             emoji: '🧭',
-            title: 'מתכננים לבד',
+            title: 'מתכננים לבד או עם חברים',
             price: 'חינם',
-            who: 'הסוכן, המפה והמסלול, בלי לשלם כלום',
+            who: 'הסוכן, המפה, המסלול והטיול המשותף',
           },
           {
             href: '#plan-pro',
