@@ -3,8 +3,9 @@
  *
  * ## The permission model: the code IS the permission
  *
- * The invite code is a capability: whoever holds it and is signed in can join
- * and see the trip. There is no "invitees" list by email - this is
+ * The invite code is a capability: whoever holds it can see the trip's outline
+ * (`invitePreview.ts`, an explicit list of fields), and whoever is also signed in
+ * can join and see the rest. There is no "invitees" list by email - this is
  * deliberately the same simplicity as a share link, only with identity (a
  * real member_id from GoTrue) so that voting is one per person. A 30-day
  * expiry limits the exposure window of a leaked code; members who already
@@ -28,10 +29,25 @@ export const INVITE_TTL_DAYS = 30;
 export const MAX_MEMBERS = 20;
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+/** The most random characters `isInviteCode` accepts. */
+const CODE_LENGTH = 12;
+
+/**
+ * 12 characters out of 31 is about 59 bits. From the system's random source and
+ * not Math.random, whose next values can be worked out from earlier ones: the
+ * code alone opens the preview, so one organizer must not be able to predict
+ * another's. Bytes past the last full multiple of 31 are redrawn, so every
+ * letter is equally likely.
+ */
 export function newInviteCode(): string {
-  let s = 'gr';
-  for (let i = 0; i < 10; i++) s += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
-  return s;
+  const limit = 256 - (256 % ALPHABET.length);
+  let s = '';
+  while (s.length < CODE_LENGTH) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(CODE_LENGTH))) {
+      if (byte < limit && s.length < CODE_LENGTH) s += ALPHABET[byte % ALPHABET.length];
+    }
+  }
+  return `gr${s}`;
 }
 
 export const isInviteCode = (code: string) => /^gr[a-z2-9]{8,12}$/.test(code);
@@ -71,12 +87,16 @@ export async function findInvite(code: string): Promise<InviteRow | null> {
   return rows?.[0] ?? null;
 }
 
+export const isInviteExpired = (invite: InviteRow) => Date.parse(invite.expires_at) < Date.now();
+
+export const isGroupFull = async (invite: InviteRow) =>
+  (await memberCount(invite.owner_id, invite.trip_id)) >= MAX_MEMBERS;
+
 export type JoinResult = 'joined' | 'already' | 'expired' | 'full' | 'not-found' | 'error';
 
 export async function joinGroup(code: string, memberId: string): Promise<JoinResult> {
   const invite = await findInvite(code);
   if (!invite) return 'not-found';
-  if (Date.parse(invite.expires_at) < Date.now()) return 'expired';
   // The organizer themselves is not a "member" - they already see everything on the trip screen
   if (invite.owner_id === memberId) return 'already';
 
@@ -86,6 +106,8 @@ export async function joinGroup(code: string, memberId: string): Promise<JoinRes
   );
   if (!members) return 'error';
   if (members.some((m) => m.member_id === memberId)) return 'already';
+  // After the membership check: whoever already joined stays in when the link expires
+  if (isInviteExpired(invite)) return 'expired';
   if (members.length >= MAX_MEMBERS) return 'full';
 
   const rows = await adminInsert(
@@ -93,7 +115,9 @@ export async function joinGroup(code: string, memberId: string): Promise<JoinRes
     { owner_id: invite.owner_id, trip_id: invite.trip_id, member_id: memberId },
     { ignoreDuplicates: true },
   );
-  return rows ? 'joined' : 'error';
+  if (!rows) return 'error';
+  // A duplicate is not returned: a second request for the same person got here first
+  return rows.length > 0 ? 'joined' : 'already';
 }
 
 export async function isMember(code: string, memberId: string): Promise<InviteRow | null> {
