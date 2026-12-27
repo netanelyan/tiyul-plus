@@ -8,7 +8,8 @@ import test from 'node:test';
 import { destinations } from '@/data/destinations';
 import { buildGroundingDetail } from '@/lib/server/grounding';
 import { executeAgentTool, sanitizeClientTrip, serializeTripForModel } from './agent';
-import { dayChoice, optionNote, placesForOption, withOptionNote } from './dayOptions';
+import { settleAnswer } from '@/lib/server/draftAnswer';
+import { dayChoice, mixesOptions, optionNote, placesForOption, withOptionNote } from './dayOptions';
 import { fullRouteTrip } from './generate';
 import { encodeTripShare } from './share';
 import { decodeTripShare } from '@/lib/server/shareDecode';
@@ -140,4 +141,25 @@ test('share and the agent carry the chosen option alone, and the agent can switc
   const seen = JSON.parse(serializeTripForModel(next)).days[index];
   assert.equal(seen.notes, girona.notes);
   assert.ok(!JSON.stringify(seen).includes(montserrat.placeIds[0]));
+});
+
+test('an answer under a draft never puts two options on one day, and the picker still knows the choice', () => {
+  const answers = ['אוכל טוב', 'היסטוריה ואמנות', 'טבע ונופים', 'יותר עמוס', 'יותר רגוע', 'משפחה עם ילדים', 'עוד יומיים', 'יום פחות'];
+  for (const dest of new Set(optionDays.map((o) => o.dest))) {
+    const trip = fullRouteTrip(dest);
+    for (const answer of answers) {
+      const after = settleAnswer(trip, null, [
+        { role: 'user', content: 'טיול' },
+        { role: 'assistant', content: 'מה תרצו?' },
+        { role: 'user', content: answer },
+      ]);
+      after.days.forEach((d, i) => {
+        d.placeIds.forEach((id, k) => {
+          assert.ok(!mixesOptions(dest, d.placeIds.slice(0, k), id), `${dest.slug} ${answer} day ${i + 1}`);
+        });
+        const choice = dayChoice(d, dest);
+        if (choice && d.placeIds.length > 0) assert.ok(choice.chosen >= 0, `${dest.slug} ${answer} day ${i + 1}`);
+      });
+    }
+  }
 });

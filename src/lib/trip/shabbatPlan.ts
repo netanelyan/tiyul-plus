@@ -88,7 +88,7 @@ export interface WalkDistance {
  * Jewish community, and - far more universally - whose whole point requires a
  * transaction. Deliberately not a claim about any specific venue.
  */
-const LIKELY_SHUT: ReadonlySet<Place['category']> = new Set([
+export const LIKELY_SHUT: ReadonlySet<Place['category']> = new Set([
   'museum',
   'shopping',
   'market',

@@ -1,6 +1,7 @@
 import { destinations } from '@/data/destinations';
 import { canonical } from '@/lib/seo/site';
 import { getPublicTrip } from '@/lib/server/publicTrips';
+import { tripNotices } from '@/lib/server/travelNotice';
 import { monthLabel } from '@/lib/trip/publicTrip';
 import { sharePreview } from '@/lib/trip/sharePreview';
 import { daysHe } from '@/lib/duration';
@@ -82,6 +83,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
 
   const meta = `${daysHe(record.snapshot.days.length)} · ${record.stopCount} עצירות${month ? ` · ${month}` : ''}`;
 
+  const notices = tripNotices(record.snapshot.days.map((d) => d.citySlug))
+    .map((n) => `<p class="notice">${esc(n)}</p>`)
+    .join('');
+
   const html =
     `<!doctype html><html lang="he" dir="rtl"><head>` +
     `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
@@ -97,6 +102,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
       h1{margin:.15rem 0 0;font-size:1.15rem;line-height:1.3}
       .kicker{margin:0;font-size:.7rem;font-weight:700;color:#e8482f}
       .meta{margin:.35rem 0 0;font-size:.78rem;font-weight:600;opacity:.72}
+      .notice{margin:10px 0 0;padding:10px;border:1px solid rgba(232,72,47,.45);border-radius:12px;font-size:.78rem;line-height:1.55}
       ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
       .day{background:#fffdf8;border:1px solid rgba(36,27,77,.1);border-radius:12px;padding:10px}
       .dayTitle{margin:0;font-size:.85rem;font-weight:700}
@@ -107,6 +113,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
     </style></head><body>` +
     `<div class="card"><p class="kicker">מסלול בטיול+</p>` +
     `<h1>${esc(preview.title)}</h1><p class="meta">${esc(meta)}</p></div>` +
+    notices +
     `<ol>${dayRows}</ol>` +
     /*
       target="_top" is the one navigation rule an embed must get right: without it

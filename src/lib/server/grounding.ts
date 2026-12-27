@@ -589,7 +589,9 @@ function cityDetail(d: Destination, kosherOk: boolean) {
     // the city's kashrut overview, so it goes down along with the entries
     // themselves; the other fields are unrelated and stay.
     // (JSON.stringify omits undefined, so the field is simply not sent)
-    practical: kosherOk ? d.practical : { ...d.practical, kosherOverview: undefined },
+    // `flights` stays out: it names direct routes with no source and no date, and the
+    // agent repeated them to people as today's timetable.
+    practical: { ...d.practical, flights: undefined, ...(kosherOk ? {} : { kosherOverview: undefined }) },
     // The curated itinerary refers to place ids; without this filter a
     // kosher id would reach the model through the itinerary's back door.
     // A day with options goes down as `chooseOne`, never as one list of stops.

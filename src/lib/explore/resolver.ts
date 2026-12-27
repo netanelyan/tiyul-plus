@@ -17,6 +17,7 @@ import type { Place, PlaceCategory } from '@/lib/types';
 
 const HE_API = process.env.EXPLORE_WIKI_HE ?? 'https://he.wikipedia.org/w/api.php';
 const EN_API = process.env.EXPLORE_WIKI_EN ?? 'https://en.wikipedia.org/w/api.php';
+const WIKIDATA_API = process.env.EXPLORE_WIKIDATA ?? 'https://www.wikidata.org/w/api.php';
 const UA = 'tiyul-plus/1.0 (travel planner; contact via site)';
 
 export interface ExploredDestination {
@@ -29,6 +30,8 @@ export interface ExploredDestination {
   summary: string;
   wikiUrl: string;
   places: Place[];
+  /** ISO codes of the country it is in; empty when neither source said */
+  countryCodes: string[];
   /** The radius actually scanned, in km - 10 for a city, more when there is a car */
   rangeKm: number;
   source: 'wikipedia';
@@ -49,10 +52,12 @@ interface WikiPage {
   title: string;
   extract?: string;
   length?: number;
-  coordinates?: { lat: number; lon: number }[];
+  coordinates?: { lat: number; lon: number; country?: string }[];
   thumbnail?: { source: string };
-  pageprops?: { disambiguation?: string };
+  pageprops?: { disambiguation?: string; wikibase_item?: string };
   fullurl?: string;
+  redirects?: { title: string }[];
+  langlinks?: { '*'?: string; title?: string }[];
 }
 
 async function wiki(api: string, params: Record<string, string>): Promise<unknown> {
@@ -77,6 +82,32 @@ function guessCategory(title: string, extract: string): PlaceCategory {
   return 'attraction';
 }
 
+const titleWords = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f\u0591-\u05c7'"׳״`]/g, '')
+    .replace(/\(.*?\)/g, ' ')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * Is this article about the place that was asked for?
+ *
+ * The search returns whatever mentions the words, and the first result with coordinates
+ * used to be taken as the answer: an invented name came back as some real town whose
+ * article happened to mention it, with twelve sights around it. The name has to be the
+ * article's own - its title, a redirect to it, or its title in the other language. More
+ * words in the question are fine ("Kyiv Ukraine"), more words in the title are not.
+ */
+export function isAbout(query: string, names: string[]): boolean {
+  const asked = titleWords(query);
+  return names.some((n) => {
+    const words = titleWords(n);
+    return words.join('').length >= 2 && words.every((w) => asked.includes(w));
+  });
+}
+
 async function findCityPage(query: string): Promise<{ api: string; page: WikiPage } | null> {
   for (const api of [HE_API, EN_API]) {
     try {
@@ -85,24 +116,67 @@ async function findCityPage(query: string): Promise<{ api: string; page: WikiPag
         generator: 'search',
         gsrsearch: query,
         gsrlimit: '3',
-        prop: 'coordinates|extracts|info|pageprops',
+        prop: 'coordinates|extracts|info|pageprops|redirects|langlinks',
+        rdlimit: 'max',
+        lllang: api === HE_API ? 'en' : 'he',
+        lllimit: 'max',
         exintro: '1',
         explaintext: '1',
         exsentences: '2',
         inprop: 'url',
         colimit: '1',
+        coprop: 'country',
       })) as { query?: { pages?: Record<string, WikiPage> } };
       const pages = Object.values(data.query?.pages ?? {});
       // The first page with coordinates that is not a disambiguation page = the city
       const city = pages
         .sort((a, b) => (b.length ?? 0) - (a.length ?? 0))
-        .find((p) => p.coordinates?.[0] && p.pageprops?.disambiguation === undefined);
+        .find(
+          (p) =>
+            p.coordinates?.[0] &&
+            p.pageprops?.disambiguation === undefined &&
+            isAbout(query, [
+              p.title,
+              ...(p.redirects ?? []).map((r) => r.title),
+              ...(p.langlinks ?? []).map((l) => l['*'] ?? l.title ?? ''),
+            ]),
+        );
       if (city) return { api, page: city };
     } catch {
       /* move on to the next wiki */
     }
   }
   return null;
+}
+
+interface Claims {
+  claims?: Record<string, { rank: string; mainsnak?: { datavalue?: { value?: { id?: string } | string } } }[]>;
+}
+
+/**
+ * Which country is this place in? A travel warning hangs on the answer, so it is not
+ * guessed from the prose: "near the Turkish coast" is Rhodes. The article's coordinates
+ * often carry the code; when they do not, the place's Wikidata record does.
+ */
+async function countryCodesOf(page: WikiPage): Promise<string[]> {
+  const direct = page.coordinates?.[0]?.country;
+  if (direct) return [direct.toUpperCase()];
+  const item = page.pageprops?.wikibase_item;
+  if (!item) return [];
+  const claim = async (entity: string, property: string) => {
+    const data = (await wiki(WIKIDATA_API, { action: 'wbgetclaims', entity, property })) as Claims;
+    const all = data.claims?.[property] ?? [];
+    // The current country is marked as preferred when former ones are listed too
+    const best = all.some((c) => c.rank === 'preferred') ? all.filter((c) => c.rank === 'preferred') : all;
+    return best.flatMap((c) => c.mainsnak?.datavalue?.value ?? []);
+  };
+  try {
+    const owners = (await claim(item, 'P17')).flatMap((v) => (typeof v === 'string' ? [] : (v.id ?? [])));
+    const codes = await Promise.all(owners.slice(0, 3).map((id) => claim(id, 'P297')));
+    return codes.flat().flatMap((v) => (typeof v === 'string' ? v.toUpperCase() : []));
+  } catch {
+    return [];
+  }
 }
 
 /** Straight-line distance in km (haversine) - for honest labeling of "how far from the city center" */
@@ -186,6 +260,8 @@ export async function exploreDestination(
   const { lat, lon: lng } = city.coordinates![0];
   const rangeKm = scopeRangeKm(scope);
 
+  const country = countryCodesOf(city);
+
   // Sites near the city center (and within driving range, if an area was requested)
   const centers = searchCenters(lat, lng, rangeKm);
   const pages = await Promise.all(
@@ -259,6 +335,7 @@ export async function exploreDestination(
     lng,
     summary: city.extract ?? '',
     wikiUrl: city.fullurl ?? '',
+    countryCodes: await country,
     places,
     rangeKm,
     source: 'wikipedia',

@@ -13,11 +13,13 @@ import { fetchCities } from '@/lib/trip/cityData';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import ResumeTrips from '@/components/ResumeTrips';
 import Flag from '@/components/Flag';
+import TravelNotices from '@/components/TravelNotices';
 import TripWorkspace from '@/components/TripWorkspace';
 import CityCombobox from '@/components/CityCombobox';
 import { buildCityOptionsFromSummaries } from '@/lib/citySearch';
 import { authHeader } from '@/lib/auth/client';
 import { PARTY_LABELS } from '@/lib/trip/label';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /**
  * Keeps the open trip in the URL, so a refresh returns to it - the same contract
@@ -38,11 +40,14 @@ function writeTripParam(id: string | null) {
 export default function PlannerClient({
   summaries,
   shorterDays,
+  notices,
   initialSlug,
 }: {
   summaries: DestinationSummary[];
   /** Ready-made routes with fewer days when kosher is off, by destination */
   shorterDays: Record<string, number>;
+  /** Travel warnings by destination, shown as soon as one is chosen */
+  notices: Record<string, string>;
   initialSlug: string;
 }) {
   const trip = useTrip();
@@ -99,6 +104,7 @@ export default function PlannerClient({
       <Onboarding
         summaries={summaries}
         shorterDays={shorterDays}
+        notices={notices}
         initialSlug={initialSlug}
         onDone={(ack) => {
           setAiAck(ack ?? null);
@@ -144,6 +150,7 @@ type Party = 'couple' | 'family' | 'friends' | 'solo';
 function Onboarding({
   summaries,
   shorterDays,
+  notices,
   initialSlug,
   onDone,
   onCancel,
@@ -151,6 +158,8 @@ function Onboarding({
   summaries: DestinationSummary[];
   /** Ready-made routes with fewer days when kosher is off, by destination */
   shorterDays: Record<string, number>;
+  /** Travel warnings by destination, shown as soon as one is chosen */
+  notices: Record<string, string>;
   initialSlug: string;
   onDone: (ack?: string | null) => void;
   onCancel?: () => void;
@@ -197,6 +206,8 @@ function Onboarding({
 
   async function generate() {
     if (!canGenerate) return;
+    const severe = severeAmong(prefs.citySlugs);
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     trackStep('trip_started');
     setLoading(true);
     setError(null);
@@ -210,7 +221,12 @@ function Onboarding({
           ...clientIdHeader(),
           ...(await authHeader()),
         },
-        body: JSON.stringify({ prefs, party, notes: notes.trim() }),
+        body: JSON.stringify({
+          prefs,
+          party,
+          notes: notes.trim(),
+          ...(severe.length > 0 ? { warningConfirmed: true } : {}),
+        }),
       });
       const data = (await res.json()) as {
         trip?: Trip;
@@ -260,6 +276,11 @@ function Onboarding({
               onToggle={toggleCity}
             />
           </div>
+          <TravelNotices
+            live
+            className="mt-3"
+            notices={[...new Set(prefs.citySlugs.flatMap((s) => notices[s] ?? []))]}
+          />
           {prefs.citySlugs.length > 1 && (
             <div className="mt-2 text-xs font-medium text-night/65">
               טיול רב-עירוני: {prefs.citySlugs.length} ערים, הימים יתחלקו ביניהן
@@ -420,6 +441,8 @@ function Onboarding({
             <button
               key={d.slug}
               onClick={async () => {
+                const severe = severeAmong([d.slug]);
+                if (severe.length > 0 && !(await confirmSevere(severe))) return;
                 // Kashrut comes from the toggle chosen above - with no choice there are no kosher places
                 const [full] = await fetchCities([d.slug]);
                 if (!full) return;

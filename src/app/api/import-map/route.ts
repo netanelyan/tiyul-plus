@@ -7,6 +7,7 @@ import {
   parseKml,
   resolveShortLink,
 } from '@/lib/import/mymaps';
+import { importWarnings } from '@/lib/server/severeMap';
 import { checkLimit } from '@/lib/server/limits';
 import { resolveCaller } from '@/lib/server/identity';
 import { PLAN_LIMITS, periodMsFor } from '@/lib/plans';
@@ -75,8 +76,10 @@ export async function POST(request: Request) {
   }
 
   const destination = kmlToDestination(parsed, mid);
+  const warnings = importWarnings(destination.places);
   return NextResponse.json({
     destination,
     truncated: parsed.truncated,
+    ...(warnings.length > 0 ? { warnings } : {}),
   });
 }

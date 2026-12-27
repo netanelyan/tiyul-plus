@@ -8,6 +8,7 @@ import BuiltWithTiyul from '@/components/BuiltWithTiyul';
 import { authHeader } from '@/lib/auth/client';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import JoinSkeleton from './JoinSkeleton';
+import TravelNotices from '@/components/TravelNotices';
 import { InvitePreviewView, InviteProblemView } from './InvitePreviewView';
 import { ZoomablePhoto } from '@/components/PhotoLightbox';
 import GroupComments from '@/components/group/GroupComments';
@@ -355,6 +356,8 @@ export default function JoinClient({ code }: { code: string }) {
           {trip.days.length} ימים · הצביעו, כתבו למה, והציעו מקומות משלכם
         </p>
       </header>
+
+      <TravelNotices notices={trip.notices ?? []} className="mt-5" />
 
       {/* Who is coming and which days work - the two things a group settles before
           it argues about stops. They share one card so the screen opens with one

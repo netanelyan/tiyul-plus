@@ -19,10 +19,27 @@ import {
   type ChatMessage,
 } from '@/lib/server/chatMessages';
 import {
-  agentAlreadyAsked,
-  conversationStatesBrief,
-  conversationStatesLength,
-} from '@/lib/server/tripBrief';
+  DESTINATION_GATE_MESSAGE,
+  DRAFT_ANSWER_FREE,
+  DRAFT_ANSWER_INSTRUCTION,
+  DRAFT_RESULT_NOTE,
+  FREE_CHAT_INSTRUCTION,
+  answersDraft,
+  asksForMore,
+  conversationPlaces,
+  asksForTrip,
+  asksOnly,
+  destinationGiven,
+  draftDecision,
+  draftFollowUp,
+  lengthNote,
+  draftSummary,
+  firstDraftBlock,
+  statedBrief,
+  tidyDraft,
+  wantsDraft,
+  wantsRelaxed,
+} from '@/lib/server/firstDraft';
 import {
   buildLightGrounding,
   buildExploredGrounding,
@@ -61,7 +78,21 @@ import type { Destination, ReplyPhoto } from '@/lib/types';
 import { photoCardsForReply } from '@/lib/server/replyPhotos';
 import { interestsOfConversation } from '@/lib/interests';
 import { exploreDestination, type ExploreScope } from '@/lib/explore/resolver';
-import { exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
+import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
+import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
+import { isPlainAnswer } from '@/lib/server/plainText';
+import { statesTripLength } from '@/lib/server/tripBrief';
+import { answerSummary, buttonWorks, datesFollow, draftFromCatalog, freeAnswerReply, salvagePlan, settleAnswer } from '@/lib/server/draftAnswer';
+import { severeAmong } from '@/lib/severeWarnings';
+import {
+  confirmedInstruction,
+  confirmedSevere,
+  justConfirmed,
+  safeAlternatives,
+  severeNamed,
+  severeQuestion,
+  wantsOtherPlace,
+} from '@/lib/server/severeGate';
 import { checkLimit, peekUsed, aiUnitsUsedToday, recordAiUnits } from '@/lib/server/limits';
 import {
   IP_BACKSTOP_MULTIPLE,
@@ -267,7 +298,7 @@ const OUTPUT_DISCIPLINE = `OUTPUT DISCIPLINE - re-read this before every reply, 
 2. NO LISTS OF PLACES OR DESTINATIONS. Asked what you cover: the real counts from the index, then at most four or five example cities in ONE line, then ask where they want to go. Never a breakdown by continent or region, never bullets of city names, never a second or third line of them. This is the single most common way your answer becomes unreadable.
 3. NEVER RE-WRITE THE PLAN. If a tool changed the trip this turn, the panel already shows every day and stop. One sentence about what changed. No day list, no **יום N** lines.
 4. NO CLOSING OFFER. Don't end with "אם תרצו, אשמח..." or a menu of what else you could do. The user knows they can ask. Stop at the answer.
-5. EVERY CLOSED-SET QUESTION GETS BUTTONS. If your reply ends with a question that has a short, nameable set of likely answers - how many days, which city, yes/no, pick one of a few options you just listed - call suggest_quick_replies with those exact options as short Hebrew chips, in the SAME turn. This is not optional and not just for one scenario: an open-ended question ("מה דעתך על המסלול?") stays free text, but a question you could answer yourself with a short list doesn't get left as typing-only.`;
+5. EVERY CLOSED-SET QUESTION GETS BUTTONS. If your reply ends with a question that has a short, nameable set of likely answers - how many days, which city, yes/no, pick one of a few options you just listed - call suggest_quick_replies with those exact options as short Hebrew chips, in the SAME turn. The one exception is a first draft you just built: there the app adds the question and its buttons itself, so you ask nothing. This is not optional and not just for one scenario: an open-ended question ("מה דעתך על המסלול?") stays free text, but a question you could answer yourself with a short list doesn't get left as typing-only.`;
 
 
 /** Real progress text based on the tool running right now - not rotating dummy messages */
@@ -434,9 +465,12 @@ const LIGHT_PREFIX: SystemBlock[] = [
   { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
 ];
 
+/** Tools whose results need no words from the model on a first build */
+const PLAIN_DRAFT_TOOLS = new Set(['create_trip_full', 'set_preferences', 'set_trip_dates', 'suggest_quick_replies']);
+
 /** Kosher toggle from the UI before any trip exists: passed to the agent quietly in the server context */
 const KOSHER_TOGGLE_NOTE =
-  '\n\nUI PREFERENCE TOGGLE: the user switched ON "אוכל כשר" in the interface before any trip exists. Treat kosher=true from your first plan (include a kosher-food place per day where the city has one, with the usual verify-before-visiting reminder), and call set_preferences {kosher: true} immediately after creating a trip. Never ask about it.';
+  '\n\nUI PREFERENCE TOGGLE: the user switched ON "אוכל כשר" in the interface before any trip exists. Treat kosher=true from your first plan (include a kosher-food place per day where the city has one, with the usual verify-before-visiting reminder). The app stores the preference on the new trip itself, so do not call set_preferences for it. Never ask about it.';
 
 interface AgentCall {
   model: string;
@@ -621,6 +655,9 @@ async function runClaudeTurn(
   return { blocks, stopReason, text, usage, model };
 }
 
+/** The visitor closed the page, so no further call is worth paying for */
+class ClientGone extends Error {}
+
 /** The agent loop: model calls <-> tool execution on a copy of the trip, until a text reply */
 async function runAgent(
   messages: ChatMessage[],
@@ -630,6 +667,10 @@ async function runAgent(
   explored: Destination[],
   meter: { units: number; usd: number },
   caller: Caller,
+  /** The message came from /ask, where a trip is built only on request */
+  freeChat: boolean,
+  /** The browser is no longer listening */
+  isGone: () => boolean,
 ): Promise<void> {
   let working = clientTrip;
   /**
@@ -740,8 +781,8 @@ async function runAgent(
       lastUser,
     );
   /*
-    Accepting the offer to build a trip (see SYSTEM_PROMPT, "CREATING THE FIRST
-    TRIP NEEDS A CLEAR YES"): a message that is **entirely** a short
+    Accepting the offer to build a trip (see SYSTEM_PROMPT, "THE FIRST TRIP: DRAFT
+    FIRST, ASK AFTER"): a message that is **entirely** a short
     confirmation - the recommended chip ("yes, build it for me") already matches
     hasVerbIntent via its verb, and this is here for a free-form "yes" the
     traveller typed themselves. `^...$` on purpose: "yes but tell me also
@@ -769,47 +810,42 @@ async function runAgent(
   const editIntent = buildAskIntent || mentionsDaysAndDest;
 
   /*
-    ---------- The length gate ----------
+    ---------- The first draft ----------
 
-    Netanel: asked for a trip without saying how long, and got four days.
-    Nobody chose four. A length is not a detail to fill in with a sensible
-    default - it decides how many cities fit and how the days split - so a
-    guessed one is an invented fact, the same species as an invented price.
+    Until 2026-12-27 two gates here refused to build before the traveller had said
+    how long and who (the owner's decision of 2026-08-18, since reversed). Now a
+    first message that names a destination is built at once, on defaults computed in
+    `firstDraft.ts`, and the assumptions and one question go under the answer.
 
-    The prompt now says to ask. This is the half that does not rely on the
-    model reading it: with no length anywhere in the conversation,
-    `create_trip*` FAILS at dispatch and hands back an instruction to ask.
-    Same shape as the kashrut guard and the city gate - a tool call that does
-    not run cannot produce a made-up trip.
-
-    Three ways a length counts as known, and none of them is the model's own
-    suggestion: the traveller said it (user messages only), the trip carries
-    real dates, or a trip with days already exists - which is every edit, so
-    this gate touches new trips only.
+    What is still refused is a trip to a place nobody mentioned - see
+    `destinationGiven`, checked where the tool runs.
   */
-  const lengthKnown =
-    (working?.days.length ?? 0) > 0 ||
-    Boolean(working?.startDate && working?.endDate) ||
-    conversationStatesLength(messages);
+  const firstBuild = (working?.days.length ?? 0) === 0;
+  /** A draft is expected this turn: a place was named, and this is not a question about it */
+  const onlyTalking = freeChat && firstBuild && !asksForTrip(messages);
+  /** `order`: the server is sure of the place. `model`: it only saw names, and the model reads the sentence. */
+  const decision = firstBuild && !onlyTalking && wantsDraft(messages) ? draftDecision(messages) : 'none';
+  const draftExpected = decision !== 'none';
+  let draftBuilt = false;
 
   /*
-    The second half of the same instruction: "even if I ask him to do a trip,
-    he should not assume, but ask for personality". A length alone is not a
-    brief - a family with small children and two friends in their twenties get
-    genuinely different itineraries out of the same six days in Vienna.
-
-    Unlike the length this one has a way out, because a traveller is allowed
-    not to care: it fires only on a FIRST build where the agent has not yet
-    asked anything (`agentAlreadyAsked`). So it costs exactly one question, and
-    a "never mind, just build it" then builds - what it prevents is an itinerary
-    shaped around an assumption about the people that nobody ever said aloud.
+    Level 4 places wait for a tap, when the owner's switch is on (lib/severeWarnings.ts).
+    A place the visitor named is asked about before any model call; one the model picks is
+    stopped where the tool runs.
   */
-  const briefKnown =
-    (working?.days.length ?? 0) > 0 ||
-    Boolean(working?.preferences?.party) ||
-    (working?.preferences?.interests?.length ?? 0) > 0 ||
-    conversationStatesBrief(messages) ||
-    agentAlreadyAsked(messages);
+  const confirmed = confirmedSevere(messages);
+  if (wantsOtherPlace(messages)) {
+    send({ type: 'text', text: 'לאן תרצו לטוס במקום?' });
+    send({ type: 'quickReplies', replies: safeAlternatives() });
+    return;
+  }
+  const severeFirst = decision === 'order' ? severeNamed(conversationPlaces(messages), confirmed) : [];
+  if (severeFirst.length > 0) {
+    const question = severeQuestion(severeFirst);
+    send({ type: 'text', text: question.text });
+    send({ type: 'quickReplies', replies: question.replies });
+    return;
+  }
 
   /*
     ---------- Live lookups: hours / admission price / existence ----------
@@ -913,6 +949,10 @@ async function runAgent(
   const route = routingOn
     ? classifyTurn(lastUser, clientTrip, Boolean(lastMsg?.image))
     : { light: false, reason: 'ניתוב כבוי' };
+  /** The reply to the question under the draft: it changes that trip, never opens another */
+  const draftAnswer = !route.light && answersDraft(messages, clientTrip);
+  /** Every word of it is one the server knows, so the server can guarantee the result by itself */
+  const plainAnswer = draftAnswer && isPlainAnswer(lastUser, statesTripLength(lastUser));
 
   /*
     ---------- Two decisions the server computes, not the model ----------
@@ -926,10 +966,15 @@ async function runAgent(
        trip instead of standing a second one beside it. See `correction.ts`.
   */
   const nameVerdicts = resolveMessage(lastUser);
+  // The hint is for the model only; a sentence that repeats it is cut (priceGuard.ts)
+  guardAllow.hintNames = nameVerdicts.flatMap((v) => v.kind === 'one' ? v.options.map((o) => o.label) : []);
   const correction = detectCorrection(messages, clientTrip);
   const serverVerdicts = [
     verdictBlock(nameVerdicts),
     correction.correction ? CORRECTION_INSTRUCTION : '',
+    onlyTalking ? FREE_CHAT_INSTRUCTION : firstBuild ? firstDraftBlock(messages, working) : '',
+    plainAnswer ? DRAFT_ANSWER_INSTRUCTION : draftAnswer ? DRAFT_ANSWER_FREE : '',
+    justConfirmed(messages) ? confirmedInstruction(confirmed) : '',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -950,9 +995,41 @@ async function runAgent(
   */
   const buffered: StreamEvent[] = [];
   let capturing = false;
+  /*
+    Words that arrive with the call that builds the draft wait until it has run: for a
+    plain request the reply is written from the trip, and a line like "building it now"
+    must not come before a travel warning.
+  */
+  let holding = false;
+  const held: StreamEvent[] = [];
   const outSend: Send = (e) => {
     if (capturing && e.type !== 'status') buffered.push(e);
+    else if (holding && e.type === 'text') held.push(e);
     else send(e);
+  };
+
+  /*
+    A travel warning, an entry limit, or "nobody checked this place" goes out before the
+    trip that contains it - the event order is the guarantee, not the model. Cities the
+    traveller already had are not announced again. On the light route nothing is sent
+    before the turn succeeds, so it announces when its events are released.
+  */
+  const announced = new Set<string>([...(clientTrip?.days.map((d) => d.citySlug) ?? []), ...confirmed]);
+  const announce = (trip: Trip) => {
+    const fresh = [...new Set(trip.days.map((d) => d.citySlug))].filter((s) => !announced.has(s));
+    fresh.forEach((s) => announced.add(s));
+    const notices = [
+      ...new Set(
+        fresh.flatMap((s) => {
+          const found = explored.find((d) => d.slug === s);
+          return found ? [exploredNotice(found.name)] : (travelNotice(s) ?? []);
+        }),
+      ),
+    ];
+    if (notices.length === 0) return;
+    const text = `${full.trim() ? '\n\n' : ''}חשוב לפני הכול. ${notices.join('\n\n')}\n\n`;
+    send({ type: 'text', text });
+    full += text;
   };
 
   /** State that must be rolled back on escalation. Anything not here cannot change
@@ -1002,6 +1079,37 @@ async function runAgent(
    * The body of the loop, as a function, so it can be run **twice**: once light,
    * and if that did not succeed, once heavy on restored state.
    */
+  /**
+   * Ends the answer to the question under a draft, whatever the model did with it: a
+   * valid trip, and a reply that says what is different. See draftAnswer.ts.
+   */
+  const finishAnswer = (before: Trip) => {
+    held.length = 0;
+    working = settleAnswer(before, working, messages, explored);
+    touched = true;
+    announce(working);
+    const text = `${full.trim() ? '\n\n' : ''}${answerSummary(before, working, messages, explored)}`;
+    send({ type: 'text', text });
+    full += text;
+    quickReplies = null;
+    suppressActions = true;
+  };
+
+  /**
+   * How many times the model may be called for this message. A real first build is one or
+   * two calls, three with a place to explore, and an edit is two; a model that kept repeating a
+   * refused call used to get sixteen.
+   */
+  /** What the model wrote under a free-word answer; what is shown is decided from the trip */
+  const freeAnswer = draftAnswer && !plainAnswer;
+  let freeText = '';
+  /** The reply of this turn was written here and is complete */
+  let answeredHere = false;
+  const maxCalls = firstBuild ? 5 : draftAnswer ? 4 : 8;
+  /** The calls ran out, or the model stopped answering, before the turn was finished */
+  let cutShort = false;
+  let failedBuilds = 0;
+
   const runLoop = async () => {
   if (!light) await ensureLookup();
   /*
@@ -1020,7 +1128,8 @@ async function runAgent(
   const serverContext = legacyLayout
     ? ''
     : serverContextText([light ? '' : lookupNote, tripBlock(working), serverVerdicts]);
-  for (let iter = 0; iter < 16; iter++) {
+  for (let iter = 0; iter < maxCalls; iter++) {
+    if (isGone()) throw new ClientGone();
     // Re-read on every iteration: `working` changes during the turn.
     const kosherOk = kosherAllowed(working, messages, kosherHint);
     // Same principle: `set_preferences` can turn kashrut on mid-turn, so the
@@ -1041,7 +1150,8 @@ async function runAgent(
     */
     const maxTokens = Math.min(
       MAX_OUTPUT_TOKENS,
-      light ? 512 : truncatedRetry ? 4096 : editIntent || iter > 0 ? 2048 : 1024,
+      // A whole trip is the longest call there is; cut off, it costs a second full call
+      light ? 512 : truncatedRetry || ((firstBuild || draftAnswer) && !asksOnly(lastUser)) ? 4096 : editIntent || iter > 0 ? 2048 : 1024,
     );
     if (iter === 0) send({ type: 'status', text: 'קורא את הבקשה…' });
     const prompt = assemblePrompt({
@@ -1075,7 +1185,10 @@ async function runAgent(
       serverContext,
       legacy: legacyLayout,
     });
-    const turn = await runClaudeTurn(
+    holding = !light && ((draftExpected && iter === 0) || (plainAnswer && iter === 0) || freeAnswer);
+    let turn: Awaited<ReturnType<typeof runClaudeTurn>>;
+    let streamed = false;
+    const callModel = () => runClaudeTurn(
       {
         model: light
           ? fastModel()
@@ -1085,12 +1198,35 @@ async function runAgent(
         system: prompt.system,
         messages: prompt.messages,
       },
-      outSend,
+      (e) => {
+        if (e.type === 'text') streamed = true;
+        outSend(e);
+      },
       full.length > 0,
       iter,
       guardAllow,
       searchesShown > 0,
     );
+    try {
+      turn = await callModel();
+    } catch (err) {
+      /*
+        Overload in the middle of a turn. The whole turn used to start over, and since a
+        rebuilt trip gets a new id the visitor was left with two trips. So this one call is
+        tried again, and if it fails too, the trip that is already on the screen stands and
+        the reply is written from it. Nothing was changed yet: the caller decides.
+      */
+      if (light || !toolBuiltSomething) throw err;
+      console.error('[chat] call failed after the trip was changed', err);
+      const again = !streamed && isTransient(err) ? await callModel().catch(() => null) : null;
+      if (!again) {
+        holding = false;
+        held.length = 0;
+        cutShort = true;
+        break;
+      }
+      turn = again;
+    }
     /*
       A search is only known after the fact (server_tool_use in usage, see
       runClaudeTurn), so it is flattened here once before it feeds both the units
@@ -1121,7 +1257,18 @@ async function runAgent(
       // Charges the spend to the right wallet - see the full explanation in budget.ts
       premium: paidPlanOf(caller) !== null,
     });
-    full += turn.text;
+    const heldText = holding ? turn.text : '';
+    if (!holding) full += turn.text;
+    holding = false;
+    const releaseHeld = () => {
+      if (freeAnswer) {
+        for (const e of held.splice(0)) if (e.type !== 'text') send(e);
+        freeText += `${heldText}\n`;
+        return;
+      }
+      for (const e of held.splice(0)) send(e);
+      full += heldText;
+    };
 
     /*
       A cost ceiling for a single turn. The danger is not a long answer but a
@@ -1131,6 +1278,8 @@ async function runAgent(
     */
     if (meter.usd > MAX_TURN_USD) {
       console.warn(`[budget] turn aborted at $${meter.usd.toFixed(3)} (iter ${iter})`);
+      releaseHeld();
+      cutShort = turn.stopReason === 'tool_use';
       break;
     }
     if (light) {
@@ -1139,6 +1288,14 @@ async function runAgent(
     }
 
     if (turn.stopReason !== 'tool_use') {
+      // No tool, or a call cut off in the middle. One round is what this turn gets.
+      if (plainAnswer && clientTrip) {
+        // Words are kept only when the message asked for some
+        if (asksForMore(lastUser)) releaseHeld();
+        finishAnswer(clientTrip);
+        break;
+      }
+      releaseHeld();
       // max_tokens is not tool_use, so until now it simply broke the loop: a tool
       // call truncated mid-JSON was dropped silently, with no error and no retry,
       // and the traveller got nothing. That hurts a full trip rebuild most - the
@@ -1163,16 +1320,17 @@ async function runAgent(
       // that forces the model to make the call itself against the real data - and
       // then continue the ordinary tool_use loop.
       //
-      // Deliberately `buildAskIntent` and not the broader `editIntent`: a question
+      // `draftExpected` is the first message that names a place and is not a question.
+      // Otherwise `buildAskIntent` and not the broader `editIntent`: a question
       // that merely mentions days and a destination ("5 days in Italy, what is
       // worth seeing") may legitimately be answered in that same **Day N** format
       // as a pure recommendation - and that is exactly the legal case that must
-      // not be pushed into an actual build, see SYSTEM_PROMPT "CREATING THE FIRST
-      // TRIP NEEDS A CLEAR YES". `!quickReplies` stays: a reply with an offer
+      // not be pushed into an actual build, see SYSTEM_PROMPT "THE FIRST TRIP: DRAFT
+      // FIRST, ASK AFTER". `!quickReplies` stays: a reply with an offer
       // attached (the "yes, build it" / "no, just asking" chips) is precisely the
       // case where the model *chose* not to build yet, rather than forgot.
       const describedInsteadOfBuilding =
-        buildAskIntent &&
+        (buildAskIntent || draftExpected) &&
         !toolBuiltSomething &&
         !quickReplies &&
         !forcedBuildRetry &&
@@ -1193,6 +1351,11 @@ async function runAgent(
     const assistantContent: ApiContentBlock[] = [];
     const results: ApiContentBlock[] = [];
     const tripBeforeTools = working;
+    /** Set when a place was refused for safety: the sentence the traveller reads */
+    let refusal = '';
+    let refusedAt: { lat: number; lng: number } | undefined;
+    /** Level 4 places the model chose and nobody agreed to yet */
+    const unconfirmed: string[] = [];
     for (const block of turn.blocks) {
       if (block.type === 'text') {
         if (block.text) assistantContent.push({ type: 'text', text: block.text });
@@ -1259,7 +1422,17 @@ async function runAgent(
           } catch {
             exploredDest = null;
           }
-          if (exploredDest) {
+          refusal = (exploredDest && exploreRefusal(exploredDest)) || refusal;
+          if (exploredDest && exploreRefusal(exploredDest)) {
+            refusedAt = exploredDest.center;
+            out = {
+              trip: working,
+              ok: false,
+              message: `לא בוצע, ואל תנסה שוב. אל תבנה טיול ל-"${query}" ואל תציע במקומו יעד שלא ביקשו. אמור למטייל בדיוק את זה: ${refusal}`,
+              action: undefined,
+              quickReplies: undefined,
+            };
+          } else if (exploredDest) {
             // Same slug already explored - replace, do not duplicate
             const idx = explored.findIndex((d) => d.slug === exploredDest!.slug);
             if (idx >= 0) explored[idx] = exploredDest;
@@ -1326,33 +1499,36 @@ async function runAgent(
           action: undefined,
           quickReplies: undefined,
         };
-      } else if (
-        (block.name === 'create_trip_full' || block.name === 'create_trip') &&
-        lengthKnown &&
-        !briefKnown
-      ) {
-        // Length given, nothing about the people. One question, then it builds -
-        // see `briefKnown`. Two separate messages on purpose: telling the model
-        // "no length was given" when the length IS given sends it to ask the one
-        // thing it already knows, which is how a guard becomes a nuisance.
-        console.log(`[chat] brief gate blocked ${block.name}`);
+      } else if (severeAmong(citySlugsOf(block.name, input), [...confirmed, ...(clientTrip?.days.map((d) => d.citySlug) ?? [])]).length > 0) {
+        unconfirmed.push(
+          ...severeAmong(citySlugsOf(block.name, input), [...confirmed, ...(clientTrip?.days.map((d) => d.citySlug) ?? [])]),
+        );
         out = {
           trip: working,
           ok: false,
-          message:
-            'המטייל אמר לכמה ימים אבל לא אמר מי נוסע ומה מעניין אותו, ואסור לך להניח את זה - משפחה עם ילדים וזוג חברים מקבלים מסלול אחר לגמרי. אל תנסה שוב בתור הזה. שאל אותו בהודעה קצרה אחת בעברית: מי נוסע (זוג / משפחה עם ילדים / חברים / לבד) ומה הכי מעניין אותו בטיול הזה, והוסף suggest_quick_replies עם 3-4 אפשרויות קצרות למי נוסע. אל תשאל שוב על מספר הימים - הוא כבר נאמר. ברגע שהוא יענה, או אם יאמר שלא משנה לו, בנה מיד את הטיול המלא.',
+          message: 'לא בוצע: ליעד הזה יש אזהרת מסע ברמה 4, והמטייל עוד לא אישר. האפליקציה שואלת אותו.',
           action: undefined,
           quickReplies: undefined,
         };
-      } else if ((block.name === 'create_trip_full' || block.name === 'create_trip') && !lengthKnown) {
-        // See `lengthKnown` above. The message is a tool result: the model turns
-        // it into one short question, it is never shown to the traveller as-is.
-        console.log(`[chat] length gate blocked ${block.name}`);
+      } else if (
+        draftAnswer &&
+        citySlugsOf(block.name, input).some((s) => !working?.citySlugs.includes(s)) &&
+        !destinationGiven(messages, citySlugsOf(block.name, input))
+      ) {
+        out = { trip: working, ok: false, message: DESTINATION_GATE_MESSAGE, action: undefined, quickReplies: undefined };
+      } else if (
+        firstBuild &&
+        !messages.some((m) => m.image) &&
+        !destinationGiven(messages, citySlugsOf(block.name, input))
+      ) {
+        // Every tool that picks a city, so a day added right after the build cannot
+        // bring in a place either. An attached image may be a booking that names the
+        // place, so it is not checked; what is built is still from the catalog.
+        console.log(`[chat] destination gate blocked ${block.name}`);
         out = {
           trip: working,
           ok: false,
-          message:
-            'המטייל עוד לא אמר לכמה ימים הטיול, ואסור לך להמציא מספר ימים - אורך הטיול קובע כמה ערים נכנסות ואיך מתחלקים הימים. אל תנסה שוב בתור הזה. במקום זה שאל אותו בהודעה קצרה אחת בעברית: לכמה ימים, מי נוסע (זוג / משפחה עם ילדים / חברים / לבד) ומה מעניין אותו בטיול - והוסף suggest_quick_replies עם 3-4 אפשרויות קצרות למספר הימים. ברגע שהוא יענה, בנה את הטיול המלא.',
+          message: DESTINATION_GATE_MESSAGE,
           action: undefined,
           quickReplies: undefined,
         };
@@ -1403,9 +1579,37 @@ async function runAgent(
           console.log(`[chat] city gate blocked ${block.name} -> ${chosen.join(',')}`);
           out = { trip: working, ok: false, message: gate.message, action: undefined, quickReplies: undefined };
         } else {
-          out = executeAgentTool(working, block.name, input, explored, null, correction.correction);
+          out = executeAgentTool(
+            working,
+            block.name,
+            input,
+            explored,
+            null,
+            correction.correction || draftAnswer,
+            kosherHint,
+          );
+          /*
+            A plan with a place used twice, an id that does not exist or a 22nd day is
+            refused whole, and a model that repeats it builds nothing. What is good in it is
+            built when little is lost, or when it was refused once already.
+          */
+          if (!out.ok && firstBuild && block.name === 'create_trip_full') {
+            const saved = salvagePlan(input, explored, ++failedBuilds > 1);
+            const again = saved && executeAgentTool(working, block.name, saved, explored, null, false, kosherHint);
+            if (again && again.ok && again.trip) out = again;
+          }
           // The interpretation is handed to the model along with the success, so it can state it to the traveller
           if (out.ok && gate.note) out = { ...out, message: out.message + gate.note };
+          // What they refused and the pace they need hold in the plan itself, not only in the prompt
+          if (out.ok && (firstBuild || draftAnswer) && out.trip && out.trip !== working) {
+            out = { ...out, trip: tidyDraft(out.trip, messages, explored) };
+          }
+          if (out.ok && firstBuild && block.name.startsWith('create_trip')) {
+            draftBuilt = true;
+            if (block.name === 'create_trip_full') {
+              out = { ...out, message: out.message + DRAFT_RESULT_NOTE };
+            }
+          }
         }
       }
       if (out.ok && out.trip !== working) {
@@ -1422,6 +1626,7 @@ async function runAgent(
       // at the end of the turn: the canvas fills during the build instead of
       // staying empty for tens of seconds.
       if (out.ok && toolBuiltSomething && working) {
+        if (!light) announce(working);
         outSend({ type: 'trip', trip: working, actions: [...actions] });
       }
       // Records returned from the data enter the claim guard's allowlist: from
@@ -1448,6 +1653,72 @@ async function runAgent(
         ...(out.ok ? {} : { is_error: true }),
       });
     }
+    // A light turn shows nothing until it succeeds: this one goes to the full route, which asks
+    if (unconfirmed.length > 0 && light) break;
+    if (unconfirmed.length > 0) {
+      held.length = 0;
+      const question = severeQuestion([...new Set(unconfirmed)]);
+      answeredHere = true;
+      const text = `${full.trim() ? '\n\n' : ''}${question.text}`;
+      send({ type: 'text', text });
+      full += text;
+      quickReplies = question.replies;
+      break;
+    }
+    /*
+      A place under a severe warning, at war or closed by law. What the visitor reads is
+      written here and the turn ends: there is nothing to build, and a second call could
+      only soften it.
+    */
+    if (
+      refusal &&
+      !working?.days.length &&
+      turn.blocks.every((b) => b.type === 'text' || b.name === 'explore_destination' || b.name === 'suggest_quick_replies')
+    ) {
+      held.length = 0;
+      const text = `${full.trim() ? '\n\n' : ''}${refusal} לאן עוד הייתם רוצים לטוס?`;
+      send({ type: 'text', text });
+      full += text;
+      quickReplies = safeAlternatives(refusedAt);
+      break;
+    }
+    /*
+      The answer to the question under a draft ends here after one round, and after two
+      when the message also asked something that needs words. A refused edit or a long
+      walk between two stops used to send it back for more, with no limit.
+    */
+    if (plainAnswer && clientTrip && (iter >= 1 || !asksForMore(lastUser))) {
+      if (iter >= 1) releaseHeld();
+      finishAnswer(clientTrip);
+      break;
+    }
+    /*
+      **A plain request is one model call.** The trip is built and shown, nothing else was
+      asked, and every fact the reply needs is on the server - so the round that used to
+      write one sentence, and resent the whole prompt for it, is not run. Anything that
+      needs words or a repair (a failed tool, an empty day, a zigzag, a place nobody
+      reviewed, a second question) goes on to the ordinary second round.
+    */
+    const plan = turn.blocks.find((b) => b.type === 'tool_use' && b.name === 'create_trip_full');
+    if (
+      draftBuilt &&
+      draftExpected &&
+      iter === 0 &&
+      working &&
+      plan?.type === 'tool_use' &&
+      !messages[messages.length - 1]?.image &&
+      !asksForMore(lastUser) &&
+      turn.blocks.every((b) => b.type === 'text' || PLAIN_DRAFT_TOOLS.has(b.name)) &&
+      results.every((r) => r.type === 'tool_result' && !r.is_error && !String(r.content).includes('⚠️')) &&
+      working.days.every((d) => d.placeIds.length > 0 && !d.citySlug.startsWith('explored-'))
+    ) {
+      held.length = 0;
+      const text = draftSummary(working, messages, (JSON.parse(plan.json) as Record<string, unknown>).notIncluded);
+      send({ type: 'text', text });
+      full += text;
+      break;
+    }
+    releaseHeld();
     if (results.length === 0) break;
     /*
       The trip as the tools just left it, appended after their results - the
@@ -1493,7 +1764,8 @@ async function runAgent(
     const onlyChips = turn.blocks.every(
       (b) => b.type === 'text' || b.name === 'suggest_quick_replies',
     );
-    if (onlyChips && quickReplies && full.trim().length > 0) break;
+    if (onlyChips && quickReplies && (full + freeText).trim().length > 0) break;
+    if (iter + 1 >= maxCalls) cutShort = true;
   }
   };
 
@@ -1548,22 +1820,77 @@ async function runAgent(
       */
       capturing = false;
       const textEvents = buffered.filter((e) => e.type === 'text');
+      full = '';
+      if (working) announce(working);
       for (const e of buffered) {
         if (e.type === 'text') continue;
         send(e.type === 'trip' ? { ...e, actions: [] } : e);
       }
       buffered.length = 0;
       if (actions.length > 0) {
-        full = actions.join(' · ');
-        send({ type: 'text', text: full });
+        const done = actions.join(' · ');
+        full += done;
+        send({ type: 'text', text: done });
         lightProseDropped = textEvents.length > 0;
         suppressActions = true;
       } else {
         // No actions but we did not escalate either - a state that should be
         // impossible (`shouldEscalate` catches `toolRan: false`). Kept as a safety net.
-        for (const e of textEvents) send(e);
+        for (const e of textEvents) {
+          send(e);
+          if (e.type === 'text') full += e.text;
+        }
       }
     }
+  }
+
+  /* An answer in free words: what is said about the trip is read off the trip */
+  if (freeAnswer && clientTrip && !answeredHere) {
+    const after = datesFollow(clientTrip, working ?? clientTrip);
+    if (after !== working) {
+      working = after;
+      touched = true;
+    }
+    const reply = freeAnswerReply(clientTrip, after, freeText, messages, explored, actions);
+    const text = `${full.trim() ? '\n\n' : ''}${reply}`;
+    send({ type: 'text', text });
+    full += text;
+    suppressActions = true;
+    cutShort = false;
+    // Buttons belong to a question, and only a question that is still on the screen
+    if (!reply.includes('?')) quickReplies = null;
+  }
+
+  /*
+    ---------- The turn was cut short ----------
+
+    Out of calls, over the cost ceiling, or the API failed after a tool had run. The trip
+    on the screen is a valid one, and what the visitor reads says what really happened.
+  */
+  if (cutShort) {
+    console.warn(`[chat] turn cut short build=${firstBuild} changed=${toolBuiltSomething}`);
+    if (firstBuild && !working?.days.length && decision === 'order') {
+      // They named a place we cover, so there is a route of ours to start from
+      const ours = draftFromCatalog(conversationPlaces(messages), messages, kosherHint);
+      if (ours) {
+        working = ours;
+        touched = draftBuilt = true;
+        announce(ours);
+        send({ type: 'trip', trip: ours, actions: [] });
+      }
+    }
+    const text =
+      firstBuild && working?.days.length
+        ? draftSummary(working, messages, [])
+        : firstBuild
+          ? 'לא הצלחתי לבנות את הטיול הזה. לאן תרצו לטוס?'
+          : toolBuiltSomething
+            ? `${actions.join(' · ')}\n\nעצרתי כאן, ומה שכבר השתנה שמור בטיול. אם חסר משהו, כתבו לי מה.`
+            : 'לא הצלחתי לעשות את השינוי הזה, והטיול נשאר כמו שהיה. אפשר לכתוב לי את זה אחרת, למשל יום אחד בכל פעם.';
+    if (firstBuild && !working?.days.length) quickReplies = safeAlternatives();
+    if (toolBuiltSomething) suppressActions = true;
+    send({ type: 'text', text: `${full.trim() ? '\n\n' : ''}${text}` });
+    full += text;
   }
 
   /*
@@ -1627,6 +1954,31 @@ async function runAgent(
       send({ type: 'text', text: note });
       full += note;
     }
+  }
+
+  /*
+    The assumptions behind the draft, and one question whose buttons change it.
+    Written here and not by the model: the day count is the one that was really
+    built, and the next turn recognises the answer by the question's exact words.
+    If the model asked something anyway, ours is not added - one question at most -
+    and the buttons go out only when they answer the question that is on screen.
+  */
+  const followUp =
+    draftBuilt && working
+      ? draftFollowUp(statedBrief(messages, working), working.days.length, wantsRelaxed(messages, working), (reply) =>
+          buttonWorks(working!, messages, reply, explored),
+        )
+      : null;
+  if (followUp) {
+    const asked = full.includes('?');
+    const note = working ? lengthNote(working, messages) : '';
+    const text = [note && !full.includes(note) ? note : '', followUp.assumptions, asked ? '' : followUp.question].filter(Boolean).join(' ');
+    if (text) {
+      send({ type: 'text', text: `\n\n${text}` });
+      full += `\n\n${text}`;
+    }
+    if (!asked) quickReplies = followUp.replies;
+    console.log(`[chat] first draft days=${working?.days.length} assumed=${followUp.assumptions ? 'yes' : 'no'}`);
   }
 
   // Deterministic safety net: if the toggle is on and the agent did not call
@@ -1879,7 +2231,7 @@ export async function POST(request: Request) {
   // Read as text first: a huge body is stopped before JSON.parse
   const rawBody = await request.text();
   if (rawBody.length > MAX_BODY_CHARS) return singleMessageStream(IMAGE_TOO_BIG_MESSAGE);
-  let body: { messages?: unknown; trip?: unknown; kosher?: unknown; explored?: unknown };
+  let body: { messages?: unknown; trip?: unknown; kosher?: unknown; explored?: unknown; freeChat?: unknown };
   try {
     body = JSON.parse(rawBody) as typeof body;
   } catch {
@@ -1930,6 +2282,7 @@ export async function POST(request: Request) {
 
   const clientTrip = sanitizeClientTrip(body.trip);
   const kosherHint = body.kosher === true;
+  const freeChat = body.freeChat === true;
 
   /*
     The topic gate. Refuses **only** when there is a clear signal of another
@@ -1948,15 +2301,28 @@ export async function POST(request: Request) {
     }
   }
   // Destinations explored in previous turns - the client sends them back, the server does not trust the shape
-  const explored = sanitizeExploredDestinations(body.explored);
+  // One explored before a warning existed is not offered for a new trip; a trip that
+  // already has it keeps opening and can still be edited
+  const inTrip = new Set(clientTrip?.days.map((d) => d.citySlug) ?? []);
+  const explored = sanitizeExploredDestinations(body.explored).filter(
+    (d) => inTrip.has(d.slug) || !exploreRefusal(d),
+  );
   const last = messages[messages.length - 1]?.content ?? '';
   const encoder = new TextEncoder();
 
+  /** The visitor closed or refreshed the page: finish the call that is running, and make no other */
+  let gone = false;
   const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      gone = true;
+    },
     async start(controller) {
       let emitted = false;
+      const isGone = () => gone || request.signal.aborted;
       const send: Send = (event) => {
-        if (event.type === 'text') emitted = true;
+        // A trip that went out counts too: starting over would add a second one
+        if (event.type === 'text' || event.type === 'trip') emitted = true;
+        if (isGone()) return;
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       };
 
@@ -1966,8 +2332,12 @@ export async function POST(request: Request) {
       if (process.env.ANTHROPIC_API_KEY && (await agentEnabled())) {
         const meter = { units: 0, usd: 0 };
         try {
-          await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller);
+          await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller, freeChat, isGone);
         } catch (err) {
+          if (err instanceof ClientGone || isGone()) {
+            console.log('[chat] the visitor left, turn stopped');
+            return;
+          }
           // Must not be silenced: without this log there is no way to know what failed in production
           console.error('[chat] agent turn failed', err);
           /*
@@ -1991,7 +2361,7 @@ export async function POST(request: Request) {
           let recovered = false;
           if (!emitted && isTransient(err)) {
             try {
-              await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller);
+              await runAgent(messages, clientTrip, send, kosherHint, explored, meter, caller, freeChat, isGone);
               recovered = true;
             } catch (retryErr) {
               console.error('[chat] agent retry failed', retryErr);
@@ -2026,7 +2396,7 @@ export async function POST(request: Request) {
         sendRuleBased(last, send);
       }
       send({ type: 'done' });
-      controller.close();
+      if (!isGone()) controller.close();
     },
   });
 

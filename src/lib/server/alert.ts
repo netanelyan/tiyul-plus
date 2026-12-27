@@ -10,7 +10,8 @@
  */
 import { ALERT_MAX_CHARS, cleanLine, maskSecrets } from '@/lib/logSafe';
 
-export function postAlert(text: string, extra: Record<string, unknown> = {}): void {
+/** Resolves to false when a channel is set and did not take the message, so a caller can try again */
+export function postAlert(text: string, extra: Record<string, unknown> = {}): Promise<boolean> {
   /*
     Flattened HERE rather than by each caller. Several alerts carry values a user
     typed - a trip name, a display name - and an alert is one line in a log and one
@@ -21,11 +22,14 @@ export function postAlert(text: string, extra: Record<string, unknown> = {}): vo
   const line = cleanLine(maskSecrets(text), ALERT_MAX_CHARS);
   console.warn(`[alert] ${line}`);
   const hook = process.env.PURCHASE_ALERT_WEBHOOK ?? process.env.AI_BUDGET_ALERT_WEBHOOK;
-  if (!hook) return;
-  fetch(hook, {
+  if (!hook) return Promise.resolve(true);
+  return fetch(hook, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: line, content: line, ...extra }),
     signal: AbortSignal.timeout(4000),
-  }).catch(() => {});
+  }).then(
+    (res) => res.ok,
+    () => false,
+  );
 }

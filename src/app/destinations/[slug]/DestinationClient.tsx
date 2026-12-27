@@ -21,6 +21,7 @@ import { daysHe } from '@/lib/duration';
 import { track as gaTrack } from '@/lib/analytics';
 import { fullRouteTrip } from '@/lib/trip/generate';
 import { useTrip } from '@/lib/trip/TripContext';
+import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /** How many places the list opens with. The rest are in the HTML, one tap away. */
 const FIRST_PLACES = 8;
@@ -370,8 +371,10 @@ function OpenRouteButton({ dest }: { dest: Destination }) {
   // The count comes from the trip that will open, not from the raw itinerary
   const days = useMemo(() => fullRouteTrip(dest).days.length, [dest]);
 
-  function open() {
+  async function open() {
     if (opening) return;
+    const severe = severeAmong([dest.slug]);
+    if (severe.length > 0 && !(await confirmSevere(severe))) return;
     setOpening(true);
     gaTrack('trip_created', { source: 'destination_page', product: `${dest.slug}-${days}` });
     const built = fullRouteTrip(dest);
@@ -382,7 +385,7 @@ function OpenRouteButton({ dest }: { dest: Destination }) {
   return (
     <button
       type="button"
-      onClick={open}
+      onClick={() => void open()}
       disabled={opening}
       className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
     >

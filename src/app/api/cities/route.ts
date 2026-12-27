@@ -3,6 +3,7 @@ import { getProvider } from '@/lib/providers';
 import { destinations } from '@/data/destinations';
 import { countries } from '@/data/countries';
 import { buildCityOptions } from '@/lib/citySearch';
+import { travelNotice } from '@/lib/server/travelNotice';
 
 /**
  * City data on demand - the route that replaces "download the whole catalog".
@@ -30,7 +31,7 @@ import { buildCityOptions } from '@/lib/citySearch';
 const MAX_SLUGS = 24;
 
 /** Static data per deploy: caches are welcome to keep it happily */
-const CACHE = 'public, max-age=600, s-maxage=86400, stale-while-revalidate=604800';
+const CACHE = 'public, max-age=600, s-maxage=3600, stale-while-revalidate=3600';
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -57,7 +58,11 @@ export async function GET(req: Request) {
   const provider = getProvider();
   const found = await Promise.all(slugs.map((s) => provider.getDestination(s)));
   return NextResponse.json(
-    { cities: found.filter((d) => d !== null) },
+    {
+      cities: found
+        .filter((d) => d !== null)
+        .map((d) => ({ ...d, travelNotice: travelNotice(d.slug) ?? undefined })),
+    },
     { headers: { 'Cache-Control': CACHE } },
   );
 }

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  agentAlreadyAsked,
-  conversationStatesBrief,
-  conversationStatesLength,
-  statesTravellerBrief,
+  conversationStates,
+  statesInterests,
+  statesPace,
+  statesParty,
   statesTripLength,
 } from './tripBrief';
 
@@ -73,9 +73,9 @@ test('רק המטייל קובע - אורך שהסוכן הציע אינו או�
     { role: 'user', content: 'תבנה לי טיול לוינה' },
     { role: 'assistant', content: 'הנה הצעה ל-4 ימים בוינה' },
   ];
-  assert.equal(conversationStatesLength(convo), false);
+  assert.equal(conversationStates(convo, statesTripLength), false);
   assert.equal(
-    conversationStatesLength([...convo, { role: 'user', content: '6 ימים' }]),
+    conversationStates([...convo, { role: 'user', content: '6 ימים' }], statesTripLength),
     true,
   );
 });
@@ -86,51 +86,29 @@ test('האורך נספר מכל השיחה, לא רק מההודעה האחרו
     { role: 'assistant', content: 'רומא היא התחלה טובה' },
     { role: 'user', content: 'יאללה, תבנה' },
   ];
-  assert.equal(conversationStatesLength(convo), true);
+  assert.equal(conversationStates(convo, statesTripLength), true);
 });
 
-test('מי נוסע ומה מעניין - מזוהה כשנאמר', () => {
-  const said = [
-    'זוג, אוהבים אוכל',
-    'משפחה עם ילדים',
-    'טיול עם החברים',
-    'אני נוסע לבד',
-    'ירח דבש',
-    'אוהבים היסטוריה ומוזיאונים',
-    'בעיקר טבע והליכות',
-    'רוצים שופינג וחיי לילה',
-  ];
-  for (const s of said) assert.equal(statesTravellerBrief(s), true, `לא זוהה תדריך ב: ${s}`);
+test('who, pace and interests are read separately', () => {
+  for (const t of ['זוג', 'משפחה עם ילדים', 'טיול עם החברים', 'אני נוסע לבד', 'ירח דבש', 'עם אשתי', '4 אנשים', 'טיול בנות']) {
+    assert.equal(statesParty(t), true, t);
+  }
+  for (const t of ['אוהבים היסטוריה ומוזיאונים', 'בעיקר טבע והליכות', 'שופינג וחיי לילה', 'יין ואוכל']) {
+    assert.equal(statesInterests(t), true, t);
+  }
+  for (const t of ['קצב רגוע', 'בלי הרבה הליכה', 'יותר עמוס']) assert.equal(statesPace(t), true, t);
 });
 
-test('אורך לבדו אינו תדריך - זה בדיוק המקרה שבנה בלי לשאול', () => {
-  assert.equal(statesTravellerBrief('תבנה לי טיול 6 ימים בוינה'), false);
-  assert.equal(statesTravellerBrief('תבנה לי טיול לפראג'), false);
-  assert.equal(
-    conversationStatesBrief([{ role: 'user', content: 'תבנה לי טיול 6 ימים בוינה' }]),
-    false,
-  );
-});
-
-test('שאלה אחת ודי - הסוכן ששאל כבר לא ייחסם שוב', () => {
+test('a short word inside a longer one is not a statement', () => {
   /*
-    The loop breaker. Without it, a traveller who answers "doesn't matter" is
-    asked the same thing again forever - which is a worse product than the
-    assumption this gate exists to prevent.
+    Every row really matched once. A false match hides an assumption: the draft is
+    planned for a couple and nobody tells the traveller.
   */
-  const asked = [
-    { role: 'user', content: 'תבנה לי טיול 6 ימים בוינה' },
-    { role: 'assistant', content: 'מי נוסע? זוג, משפחה או חברים?' },
-    { role: 'user', content: 'לא משנה, תבנה כבר' },
-  ];
-  assert.equal(agentAlreadyAsked(asked), true);
-  assert.equal(conversationStatesBrief(asked), false, 'המטייל באמת לא אמר - וזה בסדר');
-  // A conversation the agent never questioned is still gated
-  assert.equal(
-    agentAlreadyAsked([
-      { role: 'user', content: 'תבנה לי טיול 6 ימים בוינה' },
-      { role: 'assistant', content: 'בניתי לך שישה ימים.' },
-    ]),
-    false,
-  );
+  for (const t of ['אפשר לבנות לי טיול', 'רוצה לבדוק את רומא', 'אנחנו נוסעים לפראג', 'טיול 6 ימים בוינה']) {
+    assert.equal(statesParty(t), false, t);
+  }
+  for (const t of ['עדיין לא החלטנו', 'טיול עם חברים', 'כמה דברים בפראג', 'טיול 6 ימים בוינה']) {
+    assert.equal(statesInterests(t), false, t);
+  }
+  assert.equal(statesPace('אטלנטה'), false);
 });

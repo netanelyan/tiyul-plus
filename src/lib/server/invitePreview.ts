@@ -21,6 +21,7 @@ import { safeDates } from '@/lib/trip/dates';
 import type { InvitePreview } from '@/lib/trip/invitePreview';
 import type { Trip } from '@/lib/trip/types';
 import { findInvite, isGroupFull, isInviteExpired } from '@/lib/server/groupTrips';
+import { tripNotices } from '@/lib/server/travelNotice';
 import { findOwnTrip } from '@/lib/server/userTrips';
 
 export function buildInvitePreview(
@@ -38,6 +39,7 @@ export function buildInvitePreview(
         .filter((name): name is string => Boolean(name)),
     };
   });
+  const notices = tripNotices(trip.days.map((d) => d.citySlug));
   const { startDate, endDate } = safeDates({ startDate: trip.startDate, endDate: trip.endDate });
   return {
     title: String(trip.name).slice(0, 80),
@@ -46,6 +48,7 @@ export function buildInvitePreview(
     ...(endDate ? { endDate } : {}),
     dayCount: days.length,
     days,
+    ...(notices.length > 0 ? { notices } : {}),
   };
 }
 

@@ -1,22 +1,15 @@
 /**
- * Did the traveller ever say how LONG the trip is?
+ * What did the traveller actually say about the trip - how long, who, how, what for?
  *
- * Netanel, from a real conversation: asked for a trip without naming a length
- * and got a **4-day** itinerary. Nobody chose four. The model picked a number
- * that looked reasonable, and a length is not a detail - it decides how many
- * cities fit, how the days split between them and what the whole plan looks
- * like. Guessing it is the same class of mistake as inventing a price: a
- * confident value where there is no fact.
+ * From 2026-08-18 to 2026-12-27 `/api/chat` refused to build until a length and
+ * something about the people had been stated. Netanel reversed that: the first
+ * draft is now built on defaults (see `firstDraft.ts`). These readers stayed,
+ * with a new job: whatever they do not find is an **assumption**, and the
+ * traveller is told about it in so many words.
  *
- * The prompt now says to ask. This module is the half that does not depend on
- * the model reading its instructions: `/api/chat` refuses `create_trip` /
- * `create_trip_full` when nothing in the conversation states a length, exactly
- * the way the kashrut guard and the city gate refuse a tool call rather than
- * hoping the wording held. A tool that fails cannot produce a made-up trip.
- *
- * The bias is deliberately toward asking: a missed phrasing costs one extra
- * question, which is a small annoyance, while a false positive costs an
- * invented itinerary - the thing being fixed.
+ * So the bias is unchanged. A missed phrasing means one assumption too many said
+ * aloud, which is a small annoyance. A false positive means a guess presented as
+ * if the traveller had asked for it.
  */
 
 const LENGTH_PATTERNS: RegExp[] = [
@@ -76,72 +69,57 @@ export function statesTripLength(text: string): boolean {
 }
 
 /**
- * Does the conversation establish a length?
+ * Did the traveller say it anywhere in the conversation?
  *
  * **User messages only.** The assistant proposing "four days" must never count
  * as the traveller having said so - that is precisely how a guess becomes a
  * fact one turn later. Same rule as the kashrut gate, for the same reason.
  */
-export function conversationStatesLength(
+export function conversationStates(
   messages: { role: string; content: string }[],
+  states: (text: string) => boolean,
 ): boolean {
-  return messages.some((m) => m.role === 'user' && statesTripLength(m.content));
+  return messages.some((m) => m.role === 'user' && states(m.content));
 }
 
 /* ------------------------------------------------------------------ *
- * Who is travelling, and what they are after
+ * Who is travelling, how, and what they are after
  * ------------------------------------------------------------------ */
 
-/**
- * Netanel's instruction went past the day count: "even if I ask him to do a
- * trip, he should not assume, but ask for personality". A length alone is not
- * a brief - "build me a 6-day trip to Vienna" says nothing about whether this
- * is a couple, a family with small children or friends in their twenties, and
- * those produce genuinely different itineraries.
- *
- * So the same treatment: if the traveller has said neither who is coming nor
- * what they like, the first build is refused once and the model asks. Unlike
- * the length this one has an explicit way out (below), because a traveller is
- * allowed to not care - what they are not allowed to get is an itinerary built
- * on a guess about them that nobody made out loud.
- */
-const PARTY = /זוג|זוגי|רומנט|משפח|ילד|ילדים|תינוק|הורים|סבא|סבת|חבר'?ה|חברים|לבד|סולו|בנות|בחורים|קבוצה|אנשים|נוסעים|נוסע|טיול רווקים|ירח דבש|שנינו|לשנינו|אני ואשתי|אני ובעלי/;
 /*
-  Deliberately no bare two-letter token for "sea" here. The first version had
-  one, and the Hebrew word for "days" ends with exactly those two letters - so
-  "6 days" read as a stated interest and the gate never fired at all. Caught by
-  the test, and it is the same species as the prefix collision above: Hebrew
-  has no word boundary a regex can lean on, so short tokens must be spelled
-  out long.
+  Hebrew has no word boundary a regex can lean on, so a short token is guarded by
+  a letter lookaround. Each guard below is a word that really contained it: "to
+  build" ends in "girls", "to check" starts with "alone", "friends" ends in
+  "bars", "still" ends in "wine", and "days" ends in "sea" (which is why the sea
+  is not listed at all). A plain "we are travelling" says nothing about who.
 */
+const PARTY =
+  /זוג|רומנט|משפח|ילד|תינוק|הורים|סבא|סבת|חבר'?ה|חברים|חברות|(?<![א-ת])לבד(?![א-ת])|סולו|(?<![א-ת])[הו]?בנות(?![א-ת])|בחורים|קבוצה|\d+\s*(?:אנשים|נוסעים)|רווק|ירח דבש|שנינו|אשתי|(?:עם|ו)\s?בעלי|בעלי ואני|בן זוג|בת זוג/;
 const INTERESTS =
-  /אוכל|קולינר|מסעד|היסטור|מוזיאונ|מוזיאון|אמנות|תרבות|טבע|הרים|הליכ|חופים|חוף |שנורקל|שופינג|קניות|חיי לילה|ברים|מסיב|ספורט|אתגר|נופש|רגוע|שקט|צילום|יין|קפה|אדריכל|ארמונ|כנסי|פסטיבל/;
+  /אוכל|קולינר|מסעד|היסטור|מוזיאונ|מוזיאון|אמנות|תרבות|טבע|(?<![א-ת])[הו]?הרים|הליכ|חופים|חוף |שנורקל|שופינג|קניות|חיי לילה|(?<![א-ת])[הו]?ברים(?![א-ת])|מסיב|ספורט|אתגר|נופש|נופים|צילום|(?<![א-ת])[הו]?יין(?![א-ת])|קפה|אדריכל|ארמונ|כנסי|פסטיבל/;
+const PACE = /רגוע|נינוח|בנחת|לאט(?![א-ת])|שקט|אינטנסיב|עמוס|דחוס|צפוף|בלי הרבה הליכה|להספיק/;
 
-/** Does this message say who is travelling, or what kind of trip they want? */
-export function statesTravellerBrief(text: string): boolean {
-  if (!text) return false;
-  return PARTY.test(text) || INTERESTS.test(text);
+/** A baby, a toddler, or a child whose age is given as five or less */
+const SMALL_CHILD = /תינוק|פעוט|עגלת|(?:ילד|ילדה|ילדים|ילדות) קטנ|בגן(?![א-ת])|בן חודש|בת חודש|בני? (?:שנה|שנתיים)|בת (?:שנה|שנתיים)/;
+/** The list stops before a number that counts something else: "my wife is 35, 4 days" */
+const AGES =
+  /(?:בגיל(?:אי|אים)?|גיל|(?<![א-ת])ב(?:ן|ת|ני|נות))\s+(\d{1,2}(?!\d)(?:\s*(?:,|-|–|ו-?|עד)\s*\d{1,2}(?!\d|\s*(?:ימים|יום|לילות|שבוע|אנשים|נוסעים|[/.]\d)))*)/g;
+
+export function mentionsSmallChildren(text: string): boolean {
+  const t = text ?? '';
+  if (SMALL_CHILD.test(t)) return true;
+  return [...t.matchAll(AGES)].some((m) => (m[1].match(/\d+/g) ?? []).some((n) => Number(n) <= 5));
 }
 
-/** Has the traveller said anything at all about themselves or their taste? */
-export function conversationStatesBrief(
-  messages: { role: string; content: string }[],
-): boolean {
-  return messages.some((m) => m.role === 'user' && statesTravellerBrief(m.content));
+/** Which pace this message asks for, if any. "Less busy" is a request for calm. */
+export function statedPace(text: string): 'relaxed' | 'packed' | null {
+  const t = text ?? '';
+  if (/רגוע|נינוח|בנחת|לאט(?![א-ת])|שקט|(?:פחות|לא) (?:עמוס|דחוס|צפוף|אינטנסיב)|בלי הרבה הליכה/.test(t)) {
+    return /(?:פחות|לא) רגוע/.test(t) ? 'packed' : 'relaxed';
+  }
+  return /אינטנסיב|עמוס|דחוס|צפוף|להספיק/.test(t) ? 'packed' : null;
 }
 
-/**
- * Has the agent already put a question to the traveller in this conversation?
- *
- * This is the loop breaker, and it is deliberately crude: any question mark in
- * any assistant message. The alternative - trying to detect whether the
- * question was *about* the travellers - would fail closed, i.e. ask again, and
- * a traveller asked the same thing twice is worse than one that slips through.
- * Once the agent has engaged at all, the brief gate stops firing and "just
- * build it" builds.
- */
-export function agentAlreadyAsked(
-  messages: { role: string; content: string }[],
-): boolean {
-  return messages.some((m) => m.role === 'assistant' && /[?？]/.test(m.content));
-}
+export const statesParty = (text: string): boolean => PARTY.test(text ?? '');
+export const statesInterests = (text: string): boolean => INTERESTS.test(text ?? '');
+export const statesPace = (text: string): boolean => PACE.test(text ?? '');
