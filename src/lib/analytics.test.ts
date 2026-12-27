@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ASK_AFTER_VISIBLE_MS, msUntilAsk } from './analytics';
+import { ASK_AFTER_VISIBLE_MS, askHeldOn, msUntilAsk } from './analytics';
 
 const SRC = readFileSync(join(process.cwd(), 'src', 'lib', 'analytics.ts'), 'utf8');
 
@@ -155,6 +155,18 @@ test('nothing is timed for somebody who already answered', () => {
     /if \(storedConsent\(\) !== null\) return;/,
     'startAskClock must be a no-op once a choice exists',
   );
+});
+
+test('the banner waits on the trip screens, and only there', () => {
+  // On a phone it landed on top of the agent's first answer: the clock runs out at about the
+  // moment the first trip arrives.
+  for (const path of ['/chat', '/planner', '/start', '/chat/']) {
+    assert.equal(askHeldOn(path), true, path);
+  }
+  // Everywhere else it is still asked, or the cookie data is given up after all
+  for (const path of ['/', '/destinations/athens', '/countries', '/cookies', '/chatter']) {
+    assert.equal(askHeldOn(path), false, path);
+  }
 });
 
 test('the clock does not poll', () => {

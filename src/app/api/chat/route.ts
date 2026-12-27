@@ -332,6 +332,9 @@ type StreamEvent =
   | { type: 'explored'; destination: Destination }
   // A ready provider search card - built on the server, the client only renders it
   | { type: 'search'; search: BookingSearchCard }
+  // The turn failed with no answer at all. Sent before the text that says so, because by now the
+  // response is a 200: without it the client cannot tell a failure from a reply, or offer a retry
+  | { type: 'failed' }
   | { type: 'done' };
 
 type Send = (event: StreamEvent) => void;
@@ -2006,6 +2009,7 @@ export async function POST(request: Request) {
               : emitted
                 ? AGENT_TRUNCATED_MESSAGE
                 : AGENT_ERROR_MESSAGE;
+            if (text === AGENT_ERROR_MESSAGE) send({ type: 'failed' });
             send({ type: 'text', text });
           }
         } finally {

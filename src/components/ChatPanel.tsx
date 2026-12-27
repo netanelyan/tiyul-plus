@@ -8,7 +8,7 @@ import CatalogImage from '@/components/CatalogImage';
 import { cachedCity, fetchCities } from '@/lib/trip/cityData';
 import PlacesMap from '@/components/PlacesMap';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
-import TextShimmerWave from '@/components/TextShimmerWave';
+import { RetryButton, WorkingLine } from '@/components/ChatStatus';
 import BookingSearchCardView from '@/components/BookingSearchCard';
 import { OFFLINE_HINT, useOnline } from '@/lib/offline/online';
 
@@ -112,6 +112,38 @@ function MessageMap({ slug, placeIds }: { slug: string; placeIds: string[] }) {
   );
 }
 
+/** Up to this many changes are shown one by one; a whole trip being built is a dozen and more. */
+const MAX_OPEN_ACTIONS = 3;
+
+/**
+ * What the agent did to the trip in this reply. One edit is worth reading; the sixteen lines of a
+ * trip being built were a wall between the answer and the trip, so they fold into a count.
+ */
+function ActionList({ actions }: { actions: string[] }) {
+  const chips = (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {actions.map((a, k) => (
+        <span
+          key={k}
+          className="rounded-full bg-sunset/10 px-2.5 py-1 text-xs font-semibold text-sunset-deep ring-1 ring-sunset/20"
+        >
+          ✓ {a}
+        </span>
+      ))}
+    </div>
+  );
+  if (actions.length <= MAX_OPEN_ACTIONS) return chips;
+  return (
+    <details className="mt-3">
+      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-xl bg-sunset/10 px-3 text-xs font-semibold text-sunset-deep ring-1 ring-sunset/20 [&::-webkit-details-marker]:hidden">
+        <span>✓ {actions.length} שינויים בטיול</span>
+        <span className="ms-auto underline underline-offset-4">פירוט</span>
+      </summary>
+      {chips}
+    </details>
+  );
+}
+
 // Conversation starters for an existing trip - all are edit actions on the displayed plan
 const STARTERS = ['תוסיף לי יום', 'תחליף מקום ביום הזה', 'מה כשר באזור?', 'תעשה לי יום רגוע יותר'];
 const DEFAULT_EMPTY_HINT = 'אפשר לערוך את הטיול בשיחה, בלי לעבור מסך.';
@@ -130,6 +162,9 @@ export default function ChatPanel({
   headerLabel = 'הסוכן שלכם',
   headerHint = 'כותבים, והתוכנית משתנה',
   placeholder = 'תוסיף יום, תחליף מקום, מה כשר באזור…',
+  clearsA11yCorner = true,
+  onViewTrip,
+  tripReady,
 }: {
   chat: TripChat;
   className?: string;
@@ -154,10 +189,25 @@ export default function ChatPanel({
   headerLabel?: string;
   headerHint?: string;
   placeholder?: string;
+  /**
+   * Keep the composer clear of the accessibility button. On by default, because on /ask the two
+   * really do meet; off in the trip screen's sheet, which covers that button - there the space was
+   * kept for nothing, and left 138px to write in.
+   */
+  clearsA11yCorner?: boolean;
+  /** Given where the trip is behind this panel: how to get to it. */
+  onViewTrip?: () => void;
+  tripReady?: { created: string; summary: string };
 }) {
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const { messages, loading, streaming, status, input, setInput, send, clearConversation } = chat;
+  const { failure } = chat;
+  /** A turn runs until its stream closes, not until its first word */
+  const busy = loading || streaming;
+  const last = messages[messages.length - 1];
   // An image waiting to be sent (a downscaled data URL) + a short pick error
   const [pending, setPending] = useState<string | null>(null);
   const [imgError, setImgError] = useState<string | null>(null);
@@ -186,21 +236,59 @@ export default function ChatPanel({
   const offline = !online;
 
   const submit = () => {
-    if (reading || offline) return;
+    if (reading || offline || busy || (!input.trim() && !pending)) return;
     const image = pending ?? undefined;
     setPending(null);
     setImgError(null);
     send(input, undefined, image);
   };
 
+  /** The unanswered message goes back to the field, along with anything typed there since. */
+  const editFailed = () => {
+    const msg = chat.takeBack?.();
+    if (!msg) return;
+    setInput([msg.content, input].filter((v) => v.trim()).join('\n'));
+    if (msg.image) setPending(msg.image);
+    inputRef.current?.focus();
+  };
+
+  /*
+    Follow the conversation down, but never past the first line of the newest reply: a long answer
+    used to end scrolled to its last line, and had to be read from the bottom up. Once that line is
+    at the top the target stops moving, and the reader can scroll without being pulled back.
+  */
+  const scrollTargetRef = useRef<number | null>(null);
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [messages, loading]);
+    const list = listRef.current;
+    if (!list || list.clientHeight === 0) return;
+    const bottom = list.scrollHeight - list.clientHeight;
+    const reply = list.querySelector<HTMLElement>('[data-last-reply]');
+    const replyTop = reply
+      ? reply.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 12
+      : bottom;
+    const target = Math.max(0, Math.min(bottom, replyTop));
+    const from = scrollTargetRef.current;
+    if (from !== null && Math.abs(from - target) < 2) return;
+    scrollTargetRef.current = target;
+    const jump = from === null || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    list.scrollTo({ top: target, behavior: jump ? 'auto' : 'smooth' });
+  }, [messages, loading, failure]);
+
+  // The field grows with what is written in it, up to about five lines
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    // 0 in the copy of the panel that is not displayed: leave that one at its natural height
+    if (el.scrollHeight > 0 && input) el.style.height = `${Math.min(el.scrollHeight, 136)}px`;
+  }, [input]);
 
   return (
     // The display class comes from the caller (hidden lg:flex in the column, flex in the drawer)
     <section
-      className={`min-h-0 flex-col overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10 ${className}`}
+      ref={panelRef}
+      tabIndex={-1}
+      className={`focus-landing min-h-0 flex-col overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10 ${className}`}
       aria-label="שיחה עם הסוכן"
     >
       {/*
@@ -209,7 +297,7 @@ export default function ChatPanel({
         narrowest and the quietest of the three. Now a real heading.
       */}
       <header className="flex shrink-0 items-center gap-2 border-b border-night/10 px-4 py-3">
-        <span className="badge text-base font-bold text-night">
+        <span className="badge shrink-0 whitespace-nowrap text-base font-bold text-night">
           <span aria-hidden>🧭</span> {headerLabel}
         </span>
         <span className="truncate text-xs font-medium text-night/65">{headerHint}</span>
@@ -261,6 +349,7 @@ export default function ChatPanel({
         back to top-down flow.
       */}
       <div
+        ref={listRef}
         className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 ${
           messages.length === 0 && !loading ? 'justify-center' : ''
         }`}
@@ -268,24 +357,30 @@ export default function ChatPanel({
         {messages.length === 0 && !loading && (
           <div className="rounded-2xl bg-cream p-4">
             <p className="text-sm font-semibold leading-relaxed text-night/70">{emptyHint}</p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {starters.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => send(s)}
-                  disabled={offline}
-                  title={offline ? OFFLINE_HINT : undefined}
-                  className="rounded-full bg-shell px-3 py-1.5 text-xs font-semibold text-night/70 ring-1 ring-sunset/30 transition enabled:hover:bg-sunset/10 enabled:hover:text-night disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+            {starters.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {starters.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => send(s)}
+                    disabled={offline}
+                    title={offline ? OFFLINE_HINT : undefined}
+                    className="rounded-full bg-shell px-3 py-1.5 text-xs font-semibold text-night/70 ring-1 ring-sunset/30 transition enabled:hover:bg-sunset/10 enabled:hover:text-night disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         {messages.map((msg, i) => (
-          <div key={i} className={msg.role === 'user' ? 'flex justify-start' : ''}>
+          <div
+            key={i}
+            className={msg.role === 'user' ? 'flex justify-start' : ''}
+            data-last-reply={msg.role === 'assistant' && msg === last ? '' : undefined}
+          >
             <div
               className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                 msg.role === 'user'
@@ -306,20 +401,9 @@ export default function ChatPanel({
               {renderText(msg.content)}
               {/* Still receiving text from the server - without this a stalled message accidentally looks finished */}
               {streaming && msg.role === 'assistant' && i === messages.length - 1 && (
-                <ThinkingIndicator className="text-night/65" />
+                <ThinkingIndicator label={status ?? undefined} className="text-night/65" />
               )}
-              {msg.actions && msg.actions.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {msg.actions.map((a, k) => (
-                    <span
-                      key={k}
-                      className="rounded-full bg-sunset/10 px-2.5 py-1 text-xs font-semibold text-sunset-deep ring-1 ring-sunset/20"
-                    >
-                      ✓ {a}
-                    </span>
-                  ))}
-                </div>
-              )}
+              {msg.actions && msg.actions.length > 0 && <ActionList actions={msg.actions} />}
               {msg.photos && msg.photos.length > 0 && <ReplyPhotos photos={msg.photos} />}
               {msg.destinationSlug && msg.placeIds && msg.placeIds.length > 0 && (
                 <MessageMap slug={msg.destinationSlug} placeIds={msg.placeIds} />
@@ -363,11 +447,58 @@ export default function ChatPanel({
               line comes from a tool that actually ran - so it deserves to be
               the thing being read.
             */}
-            <TextShimmerWave>{status ?? 'חושב'}</TextShimmerWave>
+            <WorkingLine status={status} since={chat.workingSince ?? null} />
           </div>
         )}
-        <div ref={bottomRef} />
+        {/*
+          Not a reply from the agent, because it is not one: written into the conversation it was
+          sent back to the model as something it had said, and it had nowhere to put a button.
+        */}
+        {failure && (
+          <div
+            role="alert"
+            className="rounded-2xl bg-sunset/10 px-4 py-3 text-sm leading-relaxed text-night ring-1 ring-sunset/25"
+          >
+            <p className="font-semibold">{failure.message}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {/* The button is gone once pressed; the panel takes the focus it held */}
+              <RetryButton
+                chat={chat}
+                onRetry={() => panelRef.current?.focus({ preventScroll: true })}
+              />
+              <button
+                type="button"
+                onClick={editFailed}
+                className="min-h-[44px] rounded-xl bg-shell px-4 py-2.5 text-sm font-bold text-night ring-1 ring-night/15 transition hover:ring-night/30"
+              >
+                לערוך את ההודעה
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/*
+        The way to the trip, outside the scrolling text so it is in sight wherever the reply was
+        left. It stays for as long as the last answer is the one that changed the trip.
+      */}
+      {onViewTrip && !busy && last?.tripChange && (
+        <div className="shrink-0 border-t border-night/10 bg-cream px-3 py-2.5">
+          <button
+            type="button"
+            onClick={onViewTrip}
+            className="flex min-h-[52px] w-full items-center gap-3 rounded-xl bg-sunset px-4 py-2 text-start text-cream transition hover:bg-sunset-deep"
+          >
+            <span className="min-w-0 flex-1">
+              <span role="status" className="block text-sm font-bold">
+                {last.tripChange === 'created' ? tripReady?.created : 'הטיול עודכן'}
+              </span>
+              <span className="block truncate text-xs font-semibold">{tripReady?.summary}</span>
+            </span>
+            <span className="shrink-0 text-sm font-bold">לצפייה בטיול ←</span>
+          </button>
+        </div>
+      )}
 
       <form
         onSubmit={(e) => {
@@ -435,9 +566,10 @@ export default function ChatPanel({
           is the rightmost control in this row - directly under the accessibility
           button, which made it completely unclickable on /ask at phone widths.
           The panel is sized to the viewport there, so scrolling does not move it
-          out of the way. Removed from lg up, where the chat is a side column.
+          out of the way. Removed from lg up, where the chat is a side column,
+          and by `clearsA11yCorner` where the panel covers that button anyway.
         */}
-        <div className="clears-a11y-corner flex gap-2">
+        <div className={`flex items-end gap-2 ${clearsA11yCorner ? 'clears-a11y-corner' : ''}`}>
           <input
             ref={fileRef}
             type="file"
@@ -451,25 +583,33 @@ export default function ChatPanel({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            disabled={loading || reading || offline}
+            disabled={busy || reading || offline}
             aria-label="צירוף תמונה (אישור הזמנה, כרטיס)"
             title={offline ? OFFLINE_HINT : 'צירוף תמונה: אישור הזמנה, כרטיס טיסה, צילום מסך'}
             className="shrink-0 rounded-xl bg-cream px-3 py-3 text-base text-night/70 ring-1 ring-night/10 transition enabled:hover:bg-sunset/10 enabled:hover:text-night disabled:cursor-not-allowed disabled:opacity-40"
           >
             {reading ? '…' : '📎'}
           </button>
-          <input
+          <textarea
+            ref={inputRef}
+            rows={1}
             value={input}
             autoFocus={autoFocus}
             onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter sends, as it did when this was a one-line field; Shift+Enter breaks the line
+              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              submit();
+            }}
             disabled={offline}
             placeholder={offline ? 'אין חיבור, השליחה מושבתת' : placeholder}
             aria-label="בקשה לסוכן"
-            className="min-w-0 flex-1 rounded-xl bg-cream px-4 py-3 text-base sm:text-sm text-night outline-none ring-1 ring-night/10 transition placeholder:text-night/65 focus:ring-2 focus:ring-sunset disabled:cursor-not-allowed disabled:opacity-55"
+            className="min-w-0 flex-1 resize-none rounded-xl bg-cream px-3 py-3 text-base sm:text-sm text-night outline-none ring-1 ring-night/10 transition placeholder:truncate placeholder:text-night/65 focus:ring-2 focus:ring-sunset disabled:cursor-not-allowed disabled:opacity-55"
           />
           <button
             type="submit"
-            disabled={loading || reading || offline || (!input.trim() && !pending)}
+            disabled={busy || reading || offline || (!input.trim() && !pending)}
             title={offline ? OFFLINE_HINT : undefined}
             className="shrink-0 rounded-xl bg-sunset px-4 py-3 text-sm font-bold text-cream transition enabled:hover:bg-sunset-deep disabled:cursor-not-allowed disabled:opacity-40"
           >

@@ -33,6 +33,8 @@ import TripGroupPanel from '@/components/TripGroupPanel';
 import PreDepartureCheck from '@/components/PreDepartureCheck';
 import PaidTools from '@/components/PaidTools';
 import ChatPanel from '@/components/ChatPanel';
+import { NewTripStatus, newTripBadge } from '@/components/ChatStatus';
+import { turnPhase } from '@/lib/trip/chatTurn';
 import Flag from '@/components/Flag';
 import Logo from '@/components/Logo';
 import AddDayPicker from '@/components/AddDayPicker';
@@ -74,10 +76,13 @@ export default function TripWorkspace({
   onNewTrip,
   initialQuery,
   initialKosher,
+  keepDraft,
 }: {
   onNewTrip: () => void;
   initialQuery?: string;
   initialKosher?: boolean;
+  /** The conversation has no trip yet: keep it in this tab, so a refresh does not lose it */
+  keepDraft?: boolean;
 }) {
   const online = useOnline();
   const offline = !online;
@@ -88,12 +93,19 @@ export default function TripWorkspace({
    * separately, so it looks switched off rather than broken.
    */
   const trip = readOnlyIfOffline(useTrip(), offline);
-  const chat = useTripChat({ initialQuery, initialKosher });
+  const chat = useTripChat({ initialQuery, initialKosher, keepDraft });
   const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
   /** 'day' = the selected day's map - 'trip' = every stop of every day together */
   const [mapMode, setMapMode] = useState<'day' | 'trip'>('day');
-  const [chatOpen, setChatOpen] = useState(false);
+  /**
+   * The phone's chat sheet. `tap` = the traveller opened it, so the field takes focus. `auto` = it
+   * opened by itself, and then it does not: focusing a field raises the keyboard over the very
+   * answer the sheet was opened to show.
+   */
+  const [chatOpen, setChatOpen] = useState<false | 'tap' | 'auto'>(false);
   const chatSheetRef = useRef<HTMLDivElement>(null);
+  const chatBarRef = useRef<HTMLButtonElement>(null);
+  const tripTopRef = useRef<HTMLDivElement>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   /** Id of the day whose notes field is open (a day with no note shows only a button) */
@@ -155,10 +167,10 @@ export default function TripWorkspace({
   const shareUrlCache = useRef<{ sig: string; url: string } | null>(null);
 
   // Tab stays inside the sheet, Escape closes it, focus returns to the bar.
-  useFocusTrap(chatSheetRef, chatOpen, () => setChatOpen(false));
+  useFocusTrap(chatSheetRef, chatOpen !== false, () => setChatOpen(false));
 
   /**
-   * Show the agent's first answer on a phone instead of hiding it.
+   * Show the conversation on a phone from the moment there is one.
    *
    * Submitting from the homepage lands on /chat with the itinerary and a
    * CLOSED sheet. The reply and the user's own message are in the DOM and
@@ -166,9 +178,12 @@ export default function TripWorkspace({
    * has no such problem: the transcript is a column. So a first-time mobile
    * user asks a question and never sees the answer.
    *
-   * Opened once, after the first reply has finished streaming, and never
-   * again - the bar keeps a live preview of the last reply from then on, so
-   * the signal remains without the sheet taking over the screen every turn.
+   * It opens when the first message goes out and not when its answer has
+   * arrived: that wait is up to a minute, and all it showed was two empty boxes.
+   *
+   * Opened once and never again - the bar keeps a live preview from then on, so
+   * the signal remains without the sheet taking over the screen every turn. And
+   * never for a trip that is merely being reopened: that visit is for the trip.
    */
   const autoOpenedRef = useRef(false);
   // A plain call rather than useMemo: it returns a string, so it is already
@@ -178,15 +193,45 @@ export default function TripWorkspace({
   const lastReply = lastAssistantReply(chat.messages);
 
   useEffect(() => {
-    if (autoOpenedRef.current || chat.loading || !lastReply) return;
+    if (autoOpenedRef.current || chat.messages.length === 0) return;
+    if (!chat.loading && trip.currentTrip) return;
     // Desktop renders the conversation as a column - nothing to reveal.
     if (window.matchMedia('(min-width: 1024px)').matches) return;
     autoOpenedRef.current = true;
     // A tick later: setting state synchronously in an effect body is the
     // cascading-render pattern the react-hooks rule rejects.
-    const t = setTimeout(() => setChatOpen(true), 0);
-    return () => clearTimeout(t);
-  }, [chat.loading, lastReply]);
+    setTimeout(() => setChatOpen((open) => open || 'auto'), 0);
+  }, [chat.loading, chat.messages.length, trip.currentTrip]);
+
+  /** "See the trip" in the sheet: one tap closes it and lands at the top of the plan. */
+  const viewingTripRef = useRef(false);
+  const viewTrip = () => {
+    viewingTripRef.current = true;
+    setChatOpen(false);
+  };
+  /*
+    Where focus goes when the sheet opens by itself or closes. It runs after useFocusTrap's own
+    effect, which returns focus to whatever opened the sheet - and there is no such element when it
+    opened by itself, or when its field took focus on the way in. The bar is the fallback, or the
+    next Tab would start from the top of the document.
+  */
+  const sheetWasOpenRef = useRef(false);
+  useEffect(() => {
+    if (chatOpen) {
+      sheetWasOpenRef.current = true;
+      if (chatOpen === 'auto') chatSheetRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (!sheetWasOpenRef.current) return;
+    sheetWasOpenRef.current = false;
+    if (viewingTripRef.current) {
+      viewingTripRef.current = false;
+      window.scrollTo({ top: 0 });
+      tripTopRef.current?.focus({ preventScroll: true });
+    } else if (!document.activeElement || document.activeElement === document.body) {
+      chatBarRef.current?.focus({ preventScroll: true });
+    }
+  }, [chatOpen]);
   /** A pin the traveller chose to place by hand: the next click on the map sets its location */
   const [placingPinId, setPlacingPinId] = useState<string | null>(null);
 
@@ -378,6 +423,113 @@ export default function TripWorkspace({
       ?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   }, []);
 
+  const totalStops = t?.days.reduce((n, d) => n + d.placeIds.length, 0) ?? 0;
+
+  const phase = turnPhase(chat.messages, chat.loading || chat.streaming);
+
+  /** "Ready" only when it is: a trip can also come back with days that have no stops yet. */
+  const tripReady = t
+    ? {
+        created: t.days.every((d) => d.placeIds.length > 0) ? 'הטיול מוכן' : 'הטיול נפתח',
+        summary: `${daysHe(t.days.length)} · ${totalStops} עצירות`,
+      }
+    : undefined;
+
+  /** Until there is a trip the panel must not invite edits to one ("add a day") */
+  const chatCopy = t
+    ? {}
+    : {
+        starters: [],
+        emptyHint: 'כתבו לי לאן, לכמה ימים ומי נוסע, ואבנה מסלול.',
+        headerHint: 'כותבים, והמסלול נבנה',
+        placeholder: 'כותבים כאן…',
+      };
+
+  /*
+    The phone's conversation: the bar at the bottom and the sheet it opens. Built here, above the
+    loading return, because that return happens in the middle of a conversation - the first trip
+    arrives and its cities have to load. The sheet used to vanish at that moment and come back as a
+    new one, losing focus and the place in the text.
+  */
+  const conversation = (
+    <>
+      {/* ---------- Mobile: sticky conversation bar + drawer ---------- */}
+      <button
+        ref={chatBarRef}
+        onClick={() => setChatOpen('tap')}
+        className="chat-bar-bottom fixed end-3 start-20 z-40 flex items-center gap-2 rounded-2xl bg-shell px-4 py-3 text-start shadow-[0_10px_30px_-12px_rgba(36,27,77,0.5)] ring-1 ring-night/15 lg:hidden print:hidden"
+      >
+        {/* The bar stays clickable offline too - the saved conversation is content
+            worth reading. What changes is the invitation: it stops offering to
+            write, and the circle loses its action colour so it does not look like
+            an active button. */}
+        {/*
+          Once there is an answer the bar shows it, rather than a standing
+          invitation to write. A bar that always reads "ask the agent" gives a
+          first-time reader no sign that a reply is sitting behind it.
+        */}
+        <span className="truncate text-sm font-medium text-night/65">
+          {phase === 'working'
+            ? (chat.status ?? 'הסוכן עובד על זה…')
+            : phase === 'failed'
+              ? 'ההודעה לא קיבלה תשובה'
+              : offline
+                ? 'הסוכן דורש חיבור · אפשר לקרוא את השיחה'
+                : (lastReply ??
+                  (t ? 'בקשה לסוכן: תוסיף יום, תחליף מקום…' : 'לאן, לכמה ימים ומי נוסע?'))}
+        </span>
+        <span
+          className={`ms-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+            offline ? 'bg-night/10 text-night/65' : 'bg-sunset text-cream'
+          }`}
+        >
+          <span aria-hidden>💬</span>
+        </span>
+      </button>
+
+      {chatOpen && (
+        <div className="fixed inset-0 z-[70] lg:hidden print:hidden">
+          <button
+            aria-label="סגירת השיחה"
+            onClick={() => setChatOpen(false)}
+            className="absolute inset-0 bg-night/40"
+          />
+          {/*
+            A real modal, so it says so and behaves like one: it covers the
+            page, the page behind it is inert to the eye, and without the trap
+            Tab walked straight out of the sheet into the nav and the plan
+            underneath while the reader still thought they were in the
+            conversation. Escape closes, and focus goes back to the bar that
+            opened it. See useFocusTrap.
+          */}
+          <div
+            ref={chatSheetRef}
+            role="dialog"
+            tabIndex={-1}
+            aria-modal="true"
+            aria-label="שיחה עם הסוכן"
+            className="absolute inset-x-0 bottom-0 h-[82vh] focus-landing rounded-t-3xl bg-shell p-2 shadow-[0_-10px_40px_-12px_rgba(36,27,77,0.5)]">
+            <ChatPanel
+              chat={chat}
+              // The full list of examples does not fit in a phone's field
+              placeholder="מה לשנות בטיול?"
+              {...chatCopy}
+              autoFocus={chatOpen === 'tap'}
+              // The accessibility button is behind this sheet, so there is no corner to keep clear
+              clearsA11yCorner={false}
+              coach={coach && online && Boolean(t)}
+              onDismissCoach={dismissCoach}
+              onClose={() => setChatOpen(false)}
+              onViewTrip={t && t.days.length > 0 ? viewTrip : undefined}
+              tripReady={tripReady}
+              className="flex h-full ring-0"
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   // **Waiting on the cities too, deliberately.** Without this the screen would
   // briefly draw a real trip with empty days and an empty map - because every
   // name, coordinate and description comes from the city data. A loading screen
@@ -387,10 +539,13 @@ export default function TripWorkspace({
     // A skeleton in the shape of the screen rather than a single "loading" box -
     // the structure appears immediately and the content fills into it, with no
     // jump from nothing to everything (see TripSkeleton).
-    return <TripSkeleton />;
+    return (
+      <>
+        <TripSkeleton />
+        {trip.hydrated && conversation}
+      </>
+    );
   }
-
-  const totalStops = t?.days.reduce((n, d) => n + d.placeIds.length, 0) ?? 0;
 
   /**
    * The navigation start point: the lodging in the day's city, if the traveller
@@ -799,7 +954,13 @@ export default function TripWorkspace({
     <>
     <div className="rise-in clears-chat-bar">
       {/* ---------- Trip header ---------- */}
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+      <div
+        ref={tripTopRef}
+        tabIndex={-1}
+        role="group"
+        aria-label={t ? 'הטיול' : 'הטיול החדש שלכם'}
+        className="flex flex-wrap items-center justify-between gap-3 focus-landing print:hidden"
+      >
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {t ? (
             <input
@@ -827,7 +988,7 @@ export default function TripWorkspace({
             />
           ) : (
             <span className="badge shrink-0 rounded-full bg-night/5 px-3 py-1 text-xs font-semibold text-night/70">
-              הסוכן בונה…
+              {newTripBadge(chat)}
             </span>
           )}
         </div>
@@ -1326,18 +1487,16 @@ export default function TripWorkspace({
                 או הוסיפו מדף היעד של {dayDest.name}.
               </p>
             </>
-          ) : (
+          ) : t ? (
             <div className="rounded-2xl border-2 border-dashed border-night/15 p-6 text-center">
               <div className="text-2xl">🗺️</div>
-              <div className="mt-2 font-bold text-night/70">
-                {t ? 'הטיול עוד ריק' : 'הסוכן בונה את הטיול'}
-              </div>
+              <div className="mt-2 font-bold text-night/70">הטיול עוד ריק</div>
               <p className="mt-1.5 text-sm leading-relaxed text-night/65">
-                {t
-                  ? 'מוסיפים יום למעלה, או מבקשים מהסוכן בשיחה'
-                  : 'ברגע שייבנה מסלול הוא יופיע כאן עם הימים, העצירות והמפה, ויתעדכן עם כל בקשה.'}
+                מוסיפים יום למעלה, או מבקשים מהסוכן בשיחה
               </p>
             </div>
+          ) : (
+            <NewTripStatus chat={chat} onOpenChat={() => setChatOpen('tap')} />
           )}
         </div>
 
@@ -1346,7 +1505,8 @@ export default function TripWorkspace({
             On mobile - a drawer at the bottom. */}
         <ChatPanel
           chat={chat}
-          coach={coach && online}
+          {...chatCopy}
+          coach={coach && online && Boolean(t)}
           onDismissCoach={dismissCoach}
           className={`hidden lg:sticky lg:top-20 lg:col-start-3 lg:row-start-1 lg:flex lg:self-start ${
             /* Empty, the fixed height was a tall white column with a small hint
@@ -1638,68 +1798,7 @@ export default function TripWorkspace({
       )}
     </div>
 
-      {/* ---------- Mobile: sticky conversation bar + drawer ---------- */}
-      <button
-        onClick={() => setChatOpen(true)}
-        className="chat-bar-bottom fixed end-3 start-20 z-40 flex items-center gap-2 rounded-2xl bg-shell px-4 py-3 text-start shadow-[0_10px_30px_-12px_rgba(36,27,77,0.5)] ring-1 ring-night/15 lg:hidden print:hidden"
-      >
-        {/* The bar stays clickable offline too - the saved conversation is content
-            worth reading. What changes is the invitation: it stops offering to
-            write, and the circle loses its action colour so it does not look like
-            an active button. */}
-        {/*
-          Once there is an answer the bar shows it, rather than a standing
-          invitation to write. A bar that always reads "ask the agent" gives a
-          first-time reader no sign that a reply is sitting behind it.
-        */}
-        <span className="truncate text-sm font-medium text-night/65">
-          {chat.loading
-            ? 'הסוכן עונה…'
-            : offline
-              ? 'הסוכן דורש חיבור · אפשר לקרוא את השיחה'
-              : (lastReply ?? 'בקשה לסוכן: תוסיף יום, תחליף מקום…')}
-        </span>
-        <span
-          className={`ms-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-            offline ? 'bg-night/10 text-night/65' : 'bg-sunset text-cream'
-          }`}
-        >
-          <span aria-hidden>💬</span>
-        </span>
-      </button>
-
-      {chatOpen && (
-        <div className="fixed inset-0 z-[70] lg:hidden print:hidden">
-          <button
-            aria-label="סגירת השיחה"
-            onClick={() => setChatOpen(false)}
-            className="absolute inset-0 bg-night/40"
-          />
-          {/*
-            A real modal, so it says so and behaves like one: it covers the
-            page, the page behind it is inert to the eye, and without the trap
-            Tab walked straight out of the sheet into the nav and the plan
-            underneath while the reader still thought they were in the
-            conversation. Escape closes, and focus goes back to the bar that
-            opened it. See useFocusTrap.
-          */}
-          <div
-            ref={chatSheetRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="שיחה עם הסוכן"
-            className="absolute inset-x-0 bottom-0 h-[82vh] rounded-t-3xl bg-shell p-2 shadow-[0_-10px_40px_-12px_rgba(36,27,77,0.5)]">
-            <ChatPanel
-              chat={chat}
-              autoFocus
-              coach={coach && online}
-              onDismissCoach={dismissCoach}
-              onClose={() => setChatOpen(false)}
-              className="flex h-full ring-0"
-            />
-          </div>
-        </div>
-      )}
+      {conversation}
 
       {/* Import a map from Google My Maps -> saved as an explored destination + a new trip */}
       <ImportMapModal

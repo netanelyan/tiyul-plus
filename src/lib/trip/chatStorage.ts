@@ -29,6 +29,13 @@ export interface StoredChatMessage {
   searches?: BookingSearchCard[];
   /** An image attached to the message (a downscaled data URL) - see imageAttach.ts */
   image?: string;
+  /** On a reply: this turn created the trip, or changed one that already existed */
+  tripChange?: 'created' | 'updated';
+  /**
+   * On a user message: the trip was already changed while answering it. If the answer then never
+   * arrives, the message must not be sent again - see `settleLoaded` in chatTurn.ts.
+   */
+  changedTrip?: boolean;
 }
 
 const PREFIX = 'tiyul-plus:chat:';
@@ -82,5 +89,62 @@ export function saveChat(tripId: string, messages: StoredChatMessage[]): void {
     window.localStorage.setItem(PREFIX + tripId, JSON.stringify(trimmed));
   } catch {
     // Storage full or blocked - ignore silently, the conversation stays in memory only
+  }
+}
+
+/**
+ * The conversation that has no trip yet.
+ *
+ * It had no id to be stored under, so a refresh before the first trip existed threw it away - the
+ * request, the agent's question and all. sessionStorage, not localStorage: this is one tab's
+ * unfinished conversation, and `/chat?draft=1` is what brings it back (see AgentWorkspace). A bare
+ * `/chat` stays a new conversation.
+ */
+const DRAFT_KEY = 'tiyul-plus:chat-draft';
+
+export interface ChatDraft {
+  messages: StoredChatMessage[];
+  /** The kosher toggle chosen with the first message - a retry has to carry it too */
+  kosher: boolean;
+}
+
+export function loadDraft(): ChatDraft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY) ?? 'null') as ChatDraft | null;
+    if (!parsed || !Array.isArray(parsed.messages) || parsed.messages.length === 0) return null;
+    return { messages: parsed.messages, kosher: parsed.kosher === true };
+  } catch {
+    return null;
+  }
+}
+
+export function saveDraft(draft: ChatDraft): void {
+  if (typeof window === 'undefined') return;
+  if (draft.messages.length === 0) {
+    clearDraft();
+    return;
+  }
+  try {
+    window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // Too big, which means an image: keep the words. A message that was only an image has none.
+    const messages = draft.messages
+      .map((m) => ({ ...m, image: undefined }))
+      .filter((m) => m.role === 'assistant' || m.content);
+    try {
+      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, messages }));
+    } catch {
+      // Storage blocked - the conversation stays in memory only
+    }
+  }
+}
+
+export function clearDraft(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Storage blocked - there was nothing to clear
   }
 }

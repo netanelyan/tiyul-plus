@@ -10,6 +10,7 @@ import ResumeTrips from '@/components/ResumeTrips';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { requestLogin } from '@/components/LoginGate';
 import { usePullStatus } from '@/lib/trip/pullStatus';
+import { clearDraft, loadDraft } from '@/lib/trip/chatStorage';
 
 /**
  * The agent experience - the star of the site.
@@ -47,8 +48,19 @@ import { usePullStatus } from '@/lib/trip/pullStatus';
  * out of sync.
  */
 function writeTripParam(id: string | null) {
+  writeChatUrl(id ? `/chat?trip=${encodeURIComponent(id)}` : '/chat');
+}
+
+/**
+ * A conversation with no trip yet is held by the URL too. It used to be nowhere: a refresh before
+ * the first trip existed came back to the empty landing screen, with the request gone. The words
+ * are in this tab's storage (`chatStorage.ts`), and only this parameter brings them back, so a
+ * bare `/chat` is still always a new conversation.
+ */
+const DRAFT_URL = '/chat?draft=1';
+
+function writeChatUrl(url: string) {
   if (typeof window === 'undefined') return;
-  const url = id ? `/chat?trip=${encodeURIComponent(id)}` : '/chat';
   if (window.location.pathname + window.location.search !== url)
     window.history.replaceState(null, '', url);
 }
@@ -62,6 +74,8 @@ export default function AgentWorkspace() {
   const [started, setStarted] = useState(false);
   // The first request waiting to be sent inside the unified view (arriving from the homepage)
   const [pending, setPending] = useState<{ q?: string; kosher?: boolean }>({});
+  /** This entry's conversation has no trip yet, and is kept in the tab until it does */
+  const [draft, setDraft] = useState(false);
   const [pendingTripId, setPendingTripId] = useState<string | null>(null);
   const paramsHandled = useRef(false);
   /** We arrived with ?trip= - i.e. an explicit choice, not a new conversation */
@@ -89,6 +103,14 @@ export default function AgentWorkspace() {
     const tripId = params.get('trip');
     // ?q= and ?kosher= are dropped from the URL; ?trip= stays, it is what holds the screen
     if (q || kosher) writeTripParam(tripId);
+    // Without the words behind it the parameter means nothing (a copied link, a closed tab)
+    const resumeDraft = !q && !tripId && params.get('draft') === '1' && loadDraft() !== null;
+    if (resumeDraft) {
+      setDraft(true);
+      setStarted(true);
+    } else if (params.has('draft')) {
+      writeTripParam(tripId);
+    }
     if (tripId) {
       urlTripId.current = tripId;
       resuming.current = true;
@@ -98,6 +120,10 @@ export default function AgentWorkspace() {
     if (q && q.trim()) {
       setPending({ q: q.trim(), kosher });
       setStarted(true);
+      if (!tripId) {
+        setDraft(true);
+        writeChatUrl(DRAFT_URL);
+      }
     } else if (kosher) {
       setPending({ kosher });
     }
@@ -159,6 +185,8 @@ export default function AgentWorkspace() {
     trip.setCurrentId(null);
     setPending({});
     setStarted(false);
+    setDraft(false);
+    clearDraft();
     writeTripParam(null);
   }
 
@@ -324,6 +352,8 @@ export default function AgentWorkspace() {
           onSubmit={(text, kosher) => {
             setPending({ q: text, kosher });
             setStarted(true);
+            setDraft(true);
+            writeChatUrl(DRAFT_URL);
           }}
         />
 
@@ -346,6 +376,7 @@ export default function AgentWorkspace() {
       onNewTrip={startNewTrip}
       initialQuery={pending.q}
       initialKosher={pending.kosher}
+      keepDraft={draft}
     />
   );
 }

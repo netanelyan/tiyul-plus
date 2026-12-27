@@ -2,8 +2,10 @@
 
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   askClockReady,
+  askHeldOn,
   gaId,
   setConsent,
   storedConsent,
@@ -42,8 +44,9 @@ import {
  * phone - see the measured note on the className. That button **must never be
  * covered**: it is the control somebody may need in order to read the banner.
  *
- * `z-[70]` so the trip screen's own chat bar (`z-[60]`) cannot hide it - a
- * banner you cannot see is a consent you never gave.
+ * `z-[70]` so nothing pinned to the bottom of a page can hide it - a banner you
+ * cannot see is a consent you never gave. The trip screens do not show it at
+ * all: see `askHeldOn` in `lib/analytics.ts`.
  *
  * ## It renders nothing until it knows
  *
@@ -78,6 +81,7 @@ export default function CookieConsent() {
     () => false,
   );
   const [dismissed, setDismissed] = useState(false);
+  const pathname = usePathname();
 
   const choose = useCallback((choice: 'granted' | 'denied') => {
     setConsent(choice);
@@ -91,6 +95,8 @@ export default function CookieConsent() {
   if (consent === 'unknown' || consent !== null || dismissed) return null;
   // The delay. Nothing on arrival, nothing for a visitor who is passing through.
   if (!askable) return null;
+  // Never over the conversation or the trip being built - it is asked on the next page instead.
+  if (askHeldOn(pathname)) return null;
 
   return (
     <div
@@ -107,10 +113,6 @@ export default function CookieConsent() {
         first place. So on a phone the banner sits 4.75rem up, which clears the
         button and its margin, and returns to the corner from `sm` where there
         is room for both side by side.
-
-        It may still overlap the trip screen's own chat bar for one tap. That
-        is accepted - the banner disappears on the first click, and the chat
-        bar is not an accessibility control.
       */
       className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] z-[70] w-full px-3 sm:bottom-4 sm:end-4 sm:w-auto sm:max-w-md sm:px-0 print:hidden"
     >
