@@ -368,10 +368,10 @@ export default function PreDepartureCheck({
                   title={offline ? OFFLINE_HINT : undefined}
                   className="rounded-xl bg-sunset px-5 py-2.5 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {busy ? 'רגע…' : isPremium ? 'בדיקה לפני הנסיעה · כלול בפרימיום ★' : `בדיקה לפני הנסיעה · ${priceLabel()}`}
+                  {busy ? 'רגע…' : isPremium ? 'בדיקה לפני הנסיעה · כלול בתוכנית שלכם' : `בדיקה לפני הנסיעה · ${priceLabel()}`}
                 </button>
                 <span className="text-xs font-medium text-night/65">
-                  {isPremium ? 'בלי תשלום נוסף, כלול במנוי שלכם' : 'תשלום חד-פעמי, לטיול הזה בלבד'}
+                  {isPremium ? 'בלי תשלום נוסף' : 'תשלום חד-פעמי, לטיול הזה בלבד'}
                 </span>
               </div>
             </>

@@ -13,7 +13,7 @@
   },
   {
     "file": "trip-pass-receipt.html",
-    "subject": "קבלה: כרטיס הטיול ל{{TRIP_NAME}}"
+    "subject": "קבלה: כרטיס הטיול שלכם, פעיל עד {{UNTIL}}"
   },
   {
     "file": "subscription-activated.html",

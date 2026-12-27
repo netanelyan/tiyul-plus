@@ -393,7 +393,9 @@ function UserCard({
                     ? 'הענקה'
                     : info.planSource === 'promo'
                       ? 'קוד הטבה'
-                      : '—'}
+                      : info.planSource === 'trip_pass'
+                        ? 'כרטיס טיול (כל הטיולים, 60 יום)'
+                        : '—'}
               </dd>
             </div>
             <div>
@@ -1261,6 +1263,7 @@ interface PurchasesOverview {
     id: string;
     email: string | null;
     tripId: string;
+    product: string;
     amount: number;
     currency: string;
     status: 'pending' | 'paid' | 'failed' | 'revoked';
@@ -1310,7 +1313,7 @@ function PurchasesCard({
         stats.stuckPending.length > 0 ? 'bg-sunset/10 ring-sunset/40' : 'bg-shell ring-night/10'
       }`}
     >
-      <h2 className="text-lg font-bold text-night">🛫 בדיקה לפני הנסיעה</h2>
+      <h2 className="text-lg font-bold text-night">🛫 בדיקות לפני הנסיעה וכרטיסי טיול</h2>
       <p className="mt-1 text-sm font-medium text-night/70">
         הכנסה נספרת רק מרכישות אמיתיות דרך PayPal - הענקות ידניות והטבות מנוי פרימיום לא נכללות.
       </p>
@@ -1360,7 +1363,9 @@ function PurchasesCard({
                 <span className="font-bold text-night" dir="ltr">
                   {r.email ?? '—'}
                 </span>
-                <span className="text-night/65">טיול {r.tripId}</span>
+                <span className="text-night/65">
+                  {r.product === 'trip-pass' ? 'כרטיס טיול, נקנה מטיול' : 'בדיקה לטיול'} {r.tripId}
+                </span>
                 <span
                   className={`rounded-full px-2 py-0.5 font-bold ${
                     r.status === 'paid'

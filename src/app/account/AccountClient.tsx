@@ -20,6 +20,7 @@ import Flag from '@/components/Flag';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import AccountSkeleton from './AccountSkeleton';
 import { daysHe } from '@/lib/duration';
+import { formatHebrewDate } from '@/lib/trip/dates';
 import { PRO_TRIPS_PER_MONTH } from '@/lib/plans';
 
 /**
@@ -492,7 +493,7 @@ function SettingsCard({ onDeletedAll }: { onDeletedAll: () => void }) {
             {profile.plan === 'pro'
               ? `טיול+ פרו · עד ${PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש, ובדיקה לפני הנסיעה כלולה`
               : profile.plan === 'premium'
-                ? 'טיול+ פרימיום · מסלול אישי מובטח ובדיקה לפני הנסיעה כלולה'
+                ? `טיול+ פרימיום${profile.planUntil ? ` עד ${formatHebrewDate(profile.planUntil.slice(0, 10), { year: true })}` : ''} · מסלול אישי מובטח, והבדיקה לפני הנסיעה כלולה לכל טיול`
                 : 'תוכנית חינם · מספיקה לטיול מלא ועשרות עריכות ביום'}
           </p>
         </div>
@@ -516,9 +517,10 @@ function SettingsCard({ onDeletedAll }: { onDeletedAll: () => void }) {
         Cancelling, in the same place the plan is shown. The refunds page has
         promised "cancel at any time" since the subscription existed and the
         only route was PayPal's own dashboard, which it never named - so the
-        promise was true and unreachable.
+        promise was true and unreachable. A plan with an end date (a trip pass, a
+        grant, a code) has no recurring charge, so there is nothing to cancel.
       */}
-      {profile.plan !== 'free' && <CancelSubscription />}
+      {profile.plan !== 'free' && !profile.planUntil && <CancelSubscription />}
 
       <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-cream px-4 py-3 ring-1 ring-night/10">
         <div>

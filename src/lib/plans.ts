@@ -603,8 +603,8 @@ export const PLAN_FEATURE_ROWS: { label: string; free: string; premium: string; 
   {
     label: 'בדיקה לפני הנסיעה',
     free: `${predepartureCheckPriceLabel()} לטיול`,
-    premium: 'כלולה, בלי הגבלה',
-    pro: 'כלולה, בלי הגבלה',
+    premium: 'כלולה לכל טיול',
+    pro: 'כלולה לכל טיול',
   },
   /*
     The shared-trip row is gone (2026-11-24): creating a group invite became free,
@@ -625,8 +625,9 @@ export const PLAN_FEATURE_ROWS: { label: string; free: string; premium: string; 
   */
   /*
     The capacity row. The premium column describes what a **trip pass** buys,
-    because that is what the middle column now sells - a one-off per trip rather
-    than a monthly subscription. The column key stayed 'premium' (the plan a pass
+    because that is what the middle column now sells - a one-off for every trip in
+    60 days rather than a monthly subscription. The monthly cap is named because it
+    binds before the daily quotas do (SUBSCRIBER_CAP_USD). The column key stayed 'premium' (the plan a pass
     grants is premium, and renaming it would have meant touching every row here for
     a presentation change), so this is the one cell where the label and the key
     deliberately differ. See `lib/tripPass.ts` for why the product changed.
@@ -634,7 +635,7 @@ export const PLAN_FEATURE_ROWS: { label: string; free: string; premium: string; 
   {
     label: 'כמה אפשר לתכנן',
     free: 'מכסות יומיות משותפות עם כל המבקרים',
-    premium: 'טיול אחד מלא, כמה שתערכו אותו',
+    premium: 'כל הטיולים שלכם בתקופת הכרטיס, עד תקרת שימוש חודשית בסוכן',
     pro: `עד ${PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש, עם כל העריכות סביבם`,
   },
   /*

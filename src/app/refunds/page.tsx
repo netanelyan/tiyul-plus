@@ -4,7 +4,7 @@ import PageShell from '@/components/PageShell';
 import { Gap, Section, Updated } from '@/components/PolicySection';
 import { pageMetadata } from '@/lib/seo/site';
 import { ils } from '@/lib/plans';
-import { priceLabel as checkPriceLabel } from '@/lib/predeparture';
+import { OFFER_WINDOW_DAYS, priceLabel as checkPriceLabel } from '@/lib/predeparture';
 import { TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS } from '@/lib/tripPass';
 
 /**
@@ -31,9 +31,9 @@ export default function Page() {
   return (
     <PageShell title="ביטולים והחזרים">
       <p className="rounded-2xl bg-shell p-4 text-lg leading-relaxed ring-1 ring-night/10">
-        <strong>שלושה דברים נמכרים באתר</strong>: ״בדיקה לפני הנסיעה״ ({checkPriceLabel()}),
-        ״כרטיס טיול״ ({ils(TRIP_PASS_PRICE_ILS)} ₪) - שתיהן רכישות חד-פעמיות לטיול ספציפי,
-        בלי חיוב חוזר - ומנוי פרו, שהוא חיוב חודשי מתמשך. הכול נסלק דרך PayPal, ואנחנו לא
+        <strong>שלושה דברים נמכרים באתר</strong>: ״בדיקה לפני הנסיעה״ לטיול אחד ({checkPriceLabel()}),
+        ״כרטיס טיול״ לכל הטיולים שלכם במשך {TRIP_PASS_DAYS} יום ({ils(TRIP_PASS_PRICE_ILS)} ₪) - שתיהן רכישות
+        חד-פעמיות, בלי חיוב חוזר - ומנוי פרו, שהוא חיוב חודשי מתמשך. הכול נסלק דרך PayPal, ואנחנו לא
         רואים ולא מחזיקים פרטי אמצעי תשלום. כל שאר השימוש בטיול+ חינמי.
       </p>
 
@@ -65,9 +65,9 @@ export default function Page() {
       */}
       <Section title="כרטיס טיול - מה קורה אחרי שמשלמים">
         <p>
-          תשלום <strong>חד-פעמי</strong> לטיול אחד, {ils(TRIP_PASS_PRICE_ILS)} ₪, שכולל את
-          הבדיקה לפני הנסיעה, מכסות יומיות גבוהות וסוכן שלא תלוי בעומס, ופעיל {TRIP_PASS_DAYS} יום.
-          הגישה נפתחת ברגע שהתשלום מאומת אצלנו.
+          תשלום <strong>חד-פעמי</strong> של {ils(TRIP_PASS_PRICE_ILS)} ₪, שמכסה את כל הטיולים שלכם
+          במשך {TRIP_PASS_DAYS} יום מהרגע שהתשלום מאומת אצלנו. הוא כולל את הבדיקה לפני הנסיעה לכל טיול
+          (היא נפתחת {OFFER_WINDOW_DAYS} יום לפני היציאה), מכסות יומיות גבוהות וסוכן שלא תלוי בעומס.
         </p>
         <p className="rounded-xl bg-shell p-4 ring-1 ring-night/10">
           <strong>אין מה לבטל, וזה לא ניסוח יפה - זאת העובדה.</strong> הכרטיס אינו מנוי: הוא לא

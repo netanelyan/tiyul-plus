@@ -1742,14 +1742,14 @@ const QUOTA_MESSAGE =
   'ואם אתם מתכננים כל הזמן - למדריכים, מארגנים ומשפחות עם כמה טיולים בשנה יש את טיול+ פרימיום. כל המחירים בעמוד tiyulplus.com/premium.';
 
 /**
- * Reaching the monthly **count** quota (messages / units) - rare, because the
+ * Reaching the daily **count** quota (messages / units) - rare, because the
  * dollar ceiling (`PREMIUM_BUDGET_MESSAGE` in chatGuards.ts) should be hit first
  * by any real usage. A separate message from `QUOTA_MESSAGE` because that text
  * offers an upgrade to premium - pointless for someone already there.
  */
 const PREMIUM_QUOTA_MESSAGE =
-  'הגעתם למכסת השימוש החודשית בתוכנית הפרימיום 🙏\n\n' +
-  'המכסה מתאפסת בתחילת החודש. אפשר להמשיך לערוך את הטיול ידנית במתכנן בינתיים - להוסיף ימים, להזיז עצירות ולפתוח ניווט.';
+  'הגעתם למכסת השימוש היומית שלכם בסוכן 🙏\n\n' +
+  'המכסה מתאפסת פעם ביום. אפשר להמשיך לערוך את הטיול ידנית במתכנן בינתיים - להוסיף ימים, להזיז עצירות ולפתוח ניווט.';
 
 const IMAGE_QUOTA_MESSAGE =
   `הגעתם למכסת התמונות היומית (${PLAN_LIMITS.free.imagesPerDay} תמונות ביום בתוכנית החינמית) 📷\n\n` +
@@ -1757,10 +1757,10 @@ const IMAGE_QUOTA_MESSAGE =
   // QUOTA_MESSAGE). The text simply says what can be done instead.
   'קריאת תמונה יקרה הרבה יותר מקריאת טקסט, ולכן המכסה נמוכה. המכסה מתאפסת פעם ביום, ובינתיים אפשר פשוט לכתוב לי את הפרטים - שם המלון, התאריכים והעיר - ואטפל בזה בדיוק אותו דבר.';
 
-/** The same situation, for a premium subscriber - no upgrade offer, and with the right unit (a month) */
+/** The same situation, for a premium subscriber - no upgrade offer, same daily clock */
 const PREMIUM_IMAGE_QUOTA_MESSAGE =
-  `הגעתם למכסת התמונות החודשית של תוכנית הפרימיום (${PLAN_LIMITS.premium.imagesPerDay} תמונות בחודש) 📷\n\n` +
-  'קריאת תמונה יקרה הרבה יותר מקריאת טקסט, ולכן יש מכסה גם כאן. המכסה מתאפסת עם החיוב הבא, ובינתיים אפשר פשוט לכתוב לי את הפרטים - שם המלון, התאריכים והעיר - ואטפל בזה בדיוק אותו דבר.';
+  `הגעתם למכסת התמונות היומית שלכם 📷\n\n` +
+  'קריאת תמונה יקרה הרבה יותר מקריאת טקסט, ולכן יש מכסה גם כאן. המכסה מתאפסת פעם ביום, ובינתיים אפשר פשוט לכתוב לי את הפרטים - שם המלון, התאריכים והעיר - ואטפל בזה בדיוק אותו דבר.';
 
 const EMPTY_REQUEST_MESSAGE =
   'לא קיבלתי טקסט ולא תמונה שאני יכול לקרוא 🙏 כתבו לי מה תרצו שאעשה, או צרפו תמונה קטנה יותר.';

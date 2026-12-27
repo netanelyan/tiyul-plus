@@ -62,6 +62,7 @@ export async function GET(req: Request) {
       id: r.id,
       email: emails.get(r.user_id) ?? null,
       tripId: r.trip_id,
+      product: r.product,
       amount: r.amount,
       currency: r.currency,
       status: r.status,

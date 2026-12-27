@@ -133,6 +133,8 @@ export interface CreateOrderInput {
   /** ILS, two decimal places - **always from the constant in lib/predeparture.ts, never from the client** */
   priceILS: number;
   tripName: string;
+  /** The line the buyer sees at PayPal. Left out, it is the pre-departure check for this trip. */
+  description?: string;
   /** Where PayPal returns the browser - we build it with our own purchaseId, and trust nothing PayPal appends */
   returnUrl: string;
   cancelUrl: string;
@@ -174,7 +176,7 @@ export async function createOrder(mode: PaypalMode, input: CreateOrderInput): Pr
           {
             reference_id: input.purchaseId,
             custom_id: input.purchaseId,
-            description: `בדיקה לפני הנסיעה - ${input.tripName}`.slice(0, 127),
+            description: (input.description ?? `בדיקה לפני הנסיעה - ${input.tripName}`).slice(0, 127),
             amount: { currency_code: 'ILS', value: input.priceILS.toFixed(2) },
           },
         ],

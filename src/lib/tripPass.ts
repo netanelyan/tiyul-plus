@@ -1,5 +1,9 @@
 /**
- * The trip pass - one trip, everything, 60 days, ₪49. No subscription.
+ * The trip pass - every trip the buyer has, for 60 days, ₪49. No subscription.
+ *
+ * It is bought from one trip but granted on the profile, so it opens the paid tools
+ * for all of them (the owner confirmed this on 2026-12-27). What still applies is
+ * the premium quotas, the monthly cap, and one check per trip near departure.
  *
  * ## Why this product exists, since it replaces one that was live
  *
@@ -22,7 +26,7 @@
  * inverting, so the honesty paragraph on `/premium` stops being necessary.
  *
  *   check      ₪29.90   one trip, the report only
- *   trip pass  ₪49      one trip, everything, 60 days
+ *   trip pass  ₪49      every trip, 60 days
  *   pro        ₪89.90/mo  for people who plan constantly
  *
  * ## The arithmetic

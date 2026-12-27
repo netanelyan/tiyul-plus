@@ -1,0 +1,74 @@
+/**
+ * The ₪49 pass covers every trip the buyer has for 60 days: the grant is written on
+ * the profile, not on a trip. Until 2026-12-27 the pages, the receipt and the PayPal
+ * line sold it as a pass for one trip. These fail if that claim comes back.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { PLAN_FEATURE_ROWS } from './plans.ts';
+import { tripPassGrant } from './tripPass.ts';
+
+const flat = (s: string) => s.replace(/<[^>]*>|\{' '\}/g, ' ').replace(/\s+/g, ' ');
+const read = (p: string) => flat(readFileSync(p, 'utf8'));
+
+const files = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory()
+      ? files(join(dir, e.name))
+      : /\.(tsx?|html)$/.test(e.name) && !/\.test\./.test(e.name)
+        ? [join(dir, e.name)]
+        : [],
+  );
+
+/** The pass named or priced, and tied to a single trip a few words later. */
+const ONE_TRIP = [
+  /כרטיס לטיול הזה/,
+  /כרטיס (ה)?טיול[^.]{0,60}(לטיול אחד|לטיול ספציפי|לטיול הזה)/,
+  /כרטיס הטיול ל ?\{\{TRIP_NAME/,
+  /כרטיס(ים)? (לכל|לפי) טיול/,
+  /TRIP_PASS_PRICE_ILS\)\} ₪[ `'"/]*לטיול/,
+  /חד-פעמי לטיול אחד/,
+  /★ כרטיס טיול/,
+];
+
+test('nothing sells the pass as a pass for one trip', () => {
+  const all = [...files('src'), ...files('emails'), 'scripts/build-emails.mjs'];
+  assert.ok(all.length > 100);
+  for (const f of all) {
+    const text = read(f);
+    for (const claim of ONE_TRIP) assert.ok(!claim.test(text), `${f}: ${claim}`);
+  }
+});
+
+test('the claims above still match the sentences they replaced', () => {
+  for (const old of [
+    'כרטיס לטיול הזה · 49 ₪',
+    'כרטיס טיול הוא תשלום חד-פעמי לטיול אחד',
+    'כרטיס הטיול ל<strong>{{TRIP_NAME}}</strong> פעיל',
+    'price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ לטיול`',
+    '{ils(TRIP_PASS_PRICE_ILS)} ₪ <span> / לטיול</span>',
+    'מתחת לזה, כרטיסים לפי טיול זולים יותר',
+    "title: '★ כרטיס טיול'",
+  ])
+    assert.ok(ONE_TRIP.some((c) => c.test(flat(old))), old);
+});
+
+test('every place that sells or confirms the pass says it covers all trips', () => {
+  for (const f of [
+    'src/app/premium/page.tsx',
+    'src/app/premium/PremiumClient.tsx',
+    'src/app/refunds/page.tsx',
+    'src/app/api/pass/create-order/route.ts',
+    'emails/trip-pass-receipt.html',
+  ])
+    assert.match(read(f), /כל הטיולים שלכם/, f);
+  assert.match(read('src/components/TripPassButton.tsx'), /כרטיס לכל הטיולים/);
+});
+
+test('the grant names no trip, and the table names the limits that still apply', () => {
+  assert.deepEqual(Object.keys(tripPassGrant(null, 0)!).sort(), ['plan', 'plan_source', 'plan_until']);
+  assert.ok(!PLAN_FEATURE_ROWS.some((r) => /בלי הגבלה/.test(r.premium + r.pro)));
+  assert.ok(PLAN_FEATURE_ROWS.some((r) => /תקרת שימוש חודשית/.test(r.premium)));
+});

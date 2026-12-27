@@ -14,7 +14,7 @@ import { formatHebrewDate } from '@/lib/trip/dates';
 const LOGIN_INTENT = 'pass';
 
 /**
- * Buy a trip pass from the trip it is for.
+ * Buy a trip pass. Bought from one trip, it covers all of them for 60 days.
  *
  * ## Why this is not `SubscribeButton`
  *
@@ -235,7 +235,7 @@ export default function TripPassButton({
           ✓ כרטיס הטיול פעיל{until ? ` עד ${until}` : ''}
         </p>
         <p className="mt-1 text-center text-[11px] font-medium text-night/70">
-          הכול פתוח עד אז, ואין מה לבטל. הכרטיס פשוט נגמר.
+          פתוח לכל הטיולים שלכם עד אז, ואין מה לבטל. הכרטיס פשוט נגמר.
         </p>
       </div>
     );
@@ -261,7 +261,7 @@ export default function TripPassButton({
         disabled={busy}
         className="w-full rounded-xl bg-sunset px-5 py-3 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
       >
-        {busy ? 'רגע…' : `כרטיס לטיול הזה · ${tripPassPriceLabel()}`}
+        {busy ? 'רגע…' : `כרטיס לכל הטיולים · ${tripPassPriceLabel()}`}
       </button>
       {/*
         The price is on the button and the terms are under it, from the constants.
