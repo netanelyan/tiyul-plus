@@ -6,7 +6,25 @@ import { track as gaTrack } from '@/lib/analytics';
 import type { Trip } from './types';
 import type { Destination } from '@/lib/types';
 import { useTrip } from './TripContext';
-import { clearChat, loadChat, saveChat, type StoredChatMessage } from './chatStorage';
+import {
+  clearChat,
+  clearDraft,
+  loadChat,
+  loadDraft,
+  saveChat,
+  saveDraft,
+  type StoredChatMessage,
+} from './chatStorage';
+import {
+  AgentTurnError,
+  CUT_AFTER_TRIP_CHANGE,
+  CUT_MID_REPLY,
+  HttpError,
+  currentFailure,
+  failureFrom,
+  settleLoaded,
+  type ChatFailure,
+} from './chatTurn';
 import { loadExplored, saveExplored } from '@/lib/explore/storage';
 import { authHeader } from '@/lib/auth/client';
 import type { BookingSearchCard } from '@/lib/bookingSearch';
@@ -24,48 +42,6 @@ import type { ReplyPhoto } from '@/lib/types';
  */
 
 export type ChatMessage = StoredChatMessage;
-
-/**
- * A non-ok HTTP response - the status is kept so the message to the user is
- * accurate. Exported because `useFreeChat` (the free-conversation page, no trip)
- * repeats the same streaming loop and wants the same failure message - instead
- * of duplicating it.
- */
-export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly retryAfterSec: number,
-  ) {
-    super(`http ${status}`);
-    this.name = 'HttpError';
-  }
-}
-
-/**
- * A failure message based on the real cause.
- *
- * A generic "oops, something went wrong" on a rate limit is not just inaccurate -
- * it is harmful: the traveler reads it as "worth retrying immediately", which is
- * exactly what extends the block.
- */
-export function failureMessage(err: unknown): string {
-  const status = err instanceof HttpError ? err.status : 0;
-  if (status === 429) {
-    const wait = err instanceof HttpError && err.retryAfterSec > 0 ? err.retryAfterSec : 60;
-    return `שלחתי יותר מדי בקשות בזמן קצר 🙏 חכו בבקשה ${wait} שניות ונסו שוב. הטיול שלכם שמור.`;
-  }
-  if (status === 413) {
-    return 'ההודעה כבדה מדי בשבילי 😅 נסו בלי התמונה, או עם תמונה קטנה יותר.';
-  }
-  if (status >= 500) {
-    return 'השרת שלי לא זמין כרגע 🙏 הטיול שלכם שמור, נסו לשלוח את ההודעה שוב בעוד רגע.';
-  }
-  if (status >= 400) {
-    return 'משהו בבקשה לא היה תקין 🙏 נסו לנסח מחדש, או לרענן את הדף אם זה חוזר.';
-  }
-  // Network/stream error - no status
-  return 'נראה שהחיבור נקטע 🙏 הטיול שלכם שמור, בדקו את החיבור ונסו שוב.';
-}
 
 export interface TripChat {
   messages: ChatMessage[];
@@ -88,6 +64,18 @@ export interface TripChat {
   reset: () => void;
   /** Clear the current trip's conversation (including storage) - the trip stays */
   clearConversation: () => void;
+  /** When the running turn was sent (epoch ms) - for showing how long it has been */
+  workingSince?: number | null;
+  /*
+    The three below are optional because `useFreeChat` does not have them: on /ask a failure is
+    still written into the conversation as a reply.
+  */
+  /** The last message has no answer, and why */
+  failure?: ChatFailure | null;
+  /** Send the unanswered message again, as it is - it is not added a second time */
+  retry?: () => void;
+  /** Take the unanswered message out of the conversation, to be edited. Returns it. */
+  takeBack?: () => ChatMessage | null;
 }
 
 export function useTripChat(options?: {
@@ -95,6 +83,8 @@ export function useTripChat(options?: {
   initialQuery?: string;
   /** The kosher toggle chosen before the first send */
   initialKosher?: boolean;
+  /** Keep the conversation in this tab until it has a trip to be stored under */
+  keepDraft?: boolean;
 }): TripChat {
   const trip = useTrip();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -102,10 +92,19 @@ export function useTripChat(options?: {
   const [loading, setLoading] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ChatFailure | null>(null);
+  const [workingSince, setWorkingSince] = useState<number | null>(null);
+  /**
+   * A turn is on its way. A ref and not `loading`: two taps in the same frame both read the old
+   * state, and a turn still counts as running while its text streams, when `loading` is off.
+   */
+  const inFlightRef = useRef(false);
   const [tripUpdates, setTripUpdates] = useState(0);
   // Explored destinations - loaded after mount (localStorage does not exist in SSR)
   const [explored, setExplored] = useState<Destination[]>([]);
   useEffect(() => {
+    // Storage is not readable on the server, so the first render must not know about it
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setExplored(loadExplored());
   }, []);
   const exploredRef = useRef(explored);
@@ -132,36 +131,21 @@ export function useTripChat(options?: {
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
-  const send = useCallback(async (text: string, kosherArg?: boolean, image?: string) => {
-    const trimmed = text.trim();
-    // An image alone is a legitimate request ("here is the booking confirmation") - so no text is allowed
-    if ((!trimmed && !image) || loading) return;
-    const kosher = kosherArg ?? kosherHint;
-    if (kosherArg) setKosherHint(true);
-
-    /*
-      The single most important number on the site: is anybody actually
-      talking to the agent, and how far into a conversation do they get.
-      `turn` is the count, never the text - what somebody types to a travel
-      agent is theirs.
-    */
-    gaTrack('chat_message_sent', {
-      turn: messagesRef.current.filter((m) => m.role === 'user').length + 1,
-      has_image: Boolean(image),
-      has_trip: Boolean(tripRef.current),
-    });
-
-    const next: ChatMessage[] = [
-      ...messagesRef.current,
-      { role: 'user', content: trimmed, ...(image ? { image } : {}) },
-    ];
+  /** One request for the conversation as it stands: `next` ends in the message to be answered. */
+  const runTurn = useCallback(async (next: ChatMessage[], kosher: boolean) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setMessages(next);
-    setInput('');
+    setFailure(null);
     setLoading(true);
     setStatus(null);
+    setWorkingSince(Date.now());
+    const hadTrip = Boolean(tripRef.current.currentTrip);
     let appended = false;
+    let tripChanged = false;
+    let finished = false;
     const patchLast = (patch: (msg: ChatMessage) => ChatMessage) =>
-      setMessages((m) => [...m.slice(0, -1), patch(m[m.length - 1])]);
+      setMessages((m) => (m.length > 0 ? [...m.slice(0, -1), patch(m[m.length - 1])] : m));
 
     try {
       const res = await fetch('/api/chat', {
@@ -228,10 +212,18 @@ export function useTripChat(options?: {
           } catch {
             continue;
           }
-          if (event.type === 'status' && event.text) {
+          if (event.type === 'done') {
+            finished = true;
+          } else if (event.type === 'failed' && !appended) {
+            // Nothing of the answer is on screen, so this is a plain failure and not a reply
+            void reader.cancel();
+            throw new AgentTurnError();
+          } else if (event.type === 'status' && event.text) {
             setStatus(event.text);
           } else if (event.type === 'text' && event.text) {
             const chunk = event.text;
+            // The last status described the work before these words. The next tool sets a new one.
+            setStatus(null);
             if (!appended) {
               appended = true;
               setLoading(false);
@@ -255,6 +247,13 @@ export function useTripChat(options?: {
             // would overwrite the up-to-date messages).
             selfUpsertRef.current = event.trip.id;
             tripRef.current.upsertTrip(event.trip);
+            if (!tripChanged) {
+              tripChanged = true;
+              const asked = next.length - 1;
+              setMessages((m) =>
+                m.map((msg, i) => (i === asked ? { ...msg, changedTrip: true } : msg)),
+              );
+            }
             setTripUpdates((n) => n + 1);
             // The preference was absorbed into the trip - the hint is no longer needed (the UI toggle wins)
             if (event.trip.preferences?.kosher) setKosherHint(false);
@@ -288,19 +287,81 @@ export function useTripChat(options?: {
           }
         }
       }
-      if (!appended) throw new Error('empty stream');
+      // The server closes every turn with `done`; a stream that just ends was cut on the way
+      if (!appended || !finished) throw new Error(appended ? 'stream cut' : 'empty stream');
+      if (tripChanged) {
+        patchLast((msg) => ({ ...msg, tripChange: hadTrip ? 'updated' : 'created' }));
+      }
     } catch (err) {
       // Without this log there is no way to know what failed for a real user
       console.error('[chat] request failed', err);
-      if (!appended) {
-        setMessages((m) => [...m, { role: 'assistant', content: failureMessage(err) }]);
+      /*
+        A retry is offered only when the turn left nothing behind. Once the trip changed, the same
+        message would be carried out a second time ("add a day"), and once words arrived the answer
+        is on screen - so those two say what happened and leave the next step to the traveler.
+      */
+      // Never 'created' here: that is what the screen calls ready, and this one was cut short
+      const tripChange = tripChanged ? 'updated' : undefined;
+      if (appended) {
+        patchLast((msg) => ({ ...msg, content: msg.content + CUT_MID_REPLY, tripChange }));
+      } else if (tripChanged) {
+        setMessages((m) => [...m, { role: 'assistant', content: CUT_AFTER_TRIP_CHANGE, tripChange }]);
+      } else {
+        setFailure(failureFrom(err, hadTrip, Date.now()));
       }
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
       setStreaming(false);
       setStatus(null);
+      setWorkingSince(null);
     }
-  }, [kosherHint, loading]);
+  }, []);
+
+  const send = useCallback((text: string, kosherArg?: boolean, image?: string) => {
+    const trimmed = text.trim();
+    // An image alone is a legitimate request ("here is the booking confirmation") - so no text is allowed
+    if ((!trimmed && !image) || inFlightRef.current) return;
+    if (kosherArg) setKosherHint(true);
+
+    /*
+      The single most important number on the site: is anybody actually
+      talking to the agent, and how far into a conversation do they get.
+      `turn` is the count, never the text - what somebody types to a travel
+      agent is theirs.
+    */
+    gaTrack('chat_message_sent', {
+      turn: messagesRef.current.filter((m) => m.role === 'user').length + 1,
+      has_image: Boolean(image),
+      has_trip: Boolean(tripRef.current),
+    });
+
+    setInput('');
+    void runTurn(
+      [...messagesRef.current, { role: 'user', content: trimmed, ...(image ? { image } : {}) }],
+      kosherArg ?? kosherHint,
+    );
+  }, [kosherHint, runTurn]);
+
+  /**
+   * The same message again. It is already the last one in the conversation, so nothing is added and
+   * nothing is counted twice, and `inFlightRef` drops a second tap. It is offered only for a turn
+   * that left nothing behind - see the catch in `runTurn`.
+   */
+  const retry = useCallback(() => {
+    const history = messagesRef.current;
+    if (inFlightRef.current || history[history.length - 1]?.role !== 'user') return;
+    void runTurn(history, kosherHint);
+  }, [kosherHint, runTurn]);
+
+  const takeBack = useCallback((): ChatMessage | null => {
+    const history = messagesRef.current;
+    const last = history[history.length - 1];
+    if (inFlightRef.current || last?.role !== 'user') return null;
+    setMessages(history.slice(0, -1));
+    setFailure(null);
+    return last;
+  }, []);
 
   // Automatic first send (arriving from the homepage with ?q=) - once only
   useEffect(() => {
@@ -322,7 +383,16 @@ export function useTripChat(options?: {
       lastSyncedIdRef.current = id;
       if (id && !options?.initialQuery) {
         suppressSaveRef.current = true;
-        setMessages(loadChat(id));
+        // Storage again: which conversation to read is known only once the trips have hydrated
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setMessages(settleLoaded(loadChat(id)));
+      } else if (!id && options?.keepDraft && !options.initialQuery) {
+        const draft = loadDraft();
+        if (draft) {
+          suppressSaveRef.current = true;
+          setMessages(draft.messages);
+          setKosherHint(draft.kosher);
+        }
       }
       return;
     }
@@ -330,11 +400,16 @@ export function useTripChat(options?: {
     if (selfUpsertRef.current && selfUpsertRef.current === id) {
       selfUpsertRef.current = null;
       lastSyncedIdRef.current = id;
+      // Under the trip from the moment there is one: until the next word arrives nothing else
+      // would save it, and a refresh right here would find a trip with no conversation.
+      saveChat(id, messagesRef.current);
+      clearDraft();
       return;
     }
     suppressSaveRef.current = true;
     lastSyncedIdRef.current = id;
-    setMessages(id ? loadChat(id) : []);
+    setFailure(null);
+    setMessages(id ? settleLoaded(loadChat(id)) : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.currentId, trip.hydrated]);
 
@@ -346,7 +421,12 @@ export function useTripChat(options?: {
     }
     const id = lastSyncedIdRef.current;
     if (id) saveChat(id, messages);
-  }, [messages]);
+    // Not before the first sync: this effect also runs on mount, and would erase the draft it is
+    // about to read.
+    else if (options?.keepDraft && initializedRef.current) {
+      saveDraft({ messages, kosher: kosherHint });
+    }
+  }, [messages, kosherHint, options?.keepDraft]);
 
   const reset = useCallback(() => {
     lastSyncedIdRef.current = null;
@@ -365,7 +445,9 @@ export function useTripChat(options?: {
   const clearConversation = useCallback(() => {
     const id = tripRef.current.currentId;
     if (id) clearChat(id);
+    else clearDraft();
     suppressSaveRef.current = true;
+    setFailure(null);
     setMessages([]);
     setInput('');
   }, []);
@@ -387,5 +469,9 @@ export function useTripChat(options?: {
     send,
     reset,
     clearConversation,
+    workingSince,
+    failure: currentFailure(messages, loading || streaming, failure),
+    retry,
+    takeBack,
   };
 }

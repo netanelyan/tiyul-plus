@@ -9,7 +9,8 @@ import { clearChat, loadChat, saveChat, type StoredChatMessage } from './chatSto
 import { loadExplored, saveExplored } from '@/lib/explore/storage';
 import { authHeader } from '@/lib/auth/client';
 import type { BookingSearchCard } from '@/lib/bookingSearch';
-import { HttpError, failureMessage, type TripChat } from './useTripChat';
+import { HttpError, failureMessage } from './chatTurn';
+import type { TripChat } from './useTripChat';
 
 /**
  * Free conversation - `/ask`, with no trip. The same agent, the same honesty
@@ -208,7 +209,7 @@ export function useFreeChat(): FreeChat {
     } catch (err) {
       console.error('[ask] request failed', err);
       if (!appended) {
-        setMessages((m) => [...m, { role: 'assistant', content: failureMessage(err) }]);
+        setMessages((m) => [...m, { role: 'assistant', content: failureMessage(err, false) }]);
       }
     } finally {
       setLoading(false);
