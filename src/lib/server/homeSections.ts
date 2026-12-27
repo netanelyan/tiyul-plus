@@ -2,6 +2,9 @@ import { destinations } from '@/data/destinations';
 import { countries } from '@/data/countries';
 import { HUBS, hubMembers } from '@/lib/seo/hubs';
 import { promotedMembers } from '@/lib/seo/hubData';
+import { dayColor } from '@/lib/trip/dayColors';
+import { SAMPLE_TRIPS, buildSampleTrip } from '@/lib/trip/sampleTrips';
+import { ROME_PREVIEW_MAP, routeOnFrame, type MapFrame } from '@/lib/trip/staticRoute';
 
 /**
  * The data behind the homepage sections - server-only, because every function
@@ -137,4 +140,73 @@ export function collectionTiles(): CollectionTile[] {
       sample: mine.slice(0, 3).map((m) => m.dest.name),
     };
   }).filter((t) => t.count > 0);
+}
+
+/**
+ * The sample trip the hero shows as a preview, and the stop whose photo leads it.
+ *
+ * Pinned, like the flagships. The photo is one of the trip's own stops rather than
+ * the city's landmark, because the Colosseum already appears twice further down the
+ * page (the Rome tile and the shared-trip block).
+ */
+export const PREVIEW_SAMPLE_KEY = 'rome-4';
+export const PREVIEW_PHOTO_PLACE_ID = 'rom-trevi';
+
+/** How many days the preview spells out, and how many stops it names in each. */
+const PREVIEW_DAYS = 3;
+const PREVIEW_STOPS = 3;
+
+export interface SamplePreview {
+  /** The `SAMPLE_TRIPS` key - pressing the preview opens exactly this sample. */
+  key: string;
+  title: string;
+  country: string;
+  days: number;
+  stops: number;
+  photo: { url: string; alt: string };
+  /** The first days only. */
+  outline: { color: string; stops: string[]; more: number }[];
+  map: Pick<MapFrame, 'src' | 'width' | 'height'>;
+  /** Every day of the trip, in the colours the trip screen uses for them. */
+  route: { color: string; points: [number, number][] }[];
+}
+
+/**
+ * The hero's trip preview, read off the trip the button opens.
+ *
+ * It runs `buildSampleTrip` - the same function the press runs in the browser - and
+ * describes the result, so the card cannot promise a stop, a day or a count that the
+ * opened trip does not have. Null when the sample cannot be built or its photo stop
+ * is gone; the hero then falls back to the plain sample buttons.
+ */
+export function samplePreview(): SamplePreview | null {
+  const sample = SAMPLE_TRIPS.find((s) => s.key === PREVIEW_SAMPLE_KEY);
+  if (!sample) return null;
+  const cities = destinations.filter((d) => sample.citySlugs.includes(d.slug));
+  const trip = buildSampleTrip(sample, cities);
+  if (!trip) return null;
+
+  const places = new Map(cities.flatMap((c) => c.places).map((p) => [p.id, p]));
+  const days = trip.days.map((d) => d.placeIds.flatMap((id) => places.get(id) ?? []));
+  const lead = days.flat().find((p) => p.id === PREVIEW_PHOTO_PLACE_ID);
+  if (!lead?.photo) return null;
+
+  return {
+    key: sample.key,
+    title: trip.name,
+    country: countries.find((c) => c.slug === cities[0].countrySlug)?.name ?? '',
+    days: days.length,
+    stops: days.flat().length,
+    photo: { url: lead.photo, alt: lead.name },
+    outline: days.slice(0, PREVIEW_DAYS).map((stops, i) => ({
+      color: dayColor(i),
+      stops: stops.slice(0, PREVIEW_STOPS).map((p) => p.name),
+      more: Math.max(0, stops.length - PREVIEW_STOPS),
+    })),
+    map: { src: ROME_PREVIEW_MAP.src, width: ROME_PREVIEW_MAP.width, height: ROME_PREVIEW_MAP.height },
+    route: routeOnFrame(days, ROME_PREVIEW_MAP).map((points, i) => ({
+      color: dayColor(i),
+      points,
+    })),
+  };
 }

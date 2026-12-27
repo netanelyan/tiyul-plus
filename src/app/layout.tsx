@@ -33,7 +33,8 @@ import './globals.css';
  */
 const heebo = Heebo({
   // Hebrew first: it is the product's language and the subset that must not
-  // arrive late.
+  // arrive late. Latin is here for its spaces, commas and hyphens - every Hebrew
+  // line uses them, and when they came late the lines visibly moved.
   subsets: ['hebrew', 'latin'],
   weight: ['400', '500', '600', '700', '800'],
   display: 'swap',
@@ -46,9 +47,13 @@ const heebo = Heebo({
  * look classier and less like an AI template; a serif on the headlines over
  * Heebo for everything else is the one change that does most of that, without
  * touching the layout. Two weights: 500 for large headlines, 700 for small ones.
+ *
+ * `subsets` is what gets PRELOADED, not what is available: every subset stays in the
+ * stylesheet and loads when a page uses it. The Latin file is 45KB, and preloading it
+ * for the odd digit in a headline held back the first paint on a phone.
  */
 const serif = Frank_Ruhl_Libre({
-  subsets: ['hebrew', 'latin'],
+  subsets: ['hebrew'],
   weight: ['500', '700'],
   display: 'swap',
   variable: '--font-serif',

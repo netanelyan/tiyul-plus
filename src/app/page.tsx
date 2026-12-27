@@ -7,7 +7,14 @@ import SharedTripFeature from '@/components/home/SharedTripFeature';
 import CtaBand from '@/components/home/CtaBand';
 import Collections from '@/components/home/Collections';
 import HowItWorks from '@/components/home/HowItWorks';
-import { collectionTiles, flagshipCards, popularCountries } from '@/lib/server/homeSections';
+import PhotoCredits from '@/components/PhotoCredits';
+import {
+  collectionTiles,
+  flagshipCards,
+  popularCountries,
+  samplePreview,
+} from '@/lib/server/homeSections';
+import { creditsFor } from '@/lib/server/photoCredit';
 import JsonLd from '@/components/seo/JsonLd';
 import { organizationLd, webSiteLd } from '@/lib/seo/jsonLd';
 
@@ -37,6 +44,7 @@ export default function Home() {
   const flagships = flagshipCards();
   const countryTiles = popularCountries();
   const hubs = collectionTiles();
+  const preview = samplePreview();
   // The feature block's backdrop: the first flagship's landmark photo, i.e. a
   // verified photograph already used elsewhere on this page - no new URL.
   const featurePhoto = flagships.find((f) => f.slug === 'rome')?.photo ?? flagships[0]?.photo;
@@ -50,7 +58,7 @@ export default function Home() {
       */}
       <JsonLd data={[organizationLd(), webSiteLd()]} />
 
-      <HomeHero />
+      <HomeHero preview={preview} />
 
       <Flagships cards={flagships} />
 
@@ -70,6 +78,16 @@ export default function Home() {
       <section className="mx-auto max-w-3xl pb-6">
         <MyTripCard />
       </section>
+
+      {/* Attribution is a licence requirement: most catalog photos are CC BY / CC BY-SA. */}
+      <PhotoCredits
+        credits={creditsFor([
+          preview?.photo.url,
+          ...flagships.map((f) => f.photo),
+          featurePhoto,
+          ...hubs.map((h) => h.photo),
+        ])}
+      />
     </div>
   );
 }
