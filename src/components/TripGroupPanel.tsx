@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { authHeader } from '@/lib/auth/client';
+import { track } from '@/lib/analytics';
 import { requestLogin, takePendingLogin } from '@/components/LoginGate';
 import PanelSection from '@/components/PanelSection';
 import GroupComments from '@/components/group/GroupComments';
@@ -84,6 +85,7 @@ export default function TripGroupPanel({
       });
       const data = (await res.json().catch(() => null)) as { code?: string; error?: string } | null;
       if (data?.code) {
+        track('group_invite_created');
         setInviteUrl(`${window.location.origin}/join/${data.code}`);
         void group.reload();
       } else if (data?.error === 'trip-not-found') {

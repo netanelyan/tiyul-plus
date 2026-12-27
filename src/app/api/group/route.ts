@@ -39,6 +39,7 @@ import { notifyOrganiser } from '@/lib/server/groupNotify';
  *
  * - POST action='invite'   (organizer, premium): an invite link for the trip.
  * - POST action='join'     (any signed-in user, with code): joining.
+ * - GET  /preview?code=    (anyone with the code): a short outline - its own route.
  * - GET  ?code=            (member/organizer): the live trip + everything on it.
  * - GET  ?tripId=          (organizer): the same, for their own trip screen.
  * - POST action='vote'     (member): a vote of 1 / -1 / 0 (removal).
@@ -79,6 +80,8 @@ export async function GET(request: Request) {
   const caller = await resolveCaller(request);
   if (!caller.userId) return NextResponse.json({ error: 'auth-required' }, { status: 401 });
   const userId: string = caller.userId;
+  const burst = checkLimit('group-read', caller.id, 240, 10 * 60_000);
+  if (!burst.ok) return NextResponse.json({ error: 'rate-limited' }, { status: 429 });
   const url = new URL(request.url);
   const code = url.searchParams.get('code')?.slice(0, 20);
   const tripId = url.searchParams.get('tripId')?.slice(0, 100);
@@ -152,7 +155,10 @@ export async function POST(request: Request) {
   if (action === 'join') {
     if (!code) return NextResponse.json({ error: 'bad-request' }, { status: 400 });
     const result = await joinGroup(code, caller.userId);
-    if (result === 'joined' || result === 'already') return NextResponse.json({ ok: true });
+    // `joined` is true only the first time, so the page can count a real join once
+    if (result === 'joined' || result === 'already') {
+      return NextResponse.json({ ok: true, joined: result === 'joined' });
+    }
     return NextResponse.json({ error: result }, { status: result === 'not-found' ? 404 : 409 });
   }
 

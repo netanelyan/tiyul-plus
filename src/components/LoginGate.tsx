@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/AuthContext';
 import LoginModal from '@/components/LoginModal';
+import { forgetInvite, isEmailLinkHash, takeInvite } from '@/lib/trip/pendingInvite';
 
 /**
  * One mounted login modal for the whole site, plus the two functions that let
@@ -42,6 +44,8 @@ export type LoginIntent =
   | 'checkout:premium'
   | 'checkout:pro'
   | 'group'
+  /** Joining somebody else's trip from /join - the page joins by itself once signed in. */
+  | 'join'
   | 'predeparture'
   /** Buying a trip pass - see TripPassButton. */
   | 'pass'
@@ -97,9 +101,24 @@ function clearPendingLogin() {
   }
 }
 
+/**
+ * Whether this page was opened from the link in the login email. Read when the
+ * module loads, because supabase-js clears the fragment while it signs the
+ * visitor in.
+ */
+const openedFromEmail = typeof window !== 'undefined' && isEmailLinkHash(window.location.hash);
+
 export default function LoginGate() {
   const auth = useAuth();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+
+  // The email link lands on the homepage. Take an invited friend back to the invite.
+  useEffect(() => {
+    if (!auth.user || !openedFromEmail) return;
+    const code = takeInvite();
+    if (code) router.replace(`/join/${code}`);
+  }, [auth.user, router]);
 
   useEffect(() => {
     const onRequest = () => setOpen(true);
@@ -115,7 +134,10 @@ export default function LoginGate() {
         // Closing without signing in abandons the intent. Leaving it behind
         // would mean an unrelated login through the nav, minutes later,
         // silently firing a checkout the user had already walked away from.
-        if (!auth.user) clearPendingLogin();
+        if (!auth.user) {
+          clearPendingLogin();
+          forgetInvite();
+        }
         setOpen(false);
       }}
     />

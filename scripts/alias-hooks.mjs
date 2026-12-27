@@ -40,6 +40,8 @@ export async function resolve(specifier, context, next) {
     const url = firstExisting(SRC, specifier.slice(2));
     if (url) return { url, shortCircuit: true };
   }
+  // `next` has no `exports` map, so plain Node needs the file name. Lets a test call a route handler.
+  if (specifier === 'next/server') return next('next/server.js', context);
   // Extensionless relative imports: type-stripping needs an explicit path
   if (context.parentURL && /^\.{1,2}\//.test(specifier) && !/\.[a-z]+$/i.test(specifier)) {
     const url = firstExisting(context.parentURL, specifier);
