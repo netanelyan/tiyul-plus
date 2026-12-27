@@ -31,7 +31,7 @@ import { travelNotice } from '@/lib/server/travelNotice';
 const MAX_SLUGS = 24;
 
 /** Static data per deploy: caches are welcome to keep it happily */
-const CACHE = 'public, max-age=600, s-maxage=86400, stale-while-revalidate=604800';
+const CACHE = 'public, max-age=600, s-maxage=3600, stale-while-revalidate=3600';
 
 export async function GET(req: Request) {
   const url = new URL(req.url);

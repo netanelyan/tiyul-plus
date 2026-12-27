@@ -20,6 +20,7 @@
  * not edit.
  */
 
+import { tripNotices } from '@/lib/server/travelNotice';
 import { buildSnapshot, enrichSnapshot, type EnrichedSnapshot } from '@/lib/server/tripSnapshot';
 import { findOwnTrip } from '@/lib/server/userTrips';
 import type { InviteStatus } from '@/lib/trip/groupClient';
@@ -236,7 +237,9 @@ export async function isMember(code: string, memberId: string): Promise<InviteRo
  */
 export async function groupTripSnapshot(invite: InviteRow): Promise<EnrichedSnapshot | null> {
   const trip = await findOwnTrip(invite.owner_id, invite.trip_id);
-  return trip ? enrichSnapshot(buildSnapshot(trip)) : null;
+  if (!trip) return null;
+  const notices = tripNotices(trip.days.map((d) => d.citySlug));
+  return { ...enrichSnapshot(buildSnapshot(trip)), ...(notices.length > 0 ? { notices } : {}) };
 }
 
 /**

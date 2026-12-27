@@ -429,9 +429,19 @@ export const LOOKUP_ANCHOR =
 const HOURS_CLAIM =
   /שעות\s*ה?(פתיחה|פעילות)\s*(הן|הם)?|פתוח(ה)?\s*(בין|מ-?\d)|נסגר(ת)?\s*ב-?\d{1,2}(:\d{2})?/;
 
-/** A direct flight, in the ways Hebrew says it */
-const DIRECT_FLIGHT =
-  /(טיס(ה|ות|ת|ותיה)|קו(וים)?|נחית(ה|ות)|לטוס|טסים|טסות|טס|נוחתים)[^.!?\n]{0,25}(ישיר(ה|ות|ים|)|בלי עצירה|ללא עצירה|בלי קונקשן|ללא קונקשן)(?![א-ת])|direct flights?|non-?stop flights?/i;
+const NO_STOP = '(?:ישיר(?:ה|ות|ים|)|בלי עצירה|ללא עצירה|בלי קונקשן|ללא קונקשן)(?![א-ת])';
+/**
+ * A direct flight, in the ways Hebrew says it. Whole words only: "Colosseum" and "Krakow"
+ * contain the letters of "line", and a true sentence about walking straight to the Forum
+ * was replaced by one about flights.
+ */
+const DIRECT_FLIGHT = new RegExp(
+  `${heWord('טיסה', 'טיסות', 'טיסת', 'טיסותיה', 'נחיתה', 'נחיתות', 'לטוס', 'טסים', 'טסות', 'טס', 'נוחתים')}[^.!?\\n]{0,25}${NO_STOP}|direct flights?|non-?stop flights?`,
+  'i',
+);
+/** "There is a direct line to Florence" is about flights too, unless it names what runs on the ground */
+const DIRECT_LINE = new RegExp(`${heWord('יש', 'אין')} ${heWord('קווים', 'קו')} ${NO_STOP}`);
+const ON_THE_GROUND = /מטרו|רכבת|אוטובוס|חשמלית|טראם|תחנ|מעבורת|מהמלון|רכבל/;
 
 /** Sending the traveller to check, or admitting we do not know, is not a claim */
 const FLIGHT_HONEST = /לבדוק|בדקו|תבדקו|לוודא|ודאו|אין לי (מידע|נתונים)|לא (יודע|בדקתי)|אם יש|האם/;
@@ -766,7 +776,8 @@ export function violationOf(sentence: string, allow: GuardAllowlist = {}): strin
 
   if (coverageViolation(sentence, allow)) return 'coverage-count';
 
-  if (DIRECT_FLIGHT.test(sentence) && !FLIGHT_HONEST.test(sentence) && !LOOKUP_ANCHOR.test(sentence)) {
+  const direct = DIRECT_FLIGHT.test(sentence) || (DIRECT_LINE.test(sentence) && !ON_THE_GROUND.test(sentence));
+  if (direct && !FLIGHT_HONEST.test(sentence) && !LOOKUP_ANCHOR.test(sentence)) {
     return 'direct-flight';
   }
   if (HINT_TALK.test(sentence) && (allow.hintNames ?? []).some((n) => sentence.includes(n))) {

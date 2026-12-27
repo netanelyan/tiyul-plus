@@ -42,6 +42,10 @@ const ageDays = (date: string, now: Date): number => (now.getTime() - Date.parse
  */
 export const warningsAreStale = (now = new Date()): boolean => ageDays(official.checked, now) > MAX_WARNING_AGE_DAYS;
 
+/** Days until our copy passes the limit; negative once it has */
+export const warningDaysLeft = (now = new Date()): number =>
+  Math.ceil(MAX_WARNING_AGE_DAYS - ageDays(official.checked, now));
+
 const dayHe = (iso: string): string => iso.split('-').map(Number).reverse().join('.');
 const CHECKED = `נבדק ב-${dayHe(official.checked)}`;
 
@@ -132,12 +136,19 @@ function build(d: Destination, c: Country | undefined): string | null {
     .join(' ');
 }
 
-export function travelNotice(slug: string): string | null {
+/** Past the limit the warning stays on screen, with its date and a word about its age */
+export const OUTDATED =
+  'עברו יותר מ-30 ימים מהבדיקה, וייתכן שהאזהרה השתנתה מאז.';
+const withAge = (notice: string, now: Date): string =>
+  warningsAreStale(now) && notice.includes(CHECKED) ? `${notice} ${OUTDATED}` : notice;
+
+export function travelNotice(slug: string, now = new Date()): string | null {
   if (!cache.has(slug)) {
     const d = destinations.find((x) => x.slug === slug);
     cache.set(slug, d ? build(d, countries.find((c) => c.slug === d.countrySlug)) : null);
   }
-  return cache.get(slug) ?? null;
+  const notice = cache.get(slug);
+  return notice ? withAge(notice, now) : null;
 }
 
 /** The notices of a whole trip, each once: two cities in one country share theirs */
@@ -145,9 +156,12 @@ export const tripNotices = (slugs: string[]): string[] => [
   ...new Set(slugs.flatMap((s) => travelNotice(s) ?? [])),
 ];
 
+/** The notice as it was first shown, whatever its age is now */
+export const noticeWithoutAge = (slug: string): string | null => travelNotice(slug, new Date(official.checked));
+
 /** The level 4 warning of a country that is known only by its code (an imported map) */
 export const level4Notice = (iso: string): string =>
-  `${NSC[iso].name}: לפי המטה לביטחון לאומי יש כאן אזהרת מסע ברמה 4, הרמה הגבוהה ביותר: ${quote(NSC[iso].text)}. ${CHECKED}. ${CHECK_WARNINGS}`;
+  `${NSC[iso].name}: לפי המטה לביטחון לאומי יש כאן אזהרת מסע ברמה 4, הרמה הגבוהה ביותר: ${quote(NSC[iso].text)}. ${CHECKED}. ${CHECK_WARNINGS}${warningsAreStale() ? ` ${OUTDATED}` : ''}`;
 
 /* ---------- Which places may not be explored into a trip ---------- */
 

@@ -7,6 +7,9 @@ import { fetchCities } from '@/lib/trip/cityData';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import TravelNotices from './TravelNotices';
 
+const NO_WARNING_LOADED =
+  'לא הצלחתי לטעון את נוסח האזהרה, ולכן לא פתחתי את הטיול. בדקו את החיבור לאינטרנט ונסו שוב.';
+
 /** Screens where a destination is already being chosen, so "another place" just closes */
 const CHOOSING = /^\/(planner|start|chat)?$/;
 
@@ -17,6 +20,8 @@ const CHOOSING = /^\/(planner|start|chat)?$/;
  */
 export default function SevereConfirm() {
   const [notices, setNotices] = useState<string[] | null>(null);
+  /** The warning could not be loaded, and without it there is nothing to agree to */
+  const [blocked, setBlocked] = useState(false);
   const answer = useRef<((yes: boolean) => void) | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -35,9 +40,11 @@ export default function SevereConfirm() {
       try {
         if (slugs.length > 0) texts = [...given, ...(await fetchCities(slugs)).flatMap((c) => c.travelNotice ?? [])];
       } catch {
-        /* without the warning there is nothing to agree to */
+        /* handled below */
       }
-      if (texts.length === 0) return false;
+      // A button that does nothing looks broken, so say why the trip did not open
+      setBlocked(texts.length === 0);
+      if (texts.length === 0) texts = [NO_WARNING_LOADED];
       answer.current?.(false);
       return new Promise<boolean>((resolve) => {
         answer.current = resolve;
@@ -74,13 +81,13 @@ export default function SevereConfirm() {
           >
             {OTHER_PLACE}
           </button>
-          <button
+          {!blocked && <button
             type="button"
             onClick={() => close(true)}
             className="flex-1 rounded-xl bg-night/5 px-5 py-3 font-bold text-night transition hover:bg-night/10"
           >
             {BUILD_ANYWAY}
-          </button>
+          </button>}
         </div>
       </div>
     </div>

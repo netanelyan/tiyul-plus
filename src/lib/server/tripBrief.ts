@@ -101,7 +101,9 @@ const PACE = /רגוע|נינוח|בנחת|לאט(?![א-ת])|שקט|אינטנס
 
 /** A baby, a toddler, or a child whose age is given as five or less */
 const SMALL_CHILD = /תינוק|פעוט|עגלת|(?:ילד|ילדה|ילדים|ילדות) קטנ|בגן(?![א-ת])|בן חודש|בת חודש|בני? (?:שנה|שנתיים)|בת (?:שנה|שנתיים)/;
-const AGES = /(?:בגיל(?:אי|אים)?|גיל|(?<![א-ת])ב(?:ן|ת|ני|נות))\s+(\d{1,2}(?:\s*(?:,|-|–|ו-?|עד)\s*\d{1,2})*)/g;
+/** The list stops before a number that counts something else: "my wife is 35, 4 days" */
+const AGES =
+  /(?:בגיל(?:אי|אים)?|גיל|(?<![א-ת])ב(?:ן|ת|ני|נות))\s+(\d{1,2}(?!\d)(?:\s*(?:,|-|–|ו-?|עד)\s*\d{1,2}(?!\d|\s*(?:ימים|יום|לילות|שבוע|אנשים|נוסעים|[/.]\d)))*)/g;
 
 export function mentionsSmallChildren(text: string): boolean {
   const t = text ?? '';

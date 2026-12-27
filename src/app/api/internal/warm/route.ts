@@ -9,6 +9,7 @@ import {
 import { budgetFor, lastHeavyCallAt, measuredCost, recordSpend } from '@/lib/server/budget';
 import type { TokenUsage } from '@/lib/server/aiCost';
 import { anthropicHeaders } from '@/lib/server/anthropicHeaders';
+import { alertIfWarningsAge } from '@/lib/server/warningsAlert';
 
 /**
  * **Keeping the catalog prefix warm - and only when nobody keeps it warm
@@ -74,6 +75,7 @@ function authorized(req: Request): boolean {
 
 async function handle(req: Request): Promise<Response> {
   if (!authorized(req)) return notFound();
+  alertIfWarningsAge();
   if (!process.env.ANTHROPIC_API_KEY) return skip('no_key');
 
   /*

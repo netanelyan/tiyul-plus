@@ -27,7 +27,9 @@ import official from '@/data/travelWarnings.json' with { type: 'json' };
 import { GuardedTextStream, violationOf } from '@/lib/priceGuard';
 import { mentionsSmallChildren, statedPace } from './tripBrief';
 import { resolveMessage } from './placeResolve';
-import { MAX_WARNING_AGE_DAYS, exploreRefusal, isLevel4, isoOfFlag, travelNotice, warningsAreStale } from './travelNotice';
+import { alertIfWarningsAge, resetWarningsAlertForTest } from './warningsAlert';
+import { buildInvitePreview } from './invitePreview';
+import { MAX_WARNING_AGE_DAYS, OUTDATED, exploreRefusal, isLevel4, isoOfFlag, travelNotice, warningsAreStale } from './travelNotice';
 import {
   DRAFT_QUESTIONS,
   tidyDraft,
@@ -389,6 +391,62 @@ test('direct flights are not claimed either way; advice to check stays', async (
   script = [[{ text: 'רומא ופירנצה.' }]];
   await chat([user('מה כדאי לראות באיטליה עם 5 ימים?')]);
   assert.doesNotMatch(sent[0].system.map((b) => b.text).join('\n'), /"flights":/);
+});
+
+test('a true sentence about a metro line or walking straight on is not a claim about flights', () => {
+  for (const t of [
+    'קו המטרו A מגיע ישירות לוותיקן.', 'מהקולוסיאום הולכים ישירות לפורום הרומי.', 'קו 28 ישיר לאלפמה.',
+    'אפשר לנסוע ברכבת מקרקוב ישירות לוורשה.', 'אפשר לקחת קו ישיר מהמלון למוזיאון.', 'מקורפו יש מעבורת ישירה.',
+    'יש קו ישיר של המטרו לשדה התעופה.', 'בקומו עולים ישירות לפוניקולר.',
+  ]) assert.equal(violationOf(t), null, t);
+});
+
+test('an adult next to a number of days is not a small child', () => {
+  for (const t of ['אשתי בת 35, 4 ימים', 'אשתי בת 35, 4 ימים ברומא', 'בני 40 ו-5 ימים', 'בן 30, 3 לילות']) {
+    assert.equal(mentionsSmallChildren(t), false, t);
+  }
+  for (const t of ['ילדים בני 8, 5', 'בנות 3 ו-7', 'בגילאי 4-9', 'עם ילד בן 4, 5 ימים']) assert.equal(mentionsSmallChildren(t), true, t);
+});
+
+test('an old copy of the warnings: the notice stays, says it may be out of date, and the owner is told', async () => {
+  const day = (n: number) => new Date(Date.parse(official.checked) + n * 86_400_000);
+  assert.ok(!travelNotice('petra', day(10))!.includes(OUTDATED));
+  assert.ok(travelNotice('petra', day(31))!.startsWith(travelNotice('petra', day(10))!));
+  assert.ok(travelNotice('petra', day(31))!.endsWith(OUTDATED));
+
+  const posts: string[] = [];
+  const mocked = globalThis.fetch;
+  process.env.PURCHASE_ALERT_WEBHOOK = 'https://hook.test/x';
+  globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+    posts.push(String(init?.body));
+    return new Response('ok');
+  }) as typeof fetch;
+  try {
+    resetWarningsAlertForTest();
+    for (const n of [0, 22]) alertIfWarningsAge(day(n));
+    assert.equal(posts.length, 0);
+    for (const n of [23, 24, 29]) alertIfWarningsAge(day(n));
+    assert.equal(posts.length, 1);
+    assert.match(posts[0], /בעוד 7 ימים/);
+    for (const n of [31.1, 31.2, 32.1]) alertIfWarningsAge(day(n));
+    assert.equal(posts.length, 3, 'once a day after the limit');
+  } finally {
+    delete process.env.PURCHASE_ALERT_WEBHOOK;
+    globalThis.fetch = mocked;
+    resetWarningsAlertForTest();
+  }
+});
+
+test('an invite and an embedded trip carry the warnings too', () => {
+  const days = [{ id: 'a', ...stops('petra', 1)[0] }];
+  assert.match(buildInvitePreview({ name: 'x', days }).notices![0], /^ירדן/);
+  assert.equal('notices' in buildInvitePreview({ name: 'x', days: [{ id: 'a', ...stops('vienna', 1)[0] }] }), false);
+  for (const f of ['app/embed/trip/[slug]/route.ts', 'lib/server/groupTrips.ts']) {
+    assert.match(readFileSync(`src/${f}`, 'utf8'), /tripNotices\(/, f);
+  }
+  for (const f of ['JoinClient.tsx', 'InvitePreviewView.tsx']) {
+    assert.match(readFileSync(`src/app/join/[code]/${f}`, 'utf8'), /<TravelNotices /, f);
+  }
 });
 
 /* ---------- What they said holds in the plan ---------- */

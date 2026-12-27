@@ -111,3 +111,38 @@ test('עיר שנטענה כשהייתה רשת נקראת אחרי סגירה �
   // @ts-expect-error - cleanup, so we do not leak into other tests in the file
   delete globalThis.window;
 });
+
+test('a city saved on this device is shown at once and refreshed, so a new travel warning reaches it', async () => {
+  const data = new Map<string, string>();
+  globalThis.window = {
+    localStorage: {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    },
+  } as unknown as Window & typeof globalThis;
+  await fetchCities(['petra']);
+  __resetCityCache();
+  let answer: () => Promise<unknown> = async () => ({ cities: [{ ...city('petra'), travelNotice: 'אזהרה' }] });
+  // @ts-expect-error - a fetch stub for the test
+  globalThis.fetch = async (url: string, init?: RequestInit) => {
+    calls.push(`${init?.cache} ${url}`);
+    return { ok: true, json: answer };
+  };
+  assert.equal(cachedCity('petra')?.travelNotice, undefined);
+  assert.equal((await fetchCities(['petra']))[0].travelNotice, 'אזהרה');
+  assert.match(calls.at(-1)!, /^no-cache /);
+  await fetchCities(['petra']);
+  assert.equal(calls.length, 2, 'once per visit');
+
+  // The refresh fails: the saved city still opens, and the next try asks again
+  __resetCityCache();
+  answer = async () => {
+    throw new Error('offline');
+  };
+  assert.equal((await fetchCities(['petra'])).length, 1);
+  await fetchCities(['petra']);
+  assert.equal(calls.length, 4);
+  // @ts-expect-error - cleanup
+  delete globalThis.window;
+});

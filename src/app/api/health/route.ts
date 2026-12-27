@@ -1,6 +1,7 @@
 import { requestIp } from '@/lib/server/identity';
 import { checkLimit } from '@/lib/server/limits';
 import { runHealth } from '@/lib/server/health';
+import { alertIfWarningsAge } from '@/lib/server/warningsAlert';
 
 /**
  * `GET /api/health` - the endpoint an external uptime monitor polls.
@@ -44,6 +45,7 @@ export async function GET(request: Request) {
     });
   }
 
+  alertIfWarningsAge();
   const health = await runHealth();
   const body = detailed(request) ? health : { status: health.status };
 
