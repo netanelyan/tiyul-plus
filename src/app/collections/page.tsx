@@ -6,6 +6,9 @@ import JsonLd from '@/components/seo/JsonLd';
 import { HUBS, hubMembers } from '@/lib/seo/hubs';
 import { promotedMembers } from '@/lib/seo/hubData';
 import { leadPhotos } from '@/lib/seo/hubLead';
+import { itineraryIndex, itineraryLinks } from '@/lib/seo/itineraryLinks';
+import { daysHe } from '@/lib/duration';
+import Flag from '@/components/Flag';
 import CardPhoto from '@/components/CardPhoto';
 
 const TITLE = 'אוספי יעדים לפי אופי הטיול | טיול+';
@@ -55,6 +58,12 @@ export default function CollectionsIndex() {
         לא תמיד מחפשים עיר. לפעמים מחפשים סוג של טיול, והאוספים כאן בנויים מהמקומות שבאמת
         יש בכל יעד בקטלוג שלנו, ולא מרשימה שמישהו כתב מהזיכרון.
       </p>
+      <p className="mt-2 text-sm text-night/70">
+        כבר יודעים לאן?{' '}
+        <a href="#itineraries" className="font-bold text-night underline">
+          {itineraryLinks.length} מסלולים מוכנים לפי מדינה
+        </a>
+      </p>
 
       {/*
         Each collection leads with a photograph of a destination that is
@@ -94,6 +103,42 @@ export default function CollectionsIndex() {
           );
         })}
       </ul>
+
+      {/*
+        The index of the itinerary landing pages. A section here rather than a page of its
+        own: this is already the "other way into the catalog" and every page's footer links
+        to it. Grouped by country so it reads as a short list per country.
+      */}
+      <section id="itineraries" className="mt-14 scroll-mt-24">
+        <h2 className="display text-2xl text-night">מסלולים מוכנים לפי מדינה</h2>
+        <p className="mt-2 max-w-2xl leading-relaxed text-night/75">
+          כל מסלול מחולק לימים, עם מפה של העצירות. אפשר לפתוח אותו במתכנן ולשנות לפי התאריכים
+          שלכם.
+        </p>
+        <ul className="mt-6 gap-x-6 sm:columns-2 lg:columns-3">
+          {itineraryIndex().map((g) => (
+            <li key={g.slug} className="break-inside-avoid border-t border-night/10 pb-5 pt-3">
+              <h3 className="font-bold text-night">
+                <Flag flag={g.flag} label={g.name} className="me-2" />
+                {g.name}
+              </h3>
+              {/* On a phone the cities flow in a line, so 80 links stay a short scroll. */}
+              <ul className="mt-1 flex flex-wrap gap-x-5 sm:block">
+                {g.links.map((l) => (
+                  <li key={l.href}>
+                    <Link
+                      href={l.href}
+                      className="block py-1.5 text-sm text-night/80 underline-offset-2 transition hover:text-night hover:underline"
+                    >
+                      {l.city}, {daysHe(l.days)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <p className="mt-10 text-sm text-night/70">
         מחפשים לפי מדינה?{' '}

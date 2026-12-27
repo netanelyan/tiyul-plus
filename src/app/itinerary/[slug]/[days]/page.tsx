@@ -17,6 +17,8 @@ import {
 const ROLLOUT_INPUT = destinations.map(toDestLike);
 import { pageMetadata } from '@/lib/seo/site';
 import { itinerarySnippet } from '@/lib/seo/snippets';
+import { relatedItineraries } from '@/lib/seo/itineraryLinks';
+import ItineraryLinks from '@/components/seo/ItineraryLinks';
 import { breadcrumbLd } from '@/lib/seo/jsonLd';
 import JsonLd from '@/components/seo/JsonLd';
 import PhotoCredits from '@/components/PhotoCredits';
@@ -119,11 +121,6 @@ export default async function ItineraryPage({
   const title = pageTitle(dest.name, days);
   /** The stops on this itinerary only - the map must match the page, not the city. */
   const mapPlaces = shown.flatMap((d) => d.places);
-
-  /** Other lengths of the same city that are actually live - internal linking, no dead ends. */
-  const siblings = rolledOutItineraryPages(ROLLOUT_INPUT)
-    .filter((p) => p.slug === dest.slug && p.days !== days)
-    .sort((a, b) => a.days - b.days);
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8" dir="rtl">
@@ -260,24 +257,6 @@ export default async function ItineraryPage({
         )}
       </section>
 
-      {/* ---------- Other lengths of the same city ---------- */}
-      {siblings.length > 0 && (
-        <nav className="mt-8" aria-label="אורכים אחרים">
-          <h2 className="text-sm font-bold text-night/65">מסלולים נוספים {inHe(dest.name)}</h2>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {siblings.map((s) => (
-              <Link
-                key={s.days}
-                href={`/itinerary/${s.slug}/${s.days}`}
-                className="rounded-xl bg-shell px-3.5 py-2 text-sm font-bold text-night ring-1 ring-night/10 transition hover:bg-cream"
-              >
-                {pageTitle(dest.name, s.days)}
-              </Link>
-            ))}
-          </div>
-        </nav>
-      )}
-
       {/* ---------- The CTA again, for the reader who got this far ---------- */}
       <div className="mt-8">
         <OpenInPlanner slug={dest.slug} days={days} label={`פתחו את ${title} במתכנן`} />
@@ -294,6 +273,15 @@ export default async function ItineraryPage({
           כל מה שיש לנו {inHe(dest.name)} ←
         </Link>
       </div>
+
+      {/*
+        Other lengths of this city, then other itineraries in the country. It used to be
+        other lengths only, which the one-length-per-city rollout left permanently empty.
+      */}
+      <ItineraryLinks
+        heading={`עוד מסלולים ${inHe(country.name)}`}
+        links={relatedItineraries(dest.slug, days)}
+      />
 
       {/* Attribution is a licence requirement, not a nicety - most catalog photos are CC BY / CC BY-SA. */}
       <PhotoCredits credits={creditsFor([dest.photo, ...mapPlaces.map((p) => p.photo)])} />

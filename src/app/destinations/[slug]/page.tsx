@@ -9,9 +9,12 @@ import { isSeoDestination } from '@/lib/seo/selection';
 import { breadcrumbLd, faqLd, faqPairs, touristDestinationLd } from '@/lib/seo/jsonLd';
 import JsonLd from '@/components/seo/JsonLd';
 import DestinationGuide from '@/components/seo/DestinationGuide';
+import ItineraryLinks from '@/components/seo/ItineraryLinks';
+import { itinerariesForDestination } from '@/lib/seo/itineraryLinks';
 import DestinationClient from './DestinationClient';
 import PhotoCredits from '@/components/PhotoCredits';
 import PublicTripsForCity from '@/components/PublicTripsForCity';
+import { hePrefix } from '@/lib/hebrew';
 import { creditsFor, shareImage } from '@/lib/server/photoCredit';
 
 export function generateStaticParams() {
@@ -119,6 +122,11 @@ export default async function DestinationPage({
     <>
       <JsonLd data={ld} />
       <DestinationClient dest={dest} country={country} heading={destinationSnippet(dest, country).h1} />
+      {/* On every destination that has a live itinerary page, not only the promoted ones. */}
+      <ItineraryLinks
+        heading={`מסלול מוכן ${hePrefix('ל', dest.name)}`}
+        links={itinerariesForDestination(dest.slug)}
+      />
       {/*
         The guide is appended below the interactive catalog UI, and only for the
         promoted destinations. Two deliberate choices:
