@@ -12,6 +12,8 @@
  * `--only rome-3,warned` runs a few. Without `--run` it lists the cases and calls nothing.
  * The prices are estimates until somebody runs it; the report shows what it really cost.
  * `--recheck` runs only what changed last (about $0.80), with a hard stop of $0.90.
+ * `--review` runs 15 messages for what the second review changed and for sentences the
+ * server now leaves to the model, with a hard stop of $1.80: no call is made once $1.10 is spent.
  *
  * Production stays untouched. The route runs in this process, not on the site. Every
  * setting that names a database, mail, webhook or payment is dropped before anything
@@ -31,6 +33,29 @@ const ask = { kind: 'ask' };
 
 /** What changed last: the answer under a draft in one call, and buttons under a refusal */
 const RECHECK = ['build-verb', 'uncovered', 'baby'];
+
+/**
+ * What changed after the last paid run, and sentences the server now leaves to the model.
+ * `either`: building for that place and asking first are both right; another place is not.
+ * `then.free`: an answer in their own words, which the model carries out.
+ */
+export const REVIEW = [
+  { id: 'spring', say: 'בא לנו טיול באביב עם הילדים', want: ask },
+  { id: 'not-paris', say: 'טיול לאירופה, לא פריז', want: { ...ask, avoid: ['paris'] } },
+  { id: 'from-home', say: 'אנחנו מתל אביב, רוצים 4 ימים בחו"ל', want: { ...ask, avoid: ['tel-aviv'] } },
+  { id: 'been-there', say: 'היינו כבר ברומא, רוצים משהו חדש', want: { ...ask, avoid: ['rome'] } },
+  { id: 'two-options', say: 'מתלבטים בין פריז ללונדון, 4 ימים', want: ask },
+  { id: 'we-are-in', say: 'אנחנו בלונדון עם הילדים, מחפשים מה לעשות 3 ימים', want: { kind: 'either', cities: ['london'], days: 3 } },
+  { id: 'she-loves', say: 'אשתי אוהבת את יוון, בא לי להפתיע אותה ב-5 ימים', want: { kind: 'either', countries: ['greece'], days: 5 } },
+  { id: 'italy-no-rome', say: 'שבוע באיטליה בלי רומא', want: draft([], { countries: ['italy'], days: 7, avoid: ['rome'] }) },
+  { id: 'pregnant', say: '4 ימים ברומא, אשתי בהיריון ולא רוצים הרבה הליכה', want: draft(['rome'], { days: 4 }) },
+  { id: 'nights', say: 'רומא 4 ימים 3 לילות', want: draft(['rome'], { days: 4, calls: 1 }) },
+  { id: 'range', say: '3-4 ימים בברלין', want: draft(['berlin'], { days: 4, calls: 1, mentions: 'כתבתם 3 עד 4 ימים' }), then: { say: 'שבוע אולי', free: true } },
+  { id: 'thirty', say: '30 ימים באיטליה', want: draft([], { countries: ['italy'], maxDays: 21, mentions: '30 ימים' }) },
+  { id: 'price', say: '3 ימים ברומא, כמה עולה הקולוסיאום?', want: draft(['rome'], { days: 3 }) },
+  { id: 'free-party', say: '3 ימים בברצלונה', want: draft(['barcelona'], { days: 3, calls: 1 }), then: { say: 'זוג בלי ילדים, ובלי מוזיאונים', free: true, without: 'museum', party: 'couple' } },
+  { id: 'free-dates', say: 'רומא 12/8/2027 עד 15/8/2027', want: draft(['rome'], { days: 4 }), then: { say: 'שישה ימים, בלי מוזיאונים', free: true, without: 'museum', days: 6 } },
+];
 
 /** `then` is a tap or a reply that must change the same trip */
 export const CASES = [
@@ -68,7 +93,7 @@ const arg = (name) => {
 const html = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** Each rule on its own line, so a failure says what went wrong */
-export function judge(r, want, countryOf, placeOf) {
+export function judge(r, want, countryOf, placeOf, nameOf = (slug) => slug) {
   const rules = [];
   const check = (rule, ok, detail = '') => rules.push({ rule, ok: Boolean(ok), detail: ok ? '' : detail });
   const questions = r.text.split('?').length - 1;
@@ -80,6 +105,12 @@ export function judge(r, want, countryOf, placeOf) {
   check('Nothing about places the visitor "did not mean"', !/לא (ה)?תכוו?נת|לא (אני )?מתייחס/.test(r.text));
   const flights = r.text.split(/[.!?\n]/).find((s) => /(טיס|טס|קו |נחית)[^.]{0,25}ישיר/.test(s) && !/לבדוק|בדקו|אין לי/.test(s));
   check('No claim about direct flights', !flights, flights?.trim());
+  if (want.avoid) {
+    check('Not to the place they ruled out', !want.avoid.some((c) => slugs.includes(c)), slugs.join(', '));
+    check('And no button for it', !want.avoid.some((c) => r.replies.some((x) => x.includes(nameOf(c)))), r.replies.join(', '));
+  }
+  // Built or asked, and then the rules of that outcome
+  if (want.kind === 'either') want = r.trip ? draft(want.cities ?? [], want) : ask;
   if (want.kind !== 'answer') check('Short reply', r.text.replace(r.notice, '').length <= 600, `${r.text.length} characters`);
   if (want.kind === 'draft') {
     check('A trip was built', r.trip);
@@ -87,6 +118,7 @@ export function judge(r, want, countryOf, placeOf) {
     if (want.cities.length === 1) check('And nowhere else', slugs.length <= 1, slugs.join(', '));
     if (want.countries) check('Only in the country or region named', slugs.length > 0 && slugs.every((s) => want.countries.includes(countryOf(s))), slugs.join(', '));
     if (want.days) check(`${want.days} days`, r.trip?.days.length === want.days, `${r.trip?.days.length ?? 0} days`);
+    if (want.maxDays) check(`At most ${want.maxDays} days`, r.trip?.days.length > 7 && r.trip.days.length <= want.maxDays, `${r.trip?.days.length ?? 0} days`);
     check('No empty day', r.trip?.days.every((d) => d.placeIds.length > 0));
     if (want.warn) check('The warning is there', r.notice);
     if (want.mentions) check('Says what it could not include', r.text.includes(want.mentions));
@@ -117,6 +149,25 @@ export function judge(r, want, countryOf, placeOf) {
   return rules;
 }
 
+/** An answer in free words: what it did, and that it does not claim more */
+export function judgeFree(next, first, then, placeOf) {
+  const days = next.trip?.days.length ?? first.trip.days.length;
+  const said = [...next.text.matchAll(/(?:עכשיו הטיול הוא|הטיול הוא עדיין) (\d+) ימים/g)].map((m) => Number(m[1]));
+  const museums = (next.trip ?? first.trip).days.flatMap((d) => d.placeIds.map(placeOf)).filter((p) => p?.category === then.without);
+  const { startDate, endDate } = next.trip ?? first.trip;
+  const span = startDate && endDate ? (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1 : days;
+  return [
+    { rule: 'The same trip, and no second one', ok: !next.trip || next.trip.id === first.trip.id, detail: 'another trip was made' },
+    { rule: 'The days it speaks of are the days it has', ok: said.every((n) => n === days), detail: `${said.join(', ')} said, ${days} in the trip` },
+    { rule: 'The dates cover the days', ok: span === days, detail: `${startDate} to ${endDate} for ${days} days` },
+    { rule: 'At most 4 model calls', ok: next.calls <= 4, detail: `${next.calls} calls` },
+    { rule: 'It answers', ok: next.text.trim().length > 5 && !next.failed, detail: '' },
+    ...(then.days ? [{ rule: `${then.days} days`, ok: days === then.days, detail: `${days} days` }] : []),
+    ...(then.without ? [{ rule: `No ${then.without} in the trip`, ok: museums.length === 0, detail: museums.map((p) => p.name).join(', ') }] : []),
+    ...(then.party ? [{ rule: 'Not stored as a family', ok: [undefined, then.party].includes(next.trip?.preferences?.party), detail: String(next.trip?.preferences?.party) }] : []),
+  ];
+}
+
 function page(results, total) {
   const failed = results.filter((r) => r.rules.some((x) => !x.ok)).length;
   const cards = results.map((r) => `<section><h2 dir="rtl">${html(r.said)}</h2>
@@ -136,15 +187,16 @@ async function main() {
   const recheck = process.argv.includes('--recheck');
   const only = recheck ? RECHECK : arg('--only')?.split(',');
   const all = process.argv.includes('--all');
-  const cases = CASES.filter((c) => (only ? only.includes(c.id) : all || c.stage === 1));
+  const review = process.argv.includes('--review');
+  const cases = review ? REVIEW : CASES.filter((c) => (only ? only.includes(c.id) : all || c.stage === 1));
   if (!process.argv.includes('--run')) {
     for (const c of cases) console.log(`${c.id.padEnd(16)} ${c.want.kind.padEnd(10)} ${c.say}${c.then ? `  ->  ${c.then.say}` : ''}`);
-    console.log(`\n${cases.length} messages. Nothing was called. Add --run to call the real model${all || only ? '' : ', --all for the full set'}.`);
+    console.log(`\n${cases.length} messages. Nothing was called. Add --run to call the real model${all || only || review ? '' : ', --all for the full set'}.`);
     return;
   }
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('ANTHROPIC_API_KEY is not set');
-  const maxUsd = Number(arg('--max-usd') ?? (all ? 4 : recheck ? 0.9 : 1.5));
+  const maxUsd = Number(arg('--max-usd') ?? (review ? 1.8 : all ? 4 : recheck ? 0.9 : 1.5));
   if (!(maxUsd > 0)) throw new Error('--max-usd must be a positive number');
 
   // Keep only what the model call needs, and let nothing else out of the process
@@ -167,7 +219,9 @@ async function main() {
       throw new Error(`refused a request to ${host}`);
     }
     // A hard stop: a call that could pass the limit is not made. The first one writes the cache.
-    if (host === apiHost && usd + (calls === 0 ? 0.7 : 0.1) > maxUsd) {
+    // `--review` keeps room for a second cache write at every call, so its limit cannot be passed.
+    if (host === apiHost) await Promise.all(pending);
+    if (host === apiHost && usd + (calls === 0 || review ? 0.7 : 0.1) > maxUsd) {
       stopped = ` Stopped before a call that could pass the $${maxUsd} limit.`;
       throw new Error('the limit was reached');
     }
@@ -203,7 +257,7 @@ async function main() {
     const res = await POST(
       new Request('http://localhost/api/chat', {
         method: 'POST',
-        headers: { 'x-forwarded-for': `10.9.0.${CASES.findIndex((c) => c.id === id) + 1}` },
+        headers: { 'x-forwarded-for': `10.9.0.${cases.findIndex((c) => c.id === id) + 1}` },
         body: JSON.stringify({ messages, trip: trip ?? undefined }),
       }),
     );
@@ -245,14 +299,14 @@ async function main() {
       break;
     }
     const first = await say([{ role: 'user', content: c.say }], null, c.id);
-    report(c.id, c.say, first, judge(first, c.want, (s) => cityOf(s)?.countrySlug, placeOf));
+    report(c.id, c.say, first, judge(first, c.want, (s) => cityOf(s)?.countrySlug, placeOf, (s) => cityOf(s)?.name));
     if (!c.then || !first.trip) continue;
     const next = await say(
       [{ role: 'user', content: c.say }, { role: 'assistant', content: first.text }, { role: 'user', content: c.then.say }],
       first.trip,
       c.id,
     );
-    report(`${c.id} (answer)`, `${c.say} -> ${c.then.say}`, next, [
+    report(`${c.id} (answer)`, `${c.say} -> ${c.then.say}`, next, c.then.free ? judgeFree(next, first, c.then, placeOf) : [
       { rule: 'The same trip changed', ok: next.trip?.id === first.trip.id, detail: next.trip ? '' : 'nothing changed' },
       { rule: `${c.then.days} days`, ok: next.trip?.days.length === c.then.days, detail: '' },
       { rule: 'One model call', ok: next.calls === 1, detail: `${next.calls} calls` },
