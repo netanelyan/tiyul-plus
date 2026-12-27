@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import HeroPrompt from '@/components/HeroPrompt';
 import SampleTrips from '@/components/home/SampleTrips';
+import type { SamplePreview } from '@/lib/server/homeSections';
 
 /**
  * The homepage hero - a portal, not a workspace: submitting navigates to /chat with the
@@ -11,7 +12,7 @@ import SampleTrips from '@/components/home/SampleTrips';
  * hero - cream with only a subtle gradient wash; the page's colour is the destination grid
  * below it.
  */
-export default function HomeHero() {
+export default function HomeHero({ preview }: { preview: SamplePreview | null }) {
   const router = useRouter();
 
   return (
@@ -74,7 +75,7 @@ export default function HomeHero() {
         than becoming a hero plus a grid.
       */}
       <div className="w-full max-w-2xl">
-        <SampleTrips />
+        <SampleTrips preview={preview} />
       </div>
     </div>
   );
