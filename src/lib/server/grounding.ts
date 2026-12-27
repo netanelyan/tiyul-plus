@@ -592,12 +592,12 @@ function cityDetail(d: Destination, kosherOk: boolean) {
     practical: kosherOk ? d.practical : { ...d.practical, kosherOverview: undefined },
     // The curated itinerary refers to place ids; without this filter a
     // kosher id would reach the model through the itinerary's back door.
-    itinerary: kosherOk
-      ? d.itinerary
-      : d.itinerary.map((day) => ({
-          ...day,
-          placeIds: day.placeIds.filter((id) => !kosherIds.has(id)),
-        })),
+    // A day with options goes down as `chooseOne`, never as one list of stops.
+    itinerary: d.itinerary.map(({ options, placeIds, ...day }) =>
+      options
+        ? { ...day, chooseOne: options }
+        : { ...day, placeIds: placeIds.filter((id) => kosherOk || !kosherIds.has(id)) },
+    ),
     places: d.places
         .filter((p) => kosherOk || !isKosher(p.category))
         .map((p) => ({

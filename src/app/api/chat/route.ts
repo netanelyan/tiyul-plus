@@ -230,10 +230,15 @@ function ruleBasedReply(text: string): ChatReply {
 
   if (wantsItinerary) {
     const days = dest.itinerary.map((d) => {
-      const names = d.placeIds
-        .map((id) => dest.places.find((pl) => pl.id === id)?.name)
-        .filter(Boolean)
-        .join(' ← ');
+      const route = (ids: string[]) =>
+        ids
+          .map((id) => dest.places.find((pl) => pl.id === id)?.name)
+          .filter(Boolean)
+          .join(' ← ');
+      // Alternatives, not one long route
+      const names = d.options
+        ? d.options.map((o) => route(o.placeIds)).join(' **או** ')
+        : route(d.placeIds);
       return `**יום ${d.day} - ${d.title}:** ${names}${d.notes ? `\n💡 ${d.notes}` : ''}`;
     });
     return {

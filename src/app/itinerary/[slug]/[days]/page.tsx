@@ -130,6 +130,8 @@ export default async function ItineraryPage({
   const openedTitle = pageTitle(dest.name, opened);
   /** The stops on this itinerary only - the map must match the page, not the city. */
   const mapPlaces = shown.flatMap((d) => d.places);
+  /** Every stop the page names, including the options that are not on the map. */
+  const listed = shown.flatMap((d) => d.options?.flatMap((o) => o.places) ?? d.places);
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8" dir="rtl">
@@ -196,6 +198,11 @@ export default async function ItineraryPage({
           <div className="mt-2 h-72 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-96">
             <ItineraryMap places={mapPlaces} center={dest.center} zoom={dest.zoom} />
           </div>
+          {shown.some((d) => d.options) && (
+            <p className="mt-2 text-xs font-medium text-night/65">
+              ביום שיש בו כמה אפשרויות, המפה מציגה את הראשונה. במתכנן אפשר להחליף.
+            </p>
+          )}
         </section>
       )}
 
@@ -212,22 +219,18 @@ export default async function ItineraryPage({
                 יום {d.day}: {d.title}
               </h3>
               {d.notes && <p className="mt-1.5 text-sm text-night/70">{d.notes}</p>}
-              <ul className="mt-3 space-y-3">
-                {d.places.map((p) => (
-                  <li key={p.id} className="flex gap-3">
-                    <Thumb place={p} />
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-night">
-                        {p.name}
-                        {p.mustSee && <span className="ms-1 text-zest">★</span>}
-                      </p>
-                      <p className="mt-0.5 line-clamp-3 text-xs leading-relaxed text-night/70">
-                        {p.description}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              {d.options ? (
+                d.options.map((o, i) => (
+                  <div key={o.label} className="mt-4">
+                    <h4 className="text-sm font-black text-night">
+                      אפשרות {i + 1}: {o.label}
+                    </h4>
+                    <Stops places={o.places} />
+                  </div>
+                ))
+              ) : (
+                <Stops places={d.places} />
+              )}
             </li>
           ))}
         </ol>
@@ -303,8 +306,29 @@ export default async function ItineraryPage({
       />
 
       {/* Attribution is a licence requirement, not a nicety - most catalog photos are CC BY / CC BY-SA. */}
-      <PhotoCredits credits={creditsFor([dest.photo, ...mapPlaces.map((p) => p.photo)])} />
+      <PhotoCredits credits={creditsFor([dest.photo, ...listed.map((p) => p.photo)])} />
     </main>
+  );
+}
+
+function Stops({ places }: { places: Place[] }) {
+  return (
+    <ul className="mt-3 space-y-3">
+      {places.map((p) => (
+        <li key={p.id} className="flex gap-3">
+          <Thumb place={p} />
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-night">
+              {p.name}
+              {p.mustSee && <span className="ms-1 text-zest">★</span>}
+            </p>
+            <p className="mt-0.5 line-clamp-3 text-xs leading-relaxed text-night/70">
+              {p.description}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -236,6 +236,7 @@ export function tripFromTemplate(
       id: newId(),
       citySlug: dest.slug,
       placeIds: d.placeIds.filter(allowed),
+      ...(d.options ? { optionDay: d.day } : {}),
       notes: d.notes,
     })),
     createdAt: Date.now(),

@@ -999,7 +999,7 @@ export function executeAgentTool(
       // was dropped and fill the day immediately.
       const dropped = day.placeIds.map((id) => placeName(day.citySlug, id));
       const days = trip.days.map((d) =>
-        d.id === day.id ? { ...d, citySlug: slug, placeIds: [] } : d,
+        d.id === day.id ? { ...d, citySlug: slug, placeIds: [], optionDay: undefined } : d,
       );
       const next: Trip = { ...trip, days, citySlugs: citySlugsFromDays(days) };
       const droppedNote =
@@ -1664,6 +1664,7 @@ export function sanitizeClientTrip(raw: unknown): Trip | null {
       placeIds: Array.isArray(dd.placeIds)
         ? dd.placeIds.filter((p): p is string => typeof p === 'string')
         : [],
+      ...(Number.isInteger(dd.optionDay) ? { optionDay: dd.optionDay as number } : {}),
       notes: typeof dd.notes === 'string' ? dd.notes : undefined,
     });
   }
