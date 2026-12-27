@@ -16,10 +16,11 @@
 
 import { createHash } from 'node:crypto';
 import { adminInsert, adminSelect, adminUpdate } from '@/lib/server/supabaseAdmin';
-import { eq, pgIn, pgLimit, pgOrder, pgQuery, pgSelect } from '@/lib/server/pgrest';
+import { eq, pgFilter, pgIn, pgLimit, pgOrder, pgQuery, pgSelect } from '@/lib/server/pgrest';
 import { PRODUCT_ID, type PreDepartureReport } from '@/lib/predeparture';
 import type { PaypalMode } from '@/lib/server/paypal';
-import { readLedger } from '@/lib/server/planLedger';
+import { TRIP_PASS_PRODUCT } from '@/lib/tripPass';
+import { grantUnfinished, readLedger, refundedTotal } from '@/lib/server/planLedger';
 
 export type PurchaseStatus = 'pending' | 'paid' | 'failed' | 'revoked';
 export type PurchaseSource = 'paypal' | 'admin_grant' | 'premium_included';
@@ -146,6 +147,41 @@ export async function purchasesFor(userId: string, product: string, tripId?: str
   );
 }
 
+/**
+ * What may need the owner: payments sent to PayPal and never confirmed, and paid passes
+ * whose days are still missing. A pending row the owner was told about is left out.
+ */
+export async function possiblyStuck(mode: PaypalMode): Promise<{ pending: PurchaseListRow[]; passes: PurchaseListRow[] } | null> {
+  const [pending, passes] = await Promise.all([
+    adminSelect<PurchaseListRow>(
+      'purchases',
+      pgQuery(
+        eq('status', 'pending'), eq('note', CAPTURE_WON), eq('mode', mode), pgFilter('raw_webhook', 'is', 'null'),
+        pgSelect(LIST_COLUMNS), pgOrder('created_at', 'desc'), pgLimit(50),
+      ),
+    ),
+    adminSelect<PurchaseListRow>(
+      'purchases',
+      pgQuery(eq('status', 'paid'), eq('product', TRIP_PASS_PRODUCT), eq('mode', mode), pgSelect(LIST_COLUMNS), pgOrder('paid_at', 'desc'), pgLimit(200)),
+    ),
+  ]);
+  return pending && passes ? { pending, passes: passes.filter(grantUnfinished) } : null;
+}
+
+/**
+ * Notes on a pending purchase that the owner was told, once. It goes in `raw_webhook`, which
+ * the webhook overwrites when it comes, and `updated_at` stays, because the claim's age is
+ * read from it. False: told before, or the row moved on. Null: could not write.
+ */
+export async function noteAlerted(id: string): Promise<boolean | null> {
+  const rows = await adminUpdate<{ id: string }>(
+    'purchases',
+    pgQuery(eq('id', id), eq('status', 'pending'), pgFilter('raw_webhook', 'is', 'null')),
+    { raw_webhook: { alerted: nowIso() } },
+  );
+  return rows && rows.length > 0;
+}
+
 /** Sets the claim on a pending row, only if the row still looks the way the caller read it. */
 export async function casPending(
   id: string,
@@ -246,17 +282,6 @@ export async function grantPremiumIncluded(input: {
   return rows !== null;
 }
 
-/** Revokes checks by id. Only paid ones change, so a repeat is harmless. False = could not write. */
-export async function revokeChecks(ids: string[], note: string): Promise<boolean> {
-  if (ids.length === 0) return true;
-  const rows = await adminUpdate<{ id: string }>(
-    'purchases',
-    pgQuery(pgIn('id', ids), eq('product', PRODUCT_ID), eq('status', 'paid')),
-    { status: 'revoked', note, updated_at: nowIso() },
-  );
-  return rows !== null;
-}
-
 /** Failed for real (e.g. an amount mismatch) - grants nothing, but does leave a trace */
 export async function markFailed(orderId: string, note: string, rawWebhook?: unknown): Promise<boolean> {
   const rows = await adminUpdate<{ id: string }>(
@@ -343,6 +368,8 @@ export interface PurchaseStats {
   pendingCount: number;
   /** Pending for over 15 minutes - this is what should be seen, not just counted */
   stuckPending: { id: string; userId: string; tripId: string; createdAt: string; ageMinutes: number }[];
+  /** Passes that were paid and whose days are not on the account yet */
+  ungranted: { id: string; userId: string; tripId: string; paidAt: string | null; ageMinutes: number }[];
   failedCount: number;
   adminGrantCount: number;
   /** Checks given as an automatic subscriber perk - not human support and not revenue */
@@ -352,8 +379,7 @@ export interface PurchaseStats {
 const STUCK_AFTER_MS = 15 * 60_000;
 
 /** What PayPal returned to the buyer, from the refunds recorded on the purchase. */
-const refundedOf = (r: PurchaseListRow): number =>
-  (readLedger(r.note).refunds ?? []).reduce((sum, x) => sum + x.amount, 0);
+const refundedOf = (r: PurchaseListRow): number => refundedTotal(readLedger(r.note));
 
 export function computeStats(rows: PurchaseListRow[]): PurchaseStats {
   const now = Date.now();
@@ -364,10 +390,15 @@ export function computeStats(rows: PurchaseListRow[]): PurchaseStats {
   let adminGrantCount = 0;
   let premiumIncludedCount = 0;
   const stuckPending: PurchaseStats['stuckPending'] = [];
+  const ungranted: PurchaseStats['ungranted'] = [];
 
   for (const r of rows) {
     if (r.status === 'paid') {
       paidCount += 1;
+      if (r.product === TRIP_PASS_PRODUCT && grantUnfinished(r)) {
+        const ageMinutes = Math.round((now - Date.parse(r.paid_at ?? r.updated_at)) / 60_000);
+        ungranted.push({ id: r.id, userId: r.user_id, tripId: r.trip_id, paidAt: r.paid_at, ageMinutes });
+      }
       // Only paypal is real revenue - admin_grant and premium_included are
       // both amount=0 by design, but not the same thing: one is human
       // support, the other an automatic subscriber perk. Two separate
@@ -399,6 +430,7 @@ export function computeStats(rows: PurchaseListRow[]): PurchaseStats {
     paidCount,
     pendingCount,
     stuckPending,
+    ungranted,
     failedCount,
     adminGrantCount,
     premiumIncludedCount,

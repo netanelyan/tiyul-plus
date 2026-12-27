@@ -115,7 +115,11 @@ with expected(file, kind, obj) as (
 
     -- supabase-purchase-claims.sql (one active payment claim at a time)
     ('supabase-purchase-claims.sql', 'index', 'public.purchases_active_check_claim_uidx'),
-    ('supabase-purchase-claims.sql', 'index', 'public.purchases_active_pass_claim_uidx')
+    ('supabase-purchase-claims.sql', 'index', 'public.purchases_active_pass_claim_uidx'),
+
+    -- supabase-plan-change.sql (a pass changes the plan exactly once). Without it no pass
+    -- is sold, and a paid one waits.
+    ('supabase-plan-change.sql', 'func', 'public.commit_plan_change')
 ),
 checked as (
   select

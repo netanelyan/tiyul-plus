@@ -491,7 +491,7 @@ function SettingsCard({ onDeletedAll }: { onDeletedAll: () => void }) {
           <p className="text-sm font-bold text-night">התוכנית שלי</p>
           <p className="text-xs text-night/65">
             {profile.plan === 'pro'
-              ? `טיול+ פרו · עד ${PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש, ובדיקה לפני הנסיעה כלולה`
+              ? `טיול+ ${profile.planUntil ? `פרו עד ${formatHebrewDate(profile.planUntil.slice(0, 10), { year: true })}` : 'פרו'} · עד ${PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש, ובדיקה לפני הנסיעה כלולה`
               : profile.plan === 'premium'
                 ? `טיול+ פרימיום${profile.planUntil ? ` עד ${formatHebrewDate(profile.planUntil.slice(0, 10), { year: true })}` : ''} · מסלול אישי מובטח, והבדיקה לפני הנסיעה כלולה לכל טיול`
                 : 'תוכנית חינם · מספיקה לטיול מלא ועשרות עריכות ביום'}
@@ -788,7 +788,7 @@ function PromoRedeem() {
  * Two things it is careful about.
  *
  * **It does not claim the plan has changed.** The route asks PayPal to stop the
- * billing; the downgrade itself happens on the verified
+ * billing; the end date is written by the verified
  * BILLING.SUBSCRIPTION.CANCELLED webhook, which may land seconds later. So the
  * success message says what actually happened - the charge is stopped, and
  * access continues to the end of the paid period, which is what the refunds

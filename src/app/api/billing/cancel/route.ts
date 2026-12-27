@@ -18,8 +18,8 @@ import { checkLimit } from '@/lib/server/limits';
  * ## What this route does NOT do
  *
  * It does not touch `plan`. PayPal answers the cancel call and then sends
- * BILLING.SUBSCRIPTION.CANCELLED, and the downgrade happens there, in
- * `cancelPaypalPremium`, from a signature-verified event. Writing `plan='free'`
+ * BILLING.SUBSCRIPTION.CANCELLED, and the plan gets its end date there, in
+ * `endPaypalPlan`, from a signature-verified event. Writing `plan='free'`
  * here as well would be a second, unverified path to the same state and would
  * diverge the moment PayPal refused the cancellation - the subscriber would
  * lose access while still being billed, which is the worst of both.
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     A plan that came from an admin grant or a promo code has no PayPal
     subscription behind it, so there is nothing recurring to stop - and
     cancelling would be a confusing no-op. Same `plan_source` guard
-    `cancelPaypalPremium` uses on the way down.
+    `endPaypalPlan` uses on the way down.
   */
   if (existing.source !== 'paypal') {
     return NextResponse.json({ ok: false, error: 'not-recurring' }, { status: 409 });

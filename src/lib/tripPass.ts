@@ -184,6 +184,12 @@ export function tripPassGrant(row: PlanRow | null | undefined, now: number = Dat
   const unlimited = planAtLeast(current, 'premium') && !row?.plan_until;
   if (unlimited) return null;
 
+  /*
+    A cancelled Pro month still runs to its end. Adding a pass there would be 60 days of
+    Pro for the price of a pass, so it is not sold until that month is over.
+  */
+  if (current === 'pro' && row?.plan_source === 'paypal') return null;
+
   // Rule 1: keep whatever they have if it already outranks premium.
   const plan: PaidPlan = planAtLeast(current, 'pro') ? 'pro' : 'premium';
 

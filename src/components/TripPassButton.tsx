@@ -274,7 +274,7 @@ export default function TripPassButton({
     return (
       <div className="rounded-2xl bg-shell px-3.5 py-3 ring-1 ring-night/10 print:hidden">
         <p className="text-center text-sm font-bold text-night">
-          ✓ כרטיס הטיול פעיל{until ? ` עד ${until}` : ''}
+          ✓ {plan === 'pro' ? 'מנוי פרו' : 'כרטיס הטיול'} פעיל{until ? ` עד ${until}` : ''}
         </p>
         <p className="mt-1 text-center text-[11px] font-medium text-night/70">
           פתוח לכל הטיולים שלכם עד אז, בלי חיוב חוזר. הוא נגמר מעצמו.

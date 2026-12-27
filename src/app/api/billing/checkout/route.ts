@@ -67,6 +67,7 @@ export async function POST(request: Request) {
       - the current plan did not come from PayPal (an admin grant or a promo
         code has no subscription to revise);
       - we hold no subscription id for them;
+      - they cancelled, and the plan is running out the month they paid for;
       - PayPal declines the revise, or returns no approval link.
 
     **Downgrades are deliberately not offered here.** `revise` can do them, but
@@ -76,7 +77,7 @@ export async function POST(request: Request) {
   */
   const switching = planAtLeast(caller.plan, 'premium');
   const existing = switching ? await existingSubscription(caller.userId) : null;
-  if (switching && (!existing || existing.source !== 'paypal')) {
+  if (switching && (!existing || existing.source !== 'paypal' || existing.ending)) {
     return NextResponse.json({ url: null, error: 'switch-requires-support' });
   }
 

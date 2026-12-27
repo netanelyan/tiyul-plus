@@ -1252,6 +1252,7 @@ interface PurchasesStats {
   paidCount: number;
   pendingCount: number;
   stuckPending: { id: string; userId: string; tripId: string; createdAt: string; ageMinutes: number }[];
+  ungranted: { id: string; userId: string; tripId: string; paidAt: string | null; ageMinutes: number }[];
   failedCount: number;
   adminGrantCount: number;
   premiumIncludedCount: number;
@@ -1285,10 +1286,9 @@ const PURCHASE_STATUS_LABEL: Record<string, string> = {
  * The status board for the pre-departure check. **The direct answer to the
  * question "how will I know we took money and did not deliver"**:
  * `stuckPending` is exactly that - purchases that a webhook did not close
- * within more than 15 minutes, shown here on every load. There is also a
- * one-time 3-minute alert from `/api/checks/status` itself (while the
- * traveler is still waiting) - two complementary mechanisms, not one
- * depending on the other.
+ * within more than 15 minutes, shown here on every load. `ungranted` is a
+ * paid pass whose days are missing. The server retries both by itself and
+ * alerts once (`server/stuckPayments.ts`); this card is where they stay visible.
  */
 function PurchasesCard({
   api,
@@ -1296,13 +1296,41 @@ function PurchasesCard({
   api: (p: string, i?: RequestInit) => Promise<{ ok: boolean; status: number; data: unknown }>;
 }) {
   const [d, setD] = useState<PurchasesOverview | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [passMsg, setPassMsg] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const { ok, data } = await api('/api/admin/purchases');
+    if (ok) setD(data as PurchasesOverview);
+  }, [api]);
 
   useEffect(() => {
     void (async () => {
-      const { ok, data } = await api('/api/admin/purchases');
-      if (ok) setD(data as PurchasesOverview);
+      await load();
     })();
-  }, [api]);
+  }, [load]);
+
+  /** Pressing it twice is safe: the server adds the days of one pass once. */
+  async function finishPass(purchaseId: string) {
+    setBusyId(purchaseId);
+    setPassMsg(null);
+    const { ok, data } = await api('/api/admin/purchases', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'finish_pass', purchaseId }),
+    });
+    const r = data as { result?: string; until?: string | null } | null;
+    setPassMsg(
+      ok && r?.result === 'granted'
+        ? `הימים נוספו. הכרטיס פעיל עד ${hebrewDate(r.until ?? null)}, וקבלה נשלחה במייל.`
+        : ok && r?.result === 'already'
+          ? 'הימים כבר נוספו קודם, או שהכרטיס בוטל. לא שונה דבר.'
+          : ok && r?.result === 'nothing-to-add'
+            ? 'לחשבון יש מנוי שהכרטיס לא מוסיף לו כלום. צריך להחזיר את הכסף ב-PayPal.'
+            : 'לא הצלחנו להוסיף את הימים. לבדוק את מסד הנתונים ושהקובץ supabase-plan-change.sql הורץ, ולנסות שוב.',
+    );
+    setBusyId(null);
+    await load();
+  }
 
   if (!d) return null;
   const { stats } = d;
@@ -1310,7 +1338,7 @@ function PurchasesCard({
   return (
     <section
       className={`rounded-2xl p-5 ring-1 ${
-        stats.stuckPending.length > 0 ? 'bg-sunset/10 ring-sunset/40' : 'bg-shell ring-night/10'
+        stats.stuckPending.length + stats.ungranted.length > 0 ? 'bg-sunset/10 ring-sunset/40' : 'bg-shell ring-night/10'
       }`}
     >
       <h2 className="text-lg font-bold text-night">🛫 בדיקות לפני הנסיעה וכרטיסי טיול</h2>
@@ -1334,6 +1362,45 @@ function PurchasesCard({
           </div>
         ))}
       </div>
+
+      {(stats.ungranted.length > 0 || passMsg) && (
+        <div className="mt-3 rounded-xl bg-sunset/15 p-3 ring-1 ring-sunset/30">
+          {stats.ungranted.length > 0 && (
+            <>
+              <p className="text-sm font-bold text-sunset-deep">
+                {stats.ungranted.length === 1
+                  ? 'כרטיס טיול אחד שולם והימים לא נוספו לחשבון'
+                  : `${stats.ungranted.length} כרטיסי טיול שולמו והימים לא נוספו לחשבון`}
+              </p>
+              <ul className="mt-1.5 space-y-2">
+                {stats.ungranted.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-2 text-xs font-semibold text-night/70">
+                    <span className="min-w-0 break-words">
+                      טיול <span dir="ltr">{p.tripId}</span> · {p.ageMinutes} דקות · מזהה רכישה <span dir="ltr">{p.id}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void finishPass(p.id)}
+                      disabled={busyId !== null}
+                      className="min-h-9 rounded-xl bg-night px-3 font-bold text-cream transition hover:bg-night-soft disabled:opacity-50"
+                    >
+                      {busyId === p.id ? 'מוסיפים…' : 'להעניק עכשיו'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[11px] font-medium text-night/65">
+                האתר מנסה שוב לבד כל 2 דקות. לחיצה נוספת לא תוסיף את הימים פעמיים.
+              </p>
+            </>
+          )}
+          {passMsg && (
+            <p role="status" className="mt-1.5 text-xs font-bold text-night">
+              {passMsg}
+            </p>
+          )}
+        </div>
+      )}
 
       {stats.stuckPending.length > 0 && (
         <div className="mt-3 rounded-xl bg-sunset/15 p-3 ring-1 ring-sunset/30">

@@ -17,7 +17,6 @@
  * requirement: with it the database refuses the second claim, which reads here as "not ours".
  */
 import { randomUUID } from 'node:crypto';
-import { postAlert } from '@/lib/server/alert';
 import { captureOrder, orderPayment, paypalMode } from '@/lib/server/paypal';
 import { freshPlan } from '@/lib/server/planLedger';
 import {
@@ -78,11 +77,7 @@ export async function stillBlocks(r: PurchaseListRow): Promise<boolean> {
   if (payment === 'none') return !(await casPending(r.id, { updated_at: r.updated_at }, null));
   if (payment === 'declined' || payment === 'gone') return !(await markFailed(r.paypal_order_id!, `${DECLINED_NOTE}: ${payment}`));
   if (payment === 'refunded') return !(await markFailed(r.paypal_order_id!, 'refunded at paypal before it was confirmed'));
-  if (payment === 'captured' && age > 15 * 60_000) {
-    postAlert(
-      `🚨 טיול+ · PayPal גבה תשלום על רכישה ${r.id} (הזמנה ${r.paypal_order_id}) לפני ${Math.round(age / 60_000)} דקות, וה-webhook לא הגיע. לשלוח אותו שוב מהדשבורד של PayPal, או להעניק ידנית.`,
-    );
-  }
+  // Charged, or no clear answer. `stuckPayments.ts` tells the owner if the webhook never comes.
   return true;
 }
 

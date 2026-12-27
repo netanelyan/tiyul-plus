@@ -92,8 +92,8 @@ export default function Page() {
             <Link href="/contact" className="font-bold text-sunset-deep hover:underline">
               כתבו לנו
             </Link>{' '}
-            עם מספר ההזמנה שבקבלה. כשהכסף מוחזר הכרטיס נסגר, והבדיקות שלקחתם ושולמו מתוך הכרטיס
-            נשארות שלכם.
+            עם מספר ההזמנה שבקבלה. כשהכסף מוחזר הכרטיס נסגר, והימים שנשארו בו יורדים מהחשבון.
+            הבדיקות שכבר לקחתם נשארות שלכם, גם כשמוחזר כל הסכום.
           </p>
         </div>
         <p className="rounded-xl bg-shell p-4 ring-1 ring-night/10">

@@ -110,7 +110,7 @@ export async function POST(request: Request) {
     agent kill switch's.
   */
   if (!(await tripPassSellable())) {
-    console.warn('[pass] refused: trip_pass_ready flag is not set (run sql/supabase-trip-pass.sql)');
+    console.warn('[pass] refused: trip_pass_ready or plan_change_ready is not set (run sql/supabase-trip-pass.sql and sql/supabase-plan-change.sql)');
     return NextResponse.json({ url: null, error: 'not-configured' });
   }
 

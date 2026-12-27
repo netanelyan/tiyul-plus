@@ -138,14 +138,20 @@ export function sendSubscriptionActivated(input: {
   })();
 }
 
-export function sendSubscriptionEnded(input: { userId: string; plan: PaidPlan }): void {
+/** The recurring charge stopped. `until`: the plan still runs to the end of the paid month. Null: it is over now. */
+export function sendSubscriptionEnded(input: { userId: string; plan: PaidPlan; until: string | null }): void {
   void (async () => {
     const to = await emailByUserId(input.userId);
     if (!to) return;
     sendMailInBackground({
       to,
       template: 'subscription-ended',
-      vars: { PLAN_NAME: PLAN_NAME_HE[input.plan], END_DATE: today() },
+      vars: {
+        PLAN_NAME: PLAN_NAME_HE[input.plan],
+        ACCESS: input.until
+          ? `המנוי ממשיך לעבוד במלואו עד ${formatHebrewDate(input.until.slice(0, 10), { year: true })}.`
+          : `המנוי הסתיים היום, ${today()}.`,
+      },
     });
   })();
 }

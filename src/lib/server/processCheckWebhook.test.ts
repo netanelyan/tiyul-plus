@@ -118,6 +118,21 @@ beforeEach(() => {
         { status: 200 },
       );
     }
+    if (url.includes('/v1/billing/subscriptions/')) {
+      // Ten days into the paid month
+      const time = new Date(Date.now() - 10 * 86_400_000).toISOString();
+      return Response.json({ status: 'CANCELLED', billing_info: { last_payment: { time } } });
+    }
+    if (url.includes('/rest/v1/rpc/commit_plan_change')) {
+      // Nothing else runs here at the same time. The rules themselves are tested in paymentSafety.test.ts
+      const a = JSON.parse(String(init.body));
+      if (a.p_write) {
+        profile ??= { user_id: purchase.user_id, plan: 'free', plan_source: null };
+        Object.assign(profile, { plan: a.p_plan, plan_until: a.p_until, plan_source: a.p_source });
+      }
+      Object.assign(purchase, { note: a.p_note, status: a.p_status });
+      return Response.json('done');
+    }
     if (url.includes('/rest/v1/purchases')) {
       // **Emulates real Postgres**: a PATCH with status=eq.pending in the query fails
       // silently (0 rows) if the row is no longer pending.
@@ -305,8 +320,9 @@ test('SUBSCRIPTION.CANCELLED מוריד רק פרימיום שמקורו PayPal 
   profile = { user_id: SUB_USER, plan: 'premium', plan_source: 'paypal' };
   const { processCheckWebhook: run2 } = await load();
   await run2(subEvent('BILLING.SUBSCRIPTION.CANCELLED'), HEADERS);
-  assert.equal(profile.plan, 'free');
-  assert.equal(profile.plan_source, null);
+  // The paid month runs to its end, and then the plan closes by itself
+  assert.equal(profile.plan, 'premium');
+  assert.ok(Date.parse(String(profile.plan_until)) > Date.now(), 'an end date was set');
 });
 
 test('custom_id שאינו uuid - נבלע בלי לגעת בכלום (הגנת צורה)', async () => {
@@ -415,7 +431,8 @@ test('ביטול אחרי שדרוג עדיין מוריד לחינם - revise �
 
   const { processCheckWebhook: run2 } = await load();
   await run2(subEvent('BILLING.SUBSCRIPTION.CANCELLED'), HEADERS);
-  assert.equal(profile.plan, 'free', 'מנוי פרו שבוטל חוזר לחינם כמו כל מנוי');
+  const { effectivePlan } = await import('../plans.ts');
+  assert.equal(effectivePlan(profile, Date.now() + 32 * 86_400_000), 'free', 'מנוי פרו שבוטל חוזר לחינם כמו כל מנוי');
 });
 
 /* ---------- The emails the webhook triggers ---------- */
@@ -485,9 +502,8 @@ test('**CANCELLED after an upgrade names the plan that actually ended (pro), not
   const { processCheckWebhook } = await load();
   await processCheckWebhook(subEvent('BILLING.SUBSCRIPTION.CANCELLED'), HEADERS);
   await settle();
-  assert.equal(profile.plan, 'free');
   assert.equal(mailSent.length, 1);
-  assert.match(mailSent[0].html, /המנוי <strong>פרו<\/strong> הסתיים/);
+  assert.match(mailSent[0].html, /המנוי <strong>פרו<\/strong>\. המנוי ממשיך לעבוד במלואו עד \d/);
 });
 
 test('CANCELLED on an admin grant downgrades nothing and therefore emails nothing', async () => {
