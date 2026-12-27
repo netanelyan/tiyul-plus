@@ -368,6 +368,23 @@ export function subscribeAsk(fn: () => void): () => void {
   return () => askListeners.delete(fn);
 }
 
+/**
+ * The screens where the banner waits even when it is due.
+ *
+ * On a phone the conversation is a sheet over the whole screen, and the time it takes to ask for a
+ * trip and get one is about the 45 seconds of the clock - so the banner arrived on top of the
+ * agent's first answer, and on a desktop on top of the send button. The questionnaire and the
+ * planner are the same moment by another door.
+ *
+ * Nothing about consent changes here: it stays denied until somebody answers, the clock keeps
+ * counting, and the question is asked on the next page that is not one of these.
+ */
+const ASK_HELD_ON = ['/chat', '/planner', '/start'];
+
+export function askHeldOn(pathname: string): boolean {
+  return ASK_HELD_ON.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
 /** Has the visitor stayed long enough to be worth asking? */
 export function askClockReady(): boolean {
   return askReady;
