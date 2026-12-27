@@ -42,7 +42,10 @@ export default function TripPreview({
             sizes="(min-width: 640px) 336px, 47vw"
           />
         </div>
-        <div className="relative">
+        {/* The map is on the right on a phone. On a short one the first screen ends inside
+            the card, and the accessibility button at the bottom left covered a day's pin;
+            over there it now covers a bit of the photo. */}
+        <div className="relative order-first sm:order-none">
           {/* eslint-disable-next-line @next/next/no-img-element -- already sized and compressed */}
           <img
             src={map.src}
@@ -100,14 +103,15 @@ export default function TripPreview({
           </svg>
           {/*
             The map data's licence asks for this credit on the picture itself. In the
-            one corner that neither a stop nor the accessibility button reaches.
+            one corner no stop reaches; the extra phone padding clears the card's own
+            rounded corner.
           */}
           <a
             href="https://www.openstreetmap.org/copyright"
             target="_blank"
             rel="noopener noreferrer"
             dir="ltr"
-            className="absolute right-0 top-0 z-10 rounded-bl bg-shell/85 px-1.5 py-0.5 text-[10px] text-night/75"
+            className="absolute right-0 top-0 z-10 rounded-bl bg-shell/85 py-0.5 pl-1.5 pr-3 text-[10px] text-night/75 sm:pr-1.5"
           >
             © OpenStreetMap
           </a>
