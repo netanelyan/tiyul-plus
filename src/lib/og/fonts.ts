@@ -3,8 +3,8 @@
  *
  * ## Why the font is in the repo at all
  *
- * The site loads Heebo through `next/font/google`, which downloads and
- * self-hosts it AT BUILD TIME into `.next/static/media` under a hashed name.
+ * The site loads Heebo through `next/font/local` (`app/fonts.ts`), which puts
+ * WOFF2 files into `.next/static/media` under a hashed name at build time.
  * That is exactly right for the browser and useless here: Satori (what
  * `ImageResponse` renders with) needs the bytes, at request time, and there is
  * no stable path to reach them. Without a Hebrew font it does not fall back -

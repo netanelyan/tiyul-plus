@@ -170,6 +170,38 @@
   }
 }
 
+/*
+  The fonts, joined from the per-script families in fonts.ts. The two "Fallback" faces
+  are a system font scaled to the real one's size, so a line keeps its height and
+  nearly its width when the font arrives. The numbers are the ones next/font computed.
+*/
+@font-face {
+  font-family: 'Heebo Fallback';
+  src: local('Arial');
+  ascent-override: 104.9%;
+  descent-override: 42.14%;
+  line-gap-override: 0%;
+  size-adjust: 99.89%;
+}
+
+@font-face {
+  font-family: 'Frank Ruhl Libre Fallback';
+  src: local('Times New Roman');
+  ascent-override: 88.56%;
+  descent-override: 30.91%;
+  line-gap-override: 0%;
+  size-adjust: 108.06%;
+}
+
+html {
+  --font-heebo:
+    var(--heebo-hebrew), var(--heebo-latin), var(--heebo-latin-ext), var(--heebo-math),
+    var(--heebo-symbols), 'Heebo Fallback';
+  --font-serif:
+    var(--frank-ruhl-libre-hebrew), var(--frank-ruhl-libre-latin),
+    var(--frank-ruhl-libre-latin-ext), 'Frank Ruhl Libre Fallback';
+}
+
 /* The accessibility text size: changes the root font-size, and every rem
    unit (headings, buttons, text) grows/shrinks together. Default 1 = "normal". */
 html {
@@ -186,7 +218,7 @@ body {
      keeps every explicit font-semibold/bold above it still visibly heavier. */
   font-weight: 500;
   font-family:
-    /* next/font injects the self-hosted family here; the rest stay as the
+    /* The self-hosted family (joined above); the rest stay as the
        fallback chain they always were. */
     var(--font-heebo),
     'Heebo',
