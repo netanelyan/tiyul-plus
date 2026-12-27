@@ -166,9 +166,21 @@ function buildIndex(): Index {
   }
 
   for (const d of destinations) {
-    // The city itself: its own hero photo, or the landmark that represents it
-    const cityPhoto = d.photo ?? d.iconicLandmark?.photo;
-    if (cityPhoto && d.name.length >= MIN_CITY_NAME) {
+    /*
+      The city itself. **The name and the photo are taken from the same record**:
+      the landmark with the landmark's photo, or the city with the city's hero.
+
+      They used to be picked separately - the hero photo under the landmark's
+      name - and 57 destinations have a hero that is a different file from the
+      landmark's. A reply about Crete showed Chania's harbour captioned as Balos
+      Lagoon.
+    */
+    const face = d.iconicLandmark?.photo
+      ? { name: d.iconicLandmark.name, photo: d.iconicLandmark.photo }
+      : d.photo
+        ? { name: d.name, photo: d.photo }
+        : null;
+    if (face && d.name.length >= MIN_CITY_NAME) {
       cities.push({
         name: d.name,
         slug: d.slug,
@@ -177,9 +189,9 @@ function buildIndex(): Index {
         offers: character.get(d.slug) ?? [],
         card: {
           id: `city:${d.slug}`,
-          name: d.iconicLandmark?.name ?? d.name,
+          name: face.name,
           cityName: d.name,
-          photo: cityPhoto,
+          photo: face.photo,
           href: `/destinations/${d.slug}`,
         },
       });
