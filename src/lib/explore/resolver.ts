@@ -17,6 +17,7 @@ import type { Place, PlaceCategory } from '@/lib/types';
 
 const HE_API = process.env.EXPLORE_WIKI_HE ?? 'https://he.wikipedia.org/w/api.php';
 const EN_API = process.env.EXPLORE_WIKI_EN ?? 'https://en.wikipedia.org/w/api.php';
+const WIKIDATA_API = process.env.EXPLORE_WIKIDATA ?? 'https://www.wikidata.org/w/api.php';
 const UA = 'tiyul-plus/1.0 (travel planner; contact via site)';
 
 export interface ExploredDestination {
@@ -29,6 +30,8 @@ export interface ExploredDestination {
   summary: string;
   wikiUrl: string;
   places: Place[];
+  /** ISO codes of the country it is in; empty when neither source said */
+  countryCodes: string[];
   /** The radius actually scanned, in km - 10 for a city, more when there is a car */
   rangeKm: number;
   source: 'wikipedia';
@@ -49,9 +52,9 @@ interface WikiPage {
   title: string;
   extract?: string;
   length?: number;
-  coordinates?: { lat: number; lon: number }[];
+  coordinates?: { lat: number; lon: number; country?: string }[];
   thumbnail?: { source: string };
-  pageprops?: { disambiguation?: string };
+  pageprops?: { disambiguation?: string; wikibase_item?: string };
   fullurl?: string;
   redirects?: { title: string }[];
   langlinks?: { '*'?: string; title?: string }[];
@@ -122,6 +125,7 @@ async function findCityPage(query: string): Promise<{ api: string; page: WikiPag
         exsentences: '2',
         inprop: 'url',
         colimit: '1',
+        coprop: 'country',
       })) as { query?: { pages?: Record<string, WikiPage> } };
       const pages = Object.values(data.query?.pages ?? {});
       // The first page with coordinates that is not a disambiguation page = the city
@@ -143,6 +147,36 @@ async function findCityPage(query: string): Promise<{ api: string; page: WikiPag
     }
   }
   return null;
+}
+
+interface Claims {
+  claims?: Record<string, { rank: string; mainsnak?: { datavalue?: { value?: { id?: string } | string } } }[]>;
+}
+
+/**
+ * Which country is this place in? A travel warning hangs on the answer, so it is not
+ * guessed from the prose: "near the Turkish coast" is Rhodes. The article's coordinates
+ * often carry the code; when they do not, the place's Wikidata record does.
+ */
+async function countryCodesOf(page: WikiPage): Promise<string[]> {
+  const direct = page.coordinates?.[0]?.country;
+  if (direct) return [direct.toUpperCase()];
+  const item = page.pageprops?.wikibase_item;
+  if (!item) return [];
+  const claim = async (entity: string, property: string) => {
+    const data = (await wiki(WIKIDATA_API, { action: 'wbgetclaims', entity, property })) as Claims;
+    const all = data.claims?.[property] ?? [];
+    // The current country is marked as preferred when former ones are listed too
+    const best = all.some((c) => c.rank === 'preferred') ? all.filter((c) => c.rank === 'preferred') : all;
+    return best.flatMap((c) => c.mainsnak?.datavalue?.value ?? []);
+  };
+  try {
+    const owners = (await claim(item, 'P17')).flatMap((v) => (typeof v === 'string' ? [] : (v.id ?? [])));
+    const codes = await Promise.all(owners.slice(0, 3).map((id) => claim(id, 'P297')));
+    return codes.flat().flatMap((v) => (typeof v === 'string' ? v.toUpperCase() : []));
+  } catch {
+    return [];
+  }
 }
 
 /** Straight-line distance in km (haversine) - for honest labeling of "how far from the city center" */
@@ -226,6 +260,8 @@ export async function exploreDestination(
   const { lat, lon: lng } = city.coordinates![0];
   const rangeKm = scopeRangeKm(scope);
 
+  const country = countryCodesOf(city);
+
   // Sites near the city center (and within driving range, if an area was requested)
   const centers = searchCenters(lat, lng, rangeKm);
   const pages = await Promise.all(
@@ -299,6 +335,7 @@ export async function exploreDestination(
     lng,
     summary: city.extract ?? '',
     wikiUrl: city.fullurl ?? '',
+    countryCodes: await country,
     places,
     rangeKm,
     source: 'wikipedia',

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getProvider } from '@/lib/providers';
 import { destinations } from '@/data/destinations';
 import { openTemplate } from '@/lib/trip/generate';
+import { travelNotice } from '@/lib/server/travelNotice';
 import PlannerClient from './PlannerClient';
 import { pageMetadata } from '@/lib/seo/site';
 
@@ -20,6 +21,14 @@ const SHORTER_WITHOUT_KOSHER = Object.fromEntries(
     .map((d) => [d.slug, openTemplate(d).days.length, d.itinerary.length] as const)
     .filter(([, opens, curated]) => opens < curated)
     .map(([slug, opens]) => [slug, opens]),
+);
+
+/** Only the destinations that have a warning, about twenty of them */
+const NOTICES = Object.fromEntries(
+  destinations.flatMap((d) => {
+    const notice = travelNotice(d.slug);
+    return notice ? [[d.slug, notice]] : [];
+  }),
 );
 
 export default async function PlannerPage({
@@ -42,5 +51,5 @@ export default async function PlannerPage({
     made, and one that "build my trip" would quietly act on.
   */
   const initial = summaries.find((d) => d.slug === dest)?.slug ?? '';
-  return <PlannerClient summaries={summaries} shorterDays={SHORTER_WITHOUT_KOSHER} initialSlug={initial} />;
+  return <PlannerClient summaries={summaries} shorterDays={SHORTER_WITHOUT_KOSHER} notices={NOTICES} initialSlug={initial} />;
 }

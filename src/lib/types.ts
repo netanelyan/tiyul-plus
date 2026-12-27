@@ -314,6 +314,8 @@ export interface Destination {
   itinerary: DayPlan[];
   practical: CityPractical;
   dailyBudget?: DailyBudget; // daily on-the-ground cost - see DailyBudget
+  /** Explored places only: ISO codes of the country, which the travel warnings hang on */
+  countryCodes?: string[];
   /** Set by /api/cities only: a travel warning or entry limit, see lib/server/travelNotice.ts */
   travelNotice?: string;
 }

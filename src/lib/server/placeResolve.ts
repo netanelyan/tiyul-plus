@@ -221,6 +221,39 @@ const STOPWORDS = new Set(
 /** A stopword in any of the word's forms - a prefixed "at night" is derived to "night" and rejected thanks to it */
 const isStopword = (token: string): boolean => nameForms(token).some((f) => STOPWORDS.has(f));
 
+/**
+ * How often each Hebrew word appears in our own texts.
+ *
+ * The stopword list above could never be long enough: a visitor who asked for a hotel
+ * near the sea with a pool was told they "did not mean Krakow or Riga". A word we write
+ * ourselves again and again is a word, and not a misspelled city - while the real typos
+ * people send (measured on forty of them) appear in our texts once or never.
+ */
+let vocabularyCache: Map<string, number> | null = null;
+const ORDINARY_FROM = 3;
+function vocabulary(): Map<string, number> {
+  if (vocabularyCache) return vocabularyCache;
+  const count = new Map<string, number>();
+  const read = (v: unknown): void => {
+    if (typeof v === 'string') {
+      for (const w of v.match(/[א-ת][א-ת'׳״"-]{2,}/g) ?? []) {
+        const n = normalizeName(w);
+        count.set(n, (count.get(n) ?? 0) + 1);
+      }
+    } else if (v && typeof v === 'object') Object.values(v).forEach(read);
+  };
+  for (const d of destinations) {
+    [d.tagline, d.summary, d.practical, d.itinerary, d.places.map((p) => p.description)].forEach(read);
+  }
+  countries.forEach(read);
+  vocabularyCache = count;
+  return count;
+}
+
+/** An ordinary Hebrew word, in any of its prefixed forms */
+const isOrdinaryWord = (token: string): boolean =>
+  nameForms(token).some((f) => f.length >= 3 && (vocabulary().get(f) ?? 0) >= ORDINARY_FROM);
+
 /* ---------- The verdict ---------- */
 
 export interface NameVerdict {
@@ -289,7 +322,7 @@ function bestMatches(token: string): { slug: string; label: string; dist: number
 export function resolveToken(token: string): NameVerdict | null {
   const norm = normalizeName(token);
   if (norm.length < 3 || isStopword(token)) return null;
-  if (isExactName(token)) return null;
+  if (isExactName(token) || isOrdinaryWord(token)) return null;
   const matches = bestMatches(token);
   if (matches.length === 0) return null;
   const clear =
@@ -430,10 +463,10 @@ export function verdictBlock(verdicts: NameVerdict[]): string {
   if (verdicts.length === 0) return '';
   const lines = verdicts.map((v) => {
     if (v.kind === 'one') {
-      return `- המטייל כתב "${v.typed}". ההתאמה היחידה הקרובה בקטלוג היא ${v.options[0].label} (${v.options[0].slug}). השתמש בה, ואמור זאת במשפט קצר - למשל "הבנתי ${v.options[0].label} (כתבת ${v.typed})". אל תשאל.`;
+      return `- המטייל כתב "${v.typed}". ההתאמה היחידה הקרובה בקטלוג היא ${v.options[0].label} (${v.options[0].slug}). השתמש בה, ואמור זאת במשפט קצר - למשל "הבנתי ${v.options[0].label} (כתבת ${v.typed})". אל תשאל. אם זו בכלל מילה רגילה ולא שם של מקום, התעלם מהשורה הזאת ואל תזכיר אותה או את ${v.options[0].label}.`;
     }
     const list = v.options.map((o) => `${o.label} (${o.slug})`).join(' / ');
     return `- המטייל כתב "${v.typed}", וזה קרוב ליותר מיעד אחד: ${list}. **אסור לבחור עבורו.** שאל באיזו התכוון והצע בדיוק את האפשרויות האלה, וקרא ל-suggest_quick_replies עם השמות. אל תיצור ואל תשנה טיול בתור הזה עד שיענה.`;
   });
-  return `PLACE NAME RESOLUTION - computed by the server from the catalog, not by you. This overrides any guess you would make:\n${lines.join('\n')}`;
+  return `PLACE NAME RESOLUTION - computed by the server from the catalog, not by you. This overrides any guess you would make. It is internal: never tell the traveller what they did not mean:\n${lines.join('\n')}`;
 }

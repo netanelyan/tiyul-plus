@@ -21,18 +21,22 @@ import {
 import {
   DESTINATION_GATE_MESSAGE,
   DRAFT_ANSWER_INSTRUCTION,
+  DRAFT_ANSWER_UNFINISHED,
+  DRAFT_RESULT_NOTE,
   FREE_CHAT_INSTRUCTION,
+  answerSummary,
   answersDraft,
+  asksForMore,
   asksForTrip,
   asksOnly,
   destinationGiven,
   draftFollowUp,
-  DRAFT_RESULT_NOTE,
-  asksForMore,
   draftSummary,
   firstDraftBlock,
   statedBrief,
+  tidyDraft,
   wantsDraft,
+  wantsRelaxed,
 } from '@/lib/server/firstDraft';
 import {
   buildLightGrounding,
@@ -73,7 +77,7 @@ import { photoCardsForReply } from '@/lib/server/replyPhotos';
 import { interestsOfConversation } from '@/lib/interests';
 import { exploreDestination, type ExploreScope } from '@/lib/explore/resolver';
 import { exploredNotice, exploredToDestination, sanitizeExploredDestinations } from '@/lib/explore/adapter';
-import { isBarred, travelNotice } from '@/lib/server/travelNotice';
+import { exploreRefusal, travelNotice } from '@/lib/server/travelNotice';
 import { checkLimit, peekUsed, aiUnitsUsedToday, recordAiUnits } from '@/lib/server/limits';
 import {
   IP_BACKSTOP_MULTIPLE,
@@ -914,6 +918,8 @@ async function runAgent(
        trip instead of standing a second one beside it. See `correction.ts`.
   */
   const nameVerdicts = resolveMessage(lastUser);
+  // The hint is for the model only; a sentence that repeats it is cut (priceGuard.ts)
+  guardAllow.hintNames = nameVerdicts.flatMap((v) => v.kind === 'one' ? v.options.map((o) => o.label) : []);
   const correction = detectCorrection(messages, clientTrip);
   const serverVerdicts = [
     verdictBlock(nameVerdicts),
@@ -1098,7 +1104,7 @@ async function runAgent(
       serverContext,
       legacy: legacyLayout,
     });
-    holding = draftExpected && iter === 0 && !light;
+    holding = !light && ((draftExpected && iter === 0) || (draftAnswer && iter <= 1));
     const turn = await runClaudeTurn(
       {
         model: light
@@ -1226,6 +1232,8 @@ async function runAgent(
     const assistantContent: ApiContentBlock[] = [];
     const results: ApiContentBlock[] = [];
     const tripBeforeTools = working;
+    /** Set when a place was refused for safety: the sentence the traveller reads */
+    let refusal = '';
     for (const block of turn.blocks) {
       if (block.type === 'text') {
         if (block.text) assistantContent.push({ type: 'text', text: block.text });
@@ -1292,11 +1300,12 @@ async function runAgent(
           } catch {
             exploredDest = null;
           }
-          if (exploredDest && isBarred(exploredDest)) {
+          refusal = (exploredDest && exploreRefusal(exploredDest)) || refusal;
+          if (exploredDest && exploreRefusal(exploredDest)) {
             out = {
               trip: working,
               ok: false,
-              message: `"${query}" נמצא במדינה שלפי החוק ישראלים צריכים היתר מיוחד כדי להיכנס אליה. אל תבנה טיול ואל תנסה שוב. אמור את זה למטייל במשפט אחד ושאל לאן עוד הוא רוצה.`,
+              message: `לא בוצע, ואל תנסה שוב. אל תבנה טיול ל-"${query}" ואל תציע במקומו יעד שלא ביקשו. אמור למטייל בדיוק את זה: ${refusal}`,
               action: undefined,
               quickReplies: undefined,
             };
@@ -1441,6 +1450,10 @@ async function runAgent(
           );
           // The interpretation is handed to the model along with the success, so it can state it to the traveller
           if (out.ok && gate.note) out = { ...out, message: out.message + gate.note };
+          // What they refused and the pace they need hold in the plan itself, not only in the prompt
+          if (out.ok && (firstBuild || draftAnswer) && out.trip && out.trip !== working) {
+            out = { ...out, trip: tidyDraft(out.trip, messages, explored) };
+          }
           if (out.ok && firstBuild && block.name.startsWith('create_trip')) {
             draftBuilt = true;
             if (block.name === 'create_trip_full') {
@@ -1489,6 +1502,50 @@ async function runAgent(
         content: out.message,
         ...(out.ok ? {} : { is_error: true }),
       });
+    }
+    /*
+      A place under a severe warning, at war or closed by law. What the visitor reads is
+      written here and the turn ends: there is nothing to build, and a second call could
+      only soften it.
+    */
+    if (
+      refusal &&
+      !working?.days.length &&
+      turn.blocks.every((b) => b.type === 'text' || b.name === 'explore_destination' || b.name === 'suggest_quick_replies')
+    ) {
+      held.length = 0;
+      const text = `${full.trim() ? '\n\n' : ''}${refusal} לאן עוד הייתם רוצים לטוס?`;
+      send({ type: 'text', text });
+      full += text;
+      quickReplies = [];
+      break;
+    }
+    /*
+      The answer to the question under a draft is one call too, when the days changed and
+      nothing failed: the reply is the difference between the two trips. A model that only
+      stored the preference gets one more round to change the days themselves.
+    */
+    if (
+      draftAnswer &&
+      iter <= 1 &&
+      clientTrip &&
+      working &&
+      !asksForMore(lastUser) &&
+      results.length > 0 &&
+      results.every((r) => r.type === 'tool_result' && !r.is_error && !String(r.content).includes('⚠️')) &&
+      working.days.every((d) => d.placeIds.length > 0)
+    ) {
+      if (JSON.stringify(working.days) !== JSON.stringify(clientTrip.days)) {
+        held.length = 0;
+        const text = answerSummary(clientTrip, working);
+        send({ type: 'text', text });
+        full += text;
+        quickReplies = null;
+        suppressActions = true;
+        break;
+      }
+      const last = results[results.length - 1];
+      if (iter === 0 && last.type === 'tool_result') last.content = `${String(last.content)}${DRAFT_ANSWER_UNFINISHED}`;
     }
     /*
       **A plain request is one model call.** The trip is built and shown, nothing else was
@@ -1712,7 +1769,7 @@ async function runAgent(
     and the buttons go out only when they answer the question that is on screen.
   */
   const followUp =
-    draftBuilt && working ? draftFollowUp(statedBrief(messages, working), working.days.length) : null;
+    draftBuilt && working ? draftFollowUp(statedBrief(messages, working), working.days.length, wantsRelaxed(messages, working)) : null;
   if (followUp) {
     const asked = full.includes('?');
     const text = [followUp.assumptions, asked ? '' : followUp.question].filter(Boolean).join(' ');
@@ -2044,7 +2101,12 @@ export async function POST(request: Request) {
     }
   }
   // Destinations explored in previous turns - the client sends them back, the server does not trust the shape
-  const explored = sanitizeExploredDestinations(body.explored);
+  // One explored before a warning existed is not offered for a new trip; a trip that
+  // already has it keeps opening and can still be edited
+  const inTrip = new Set(clientTrip?.days.map((d) => d.citySlug) ?? []);
+  const explored = sanitizeExploredDestinations(body.explored).filter(
+    (d) => inTrip.has(d.slug) || !exploreRefusal(d),
+  );
   const last = messages[messages.length - 1]?.content ?? '';
   const encoder = new TextEncoder();
 

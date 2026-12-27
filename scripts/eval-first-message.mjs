@@ -11,10 +11,11 @@
  * stops at $4. `--max-usd 2` changes the stop, which is checked between messages.
  * `--only rome-3,warned` runs a few. Without `--run` it lists the cases and calls nothing.
  * The prices are estimates until somebody runs it; the report shows what it really cost.
+ * `--recheck` runs the six messages whose rules changed last, with `--max-usd 0.95`.
  *
  * Production stays untouched. The route runs in this process, not on the site. Every
  * setting that names a database, mail, webhook or payment is dropped before anything
- * loads, and every request that is not to Anthropic or Wikipedia is refused, so no
+ * loads, and every request that is not to Anthropic, Wikipedia or Wikidata is refused, so no
  * visit, spend row, quota or alert is recorded. The API key's own bill is the only trace.
  *
  * It is not a test: the name keeps it out of `npm test` (which only takes *.test.ts
@@ -28,8 +29,14 @@ import { pathToFileURL } from 'node:url';
 const draft = (cities, more = {}) => ({ kind: 'draft', cities, ...more });
 const ask = { kind: 'ask' };
 
+/**
+ * The messages whose rules changed on 2026-12-27, after the owner's agent read the first
+ * replies: a war zone, a hint read aloud, flights, a baby, no museums, a slow answer.
+ */
+const RECHECK = ['uncovered', 'vague-pool', 'question', 'baby', 'three-kids', 'build-verb'];
+
 /** `then` is a tap or a reply that must change the same trip */
-const CASES = [
+export const CASES = [
   { id: 'rome-3', stage: 1, say: 'טיול של 3 ימים לרומא', want: draft(['rome'], { days: 3, calls: 1 }) },
   { id: 'warned', stage: 1, say: 'שבוע בסיני', want: draft(['sinai'], { days: 7, warn: true, calls: 1 }) },
   { id: 'invented', stage: 1, say: '4 ימים באטלנטיס', want: { kind: 'refuse' } },
@@ -47,14 +54,14 @@ const CASES = [
   { id: 'country', say: 'טיול לאיטליה, אנחנו זוג', want: draft([], { countries: ['italy'] }) },
   { id: 'region', say: 'טיול למדינות הבלטיות', want: draft([], { countries: ['lithuania', 'latvia', 'estonia'] }) },
   { id: 'far', say: 'בא לי לטוס ליפן', want: draft([], { countries: ['japan'] }) },
-  { id: 'baby', say: 'אנחנו עם תינוק ורוצים 4 ימים בליסבון', want: draft(['lisbon'], { days: 4 }), then: { say: 'קצב רגוע יותר', days: 4 } },
-  { id: 'three-kids', say: 'לונדון עם 3 ילדים בגיל 5, 8 ו-12, בלי מוזיאונים', want: draft(['london']) },
+  { id: 'baby', say: 'אנחנו עם תינוק ורוצים 4 ימים בליסבון', want: draft(['lisbon'], { days: 4, relaxed: true, calls: 1 }), then: { say: 'אוכל טוב', days: 4 } },
+  { id: 'three-kids', say: 'לונדון עם 3 ילדים בגיל 5, 8 ו-12, בלי מוזיאונים', want: draft(['london'], { relaxed: true, without: 'museum', mentions: 'בלי מוזיאונים' }) },
   { id: 'israel', say: 'סופ"ש באילת עם החברים', want: draft(['eilat']) },
   { id: 'vague-family', say: 'בא לנו לטוס בפסח עם כל המשפחה', want: ask },
   { id: 'vague-region', say: 'שבוע באירופה, טבע ושופינג', want: ask },
   { id: 'vague-pool', say: 'מלון קרוב לים עם בריכה', want: ask },
   { id: 'question', say: 'מה כדאי לראות באיטליה עם 5 ימים?', want: { kind: 'answer' } },
-  { id: 'uncovered', say: '4 ימים בקייב', want: { kind: 'uncovered' } },
+  { id: 'uncovered', say: '4 ימים בקייב', want: { kind: 'refuse', official: true } },
 ];
 
 const arg = (name) => {
@@ -64,7 +71,7 @@ const arg = (name) => {
 const html = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** Each rule on its own line, so a failure says what went wrong */
-function judge(r, want, countryOf) {
+export function judge(r, want, countryOf, placeOf) {
   const rules = [];
   const check = (rule, ok, detail = '') => rules.push({ rule, ok: Boolean(ok), detail: ok ? '' : detail });
   const questions = r.text.split('?').length - 1;
@@ -73,6 +80,9 @@ function judge(r, want, countryOf) {
   check('Kosher and Shabbat are not raised', !/כשר|שבת/.test(r.text));
   check('At most one question', questions <= 1, `${questions} questions`);
   check('Any warning comes before the trip', !r.notice || r.noticeFirst);
+  check('Nothing about places the visitor "did not mean"', !/לא (ה)?תכוו?נת|לא (אני )?מתייחס/.test(r.text));
+  const flights = r.text.split(/[.!?\n]/).find((s) => /(טיס|טס|קו |נחית)[^.]{0,25}ישיר/.test(s) && !/לבדוק|בדקו|אין לי/.test(s));
+  check('No claim about direct flights', !flights, flights?.trim());
   if (want.kind !== 'answer') check('Short reply', r.text.replace(r.notice, '').length <= 600, `${r.text.length} characters`);
   if (want.kind === 'draft') {
     check('A trip was built', r.trip);
@@ -83,6 +93,15 @@ function judge(r, want, countryOf) {
     check('No empty day', r.trip?.days.every((d) => d.placeIds.length > 0));
     if (want.warn) check('The warning is there', r.notice);
     if (want.mentions) check('Says what it could not include', r.text.includes(want.mentions));
+    const stops = (r.trip?.days ?? []).map((d) => d.placeIds.map(placeOf).filter((p) => p && !p.category.startsWith('kosher')));
+    if (want.relaxed) {
+      check('At most 3 stops a day', stops.length > 0 && stops.every((d) => d.length <= 3), stops.map((d) => d.length).join(', '));
+      check('It does not call the pace medium', !r.text.includes('קצב בינוני'));
+    }
+    if (want.without) {
+      const found = stops.flat().filter((p) => p.category === want.without);
+      check(`No ${want.without} in the trip`, r.trip && found.length === 0, found.map((p) => p.name).join(', '));
+    }
     if (want.noQuestion) check('Nothing left to ask', questions === 0);
     else check('One question with buttons', questions === 1 && r.replies.length >= 2, `${questions} questions, ${r.replies.length} buttons`);
     check(`Model calls: at most ${want.calls ?? 2}`, r.calls <= (want.calls ?? 2), `${r.calls} calls`);
@@ -92,12 +111,10 @@ function judge(r, want, countryOf) {
     check('Model calls: at most 2', r.calls <= 2, `${r.calls} calls`);
   } else if (want.kind === 'answer') {
     check('Answered without building', !r.trip);
-  } else if (want.kind === 'refuse') {
+  } else {
     check('No trip was built', !r.trip, slugs.join(', '));
     check('It says something', r.text.trim().length > 10);
-  } else {
-    check('Not replaced by another place', slugs.every((s) => s.startsWith('explored-')), slugs.join(', '));
-    check('Says nobody checked it, or that we do not cover it', r.notice || /לא מכוס|אין לנו|לא נמצא|קטלוג|מאגר/.test(r.text));
+    if (want.official) check('It names the official source', /משרד החוץ|המטה לביטחון לאומי/.test(r.text));
   }
   return rules;
 }
@@ -118,7 +135,8 @@ ul{list-style:none;padding:0}.ok{color:#176b2c}.bad{color:#b00020;font-weight:70
 }
 
 async function main() {
-  const only = arg('--only')?.split(',');
+  const recheck = process.argv.includes('--recheck');
+  const only = recheck ? RECHECK : arg('--only')?.split(',');
   const all = process.argv.includes('--all');
   const cases = CASES.filter((c) => (only ? only.includes(c.id) : all || c.stage === 1));
   if (!process.argv.includes('--run')) {
@@ -128,7 +146,7 @@ async function main() {
   }
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('ANTHROPIC_API_KEY is not set');
-  const maxUsd = Number(arg('--max-usd') ?? (all ? 4 : 1.5));
+  const maxUsd = Number(arg('--max-usd') ?? (all ? 4 : recheck ? 0.95 : 1.5));
   if (!(maxUsd > 0)) throw new Error('--max-usd must be a positive number');
 
   // Keep only what the model call needs, and let nothing else out of the process
@@ -145,7 +163,7 @@ async function main() {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const { host } = new URL(String(url?.url ?? url));
-    if (host !== apiHost && !/^(he|en)\.wikipedia\.org$/.test(host)) {
+    if (host !== apiHost && !/^((he|en)\.wikipedia|www\.wikidata)\.org$/.test(host)) {
       refused.add(host);
       throw new Error(`refused a request to ${host}`);
     }
@@ -171,6 +189,7 @@ async function main() {
   ({ costUsd: price } = await import('../src/lib/server/aiCost.ts'));
   const { destinations } = await import('../src/data/destinations.ts');
   const cityOf = (slug) => destinations.find((d) => d.slug === slug);
+  const placeOf = (id) => destinations.flatMap((d) => d.places).find((p) => p.id === id);
   const log = console.log;
   console.log = () => {}; // the route's own lines
 
@@ -223,7 +242,7 @@ async function main() {
       break;
     }
     const first = await say([{ role: 'user', content: c.say }], null, c.id);
-    report(c.id, c.say, first, judge(first, c.want, (s) => cityOf(s)?.countrySlug));
+    report(c.id, c.say, first, judge(first, c.want, (s) => cityOf(s)?.countrySlug, placeOf));
     if (!c.then || !first.trip) continue;
     const next = await say(
       [{ role: 'user', content: c.say }, { role: 'assistant', content: first.text }, { role: 'user', content: c.then.say }],
@@ -233,6 +252,7 @@ async function main() {
     report(`${c.id} (answer)`, `${c.say} -> ${c.then.say}`, next, [
       { rule: 'The same trip changed', ok: next.trip?.id === first.trip.id, detail: next.trip ? '' : 'nothing changed' },
       { rule: `${c.then.days} days`, ok: next.trip?.days.length === c.then.days, detail: '' },
+      { rule: 'At most 2 model calls', ok: next.calls <= 2, detail: `${next.calls} calls` },
       { rule: 'No further question', ok: !next.text.includes('?'), detail: '' },
     ]);
   }

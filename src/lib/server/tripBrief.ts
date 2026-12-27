@@ -99,6 +99,25 @@ const INTERESTS =
   /אוכל|קולינר|מסעד|היסטור|מוזיאונ|מוזיאון|אמנות|תרבות|טבע|(?<![א-ת])[הו]?הרים|הליכ|חופים|חוף |שנורקל|שופינג|קניות|חיי לילה|(?<![א-ת])[הו]?ברים(?![א-ת])|מסיב|ספורט|אתגר|נופש|נופים|צילום|(?<![א-ת])[הו]?יין(?![א-ת])|קפה|אדריכל|ארמונ|כנסי|פסטיבל/;
 const PACE = /רגוע|נינוח|בנחת|לאט(?![א-ת])|שקט|אינטנסיב|עמוס|דחוס|צפוף|בלי הרבה הליכה|להספיק/;
 
+/** A baby, a toddler, or a child whose age is given as five or less */
+const SMALL_CHILD = /תינוק|פעוט|עגלת|(?:ילד|ילדה|ילדים|ילדות) קטנ|בגן(?![א-ת])|בן חודש|בת חודש|בני? (?:שנה|שנתיים)|בת (?:שנה|שנתיים)/;
+const AGES = /(?:בגיל(?:אי|אים)?|גיל|(?<![א-ת])ב(?:ן|ת|ני|נות))\s+(\d{1,2}(?:\s*(?:,|-|–|ו-?|עד)\s*\d{1,2})*)/g;
+
+export function mentionsSmallChildren(text: string): boolean {
+  const t = text ?? '';
+  if (SMALL_CHILD.test(t)) return true;
+  return [...t.matchAll(AGES)].some((m) => (m[1].match(/\d+/g) ?? []).some((n) => Number(n) <= 5));
+}
+
+/** Which pace this message asks for, if any. "Less busy" is a request for calm. */
+export function statedPace(text: string): 'relaxed' | 'packed' | null {
+  const t = text ?? '';
+  if (/רגוע|נינוח|בנחת|לאט(?![א-ת])|שקט|(?:פחות|לא) (?:עמוס|דחוס|צפוף|אינטנסיב)|בלי הרבה הליכה/.test(t)) {
+    return /(?:פחות|לא) רגוע/.test(t) ? 'packed' : 'relaxed';
+  }
+  return /אינטנסיב|עמוס|דחוס|צפוף|להספיק/.test(t) ? 'packed' : null;
+}
+
 export const statesParty = (text: string): boolean => PARTY.test(text ?? '');
 export const statesInterests = (text: string): boolean => INTERESTS.test(text ?? '');
 export const statesPace = (text: string): boolean => PACE.test(text ?? '');

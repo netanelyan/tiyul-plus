@@ -4,8 +4,11 @@ import { hePrefix, inHe } from '@/lib/hebrew';
 import { destinations } from '@/data/destinations';
 import { WORLD_COUNTRIES } from '@/data/worldCountries';
 import { nameForms, normalizeName, resolveMessage } from '@/lib/server/placeResolve';
+import type { Destination, Place, PlaceCategory } from '@/lib/types';
 import {
   conversationStates,
+  mentionsSmallChildren,
+  statedPace,
   statesInterests,
   statesPace,
   statesParty,
@@ -330,6 +333,89 @@ export function statedBrief(messages: Message[], trip: Trip | null): StatedBrief
   };
 }
 
+/* ------------------------------------------------------------------ *
+ * What the traveller said that the plan itself must obey
+ * ------------------------------------------------------------------ */
+
+type Told = { role: string; content: string };
+const userTexts = (messages: Told[]): string[] => messages.filter((m) => m.role === 'user').map((m) => m.content);
+
+/**
+ * Should the days be light? The last pace they asked for decides. When they asked for
+ * none, a baby or a small child does: a family with a stroller got the ordinary pace and
+ * had to ask for less.
+ */
+export function wantsRelaxed(messages: Told[], trip: Trip | null = null): boolean {
+  const said = userTexts(messages).map(statedPace).filter(Boolean).at(-1);
+  if (said) return said === 'relaxed';
+  if (trip?.preferences?.pace) return trip.preferences.pace === 'relaxed';
+  return userTexts(messages).some(mentionsSmallChildren);
+}
+
+/** Things people say no to that are a category of ours, and how to tell a place is one */
+const REFUSABLE: { said: string; category: PlaceCategory; label: string; name: RegExp }[] = [
+  { said: 'מוזיאו?נ', category: 'museum', label: 'מוזיאונים', name: /מוזיאון|museum/i },
+  { said: 'קניות|שופינג|קניונ', category: 'shopping', label: 'קניות', name: /קניון ה?קניות/ },
+];
+
+export function refusedKinds(messages: Told[]) {
+  return REFUSABLE.filter((r) =>
+    userTexts(messages).some((t) =>
+      new RegExp(`(?:בלי|ללא|לא רוצ(?:ה|ים|ות)|לא אוהב(?:ת|ים|ות)?|לא מעוניינ(?:ים|ת|ות)?|שונא(?:ת|ים|ות)?|(?<![א-ת])לא) (?:הרבה |שום |ל)?(?:${r.said})`).test(t),
+    ),
+  );
+}
+
+const isRefused = (p: Place, kinds: ReturnType<typeof refusedKinds>): boolean =>
+  kinds.some((k) => p.category === k.category || k.name.test(p.name));
+
+const RELAXED_STOPS = 3;
+
+/**
+ * The plan as the traveller asked for it, whatever the model scheduled: no place of a
+ * kind they refused, and no more than three stops on a relaxed day. Kosher places do not
+ * count towards the three. A day that lost a refused place gets another from the same
+ * city when it would be left with fewer than two.
+ */
+export function tidyDraft(trip: Trip, messages: Told[], explored: Destination[] = []): Trip {
+  const kinds = refusedKinds(messages);
+  const relaxed = wantsRelaxed(messages, trip);
+  if (kinds.length === 0 && !relaxed) return trip;
+  const cityOf = (slug: string) => citySlugsBySlug.get(slug) ?? explored.find((d) => d.slug === slug);
+  const used = new Set(trip.days.flatMap((d) => d.placeIds));
+  let changed = false;
+  const days = trip.days.map((day) => {
+    const places = cityOf(day.citySlug)?.places ?? [];
+    const find = (id: string) => places.find((p) => p.id === id);
+    let ids = day.placeIds.filter((id) => {
+      const p = find(id);
+      return !p || !isRefused(p, kinds);
+    });
+    if (ids.length < day.placeIds.length && ids.length < 2) {
+      const spare = places
+        .filter((p) => !used.has(p.id) && !isKosher(p.category) && !isRefused(p, kinds))
+        .sort((a, b) => Number(Boolean(b.mustSee)) - Number(Boolean(a.mustSee)));
+      for (const p of spare.slice(0, 2 - ids.length)) {
+        used.add(p.id);
+        ids = [...ids, p.id];
+      }
+    }
+    if (relaxed) {
+      const counted = () => ids.filter((id) => !isKosher(find(id)?.category ?? 'attraction'));
+      while (counted().length > RELAXED_STOPS) {
+        const list = counted();
+        // The last one that is not a must-see, or simply the last
+        const out = [...list].reverse().find((id) => !find(id)?.mustSee) ?? list[list.length - 1];
+        ids = ids.filter((id) => id !== out);
+      }
+    }
+    if (ids.length === day.placeIds.length && ids.every((id, i) => id === day.placeIds[i])) return day;
+    changed = true;
+    return { ...day, placeIds: ids };
+  });
+  return changed ? { ...trip, days } : trip;
+}
+
 const placeLabel = (named: NamedPlaces): string =>
   [
     ...named.cities.map((s) => `${citySlugsBySlug.get(s)?.name} (${s})`),
@@ -348,7 +434,7 @@ export function firstDraftBlock(messages: Message[], trip: Trip | null): string 
   if (isEmpty(named)) {
     const typos = possiblePlaces(last).map(
       (p) =>
-        `- "${p.typed}" may be a misspelling of ${p.label}. If a place is what they meant, build it now with create_trip_full${statesTripLength(last) ? '' : ` (${defaultTripDays(p.named)} days)`}, for a couple at a medium pace unless they said otherwise. If it is an ordinary word, ignore any name match for it.`,
+        `- "${p.typed}" may be a misspelling of ${p.label}. If a place is what they meant, build it now with create_trip_full${statesTripLength(last) ? '' : ` (${defaultTripDays(p.named)} days)`}, for a couple at ${wantsRelaxed(messages) ? 'a relaxed' : 'a medium'} pace unless they said otherwise. If it is an ordinary word, ignore any name match for it.`,
     );
     return [
       'FIRST DRAFT - computed by the server. There is no trip yet, and no destination from the catalog was recognised in the traveller\'s own words.',
@@ -360,7 +446,10 @@ export function firstDraftBlock(messages: Message[], trip: Trip | null): string 
   }
   if (!wantsDraft(messages)) return '';
   const stated = statedBrief(messages, trip);
-  const assumed = [stated.party ? '' : 'a couple', stated.pace ? '' : 'a medium pace (3-4 stops a day)'].filter(Boolean);
+  const relaxed = wantsRelaxed(messages, trip);
+  const pace = relaxed ? 'a relaxed pace, because of the small children' : 'a medium pace (3-4 stops a day)';
+  const assumed = [stated.party ? '' : 'a couple', stated.pace ? '' : pace].filter(Boolean);
+  const refused = refusedKinds(messages).map((k) => k.category);
   return [
     `FIRST DRAFT - computed by the server. There is no trip yet, and the traveller named ${placeLabel(named)}.`,
     '- Unless this message only asks for information, call create_trip_full NOW, in this response. Ask nothing first, and write no text with it.',
@@ -371,6 +460,8 @@ export function firstDraftBlock(messages: Message[], trip: Trip | null): string 
     assumed.length > 0
       ? `- Not stated, so plan for ${assumed.join(' and ')}. These are working assumptions: do not store them with set_preferences.`
       : '',
+    relaxed ? '- Relaxed means 2-3 stops a day, never more.' : '',
+    refused.length > 0 ? `- They refused a kind of place. Schedule nothing of category: ${refused.join(', ')}.` : '',
     '- What they did state about themselves: one set_preferences call in the SAME response, after create_trip_full.',
     '- The app writes the reply, the assumptions and one question with buttons. Do not call suggest_quick_replies.',
   ]
@@ -434,6 +525,10 @@ export const DRAFT_QUESTIONS = {
   pace: 'הקצב מתאים לכם?',
 } as const;
 
+/** "a, b and c" as Hebrew writes it: no comma before the last one */
+const listHe = (parts: string[]): string =>
+  parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${hePrefix('ו', parts[parts.length - 1])}` : (parts[0] ?? '');
+
 export interface DraftFollowUp {
   /** One sentence naming what was assumed. Empty when nothing was. */
   assumptions: string;
@@ -449,13 +544,13 @@ export interface DraftFollowUp {
  * changes the plan: how long, who, then taste. The buttons are only answers that
  * change something - "yes, a couple" would pay for a turn that does nothing.
  */
-export function draftFollowUp(stated: StatedBrief, days: number): DraftFollowUp | null {
+export function draftFollowUp(stated: StatedBrief, days: number, relaxed = false): DraftFollowUp | null {
   const parts = [
     stated.length ? '' : daysText(days),
     stated.party ? '' : 'זוג',
-    stated.pace ? '' : 'קצב בינוני',
+    stated.pace ? '' : relaxed ? 'קצב רגוע' : 'קצב בינוני',
   ].filter(Boolean);
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${hePrefix('ו', parts[parts.length - 1])}` : parts[0];
+  const list = parts.length > 0 ? listHe(parts) : '';
   const assumptions = list ? `בינתיים הלכתי על ${list}.` : '';
 
   if (!stated.length) {
@@ -473,7 +568,7 @@ export function draftFollowUp(stated: StatedBrief, days: number): DraftFollowUp 
     return {
       assumptions,
       question: DRAFT_QUESTIONS.interests,
-      replies: ['אוכל טוב', 'היסטוריה ואמנות', stated.pace ? 'טבע ונופים' : 'קצב רגוע יותר'],
+      replies: ['אוכל טוב', 'היסטוריה ואמנות', stated.pace || relaxed ? 'טבע ונופים' : 'קצב רגוע יותר'],
     };
   }
   if (!stated.pace) {
@@ -529,14 +624,18 @@ export function draftSummary(trip: Trip, messages: Message[], notIncluded: unkno
   const where =
     cities.length > 3
       ? `${cities.slice(0, 2).map((c) => inHe(c.name)).join(', ')} ועוד ${cities.length - 2} יעדים`
-      : cities.map((c, i) => (i > 0 && i === cities.length - 1 ? hePrefix('ו', inHe(c.name)) : inHe(c.name))).join(cities.length > 2 ? ', ' : ' ');
+      : listHe(cities.map((c) => inHe(c.name)));
   const typo = isEmpty(namedPlaces(last))
     ? possiblePlaces(last).find((p) => trip.citySlugs.includes(p.slug))
     : undefined;
   const missing = namesFromMessages(notIncluded, messages);
+  const placed = cities.flatMap((c) => c.places).filter((p) => stops.includes(p.id));
+  // Said only when it is true of every place in the trip
+  const without = refusedKinds(messages).filter((k) => !placed.some((p) => isRefused(p, [k])));
   return [
     typo ? `הבנתי שהתכוונתם ${hePrefix('ל', typo.label)}.` : '',
     `הנה טיוטה: ${daysText(trip.days.length)} ${where}, ${stops.length} עצירות.`,
+    without.length > 0 ? `בלי ${without.map((k) => k.label).join(' ובלי ')}, כמו שביקשתם.` : '',
     first && final && first !== final ? `פותחים עם ${first} ומסיימים עם ${final}.` : '',
     missing.length > 0 ? `ביקשתם גם ${missing.join(', ')}. את זה לא מצאתי במאגר שלנו, אז זה לא בטיול.` : '',
     trip.preferences?.kosher && cities.some((c) => c.places.some((p) => stops.includes(p.id) && isKosher(p.category)))
@@ -572,8 +671,41 @@ export function answersDraft(messages: Message[], trip: Trip | null): boolean {
 }
 
 export const DRAFT_ANSWER_INSTRUCTION =
-  'DRAFT ANSWER - the traveller is answering the question the app put under the first draft. Update the open trip in this one response; never start a second trip. ' +
+  'DRAFT ANSWER - the traveller is answering the question the app put under the first draft. Update the open trip; never start a second trip. ' +
+  'Make EVERY change in this one response, with parallel tool calls: there is normally no second round. ' +
   'More days: add_day and set_day_places for each new day. Fewer days: remove_day from the end - this answer is the confirmation. ' +
-  'Who is travelling, pace or interests: set_preferences, and set_day_places only for days that should really change. ' +
-  'Then one short sentence on what changed. No new question.';
+  'Who is travelling, pace or interests: set_preferences AND, in the same response, set_day_places for each day that should change because of it. ' +
+  'Write no text: the app writes the reply. No question.';
 
+/** The model stored the preference and touched no day: say so, and let it finish */
+export const DRAFT_ANSWER_UNFINISHED =
+  ' ההעדפה נשמרה, אבל הימים עצמם לא השתנו. אם משהו במסלול צריך להשתנות בגללה, שנה את כל הימים האלה עכשיו, בתשובה אחת עם set_day_places. אם לא, כתוב משפט אחד שמסביר שהמסלול מתאים כמו שהוא.';
+
+/**
+ * The reply to an answer, from the difference between the trip before and after. What
+ * changed is a fact the server holds, so no second model call is paid for to describe it.
+ */
+export function answerSummary(before: Trip, after: Trip): string {
+  const names = (ids: string[]) =>
+    ids.flatMap((id) => {
+      for (const s of after.citySlugs.concat(before.citySlugs)) {
+        const p = citySlugsBySlug.get(s)?.places.find((x) => x.id === id);
+        if (p) return [p.name];
+      }
+      return [];
+    });
+  const [had, has] = [before, after].map((t) => t.days.flatMap((d) => d.placeIds));
+  const added = names(has.filter((id) => !had.includes(id)));
+  const removed = names(had.filter((id) => !has.includes(id)));
+  const some = (list: string[]) =>
+    list.length > 3 ? `${list.slice(0, 2).join(', ')} ועוד ${list.length - 2}` : listHe(list);
+  return [
+    after.days.length !== before.days.length
+      ? `עדכנתי, עכשיו הטיול הוא ${daysText(after.days.length)}.`
+      : 'עדכנתי את הטיול לפי מה שכתבתם.',
+    added.length > 0 ? `נוספו: ${some(added)}.` : '',
+    removed.length > 0 ? `ירדו: ${some(removed)}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}

@@ -12,6 +12,7 @@ import { useCityData } from '@/lib/trip/cityData';
 import { dayDescription, dayPlaces } from '@/lib/trip/dayDescription';
 import { dayColor } from '@/lib/trip/dayColors';
 import { dayDate, formatHebrewDate, formatHebrewRange, todayISO } from '@/lib/trip/dates';
+import TravelNotices from '@/components/TravelNotices';
 import TripDates from '@/components/TripDates';
 import { encodeTripShare } from '@/lib/trip/share';
 import { travelModeFor } from '@/lib/trip/mapsExport';
@@ -966,17 +967,7 @@ export default function TripWorkspace({
     <>
     <div className="rise-in clears-chat-bar">
       {/* Before the plan, on every screen size and in print */}
-      {notices.length > 0 && (
-        <div
-          role="note"
-          aria-label="לפני שמזמינים"
-          className="mb-4 space-y-2 rounded-2xl bg-sunset/10 px-4 py-3 text-sm font-medium leading-relaxed text-night ring-1 ring-sunset/40"
-        >
-          {notices.map((n) => (
-            <p key={n}>{n}</p>
-          ))}
-        </div>
-      )}
+      <TravelNotices notices={notices} />
       {/* ---------- Trip header ---------- */}
       <div
         ref={tripTopRef}

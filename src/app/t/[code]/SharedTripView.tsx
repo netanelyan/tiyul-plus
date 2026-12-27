@@ -16,6 +16,7 @@ import { formatHebrewRange } from '@/lib/trip/dates';
 import type { SharedTrip } from '@/lib/trip/share';
 import { tripFromShared } from '@/lib/trip/share';
 import PlacesMap from '@/components/PlacesMap';
+import TravelNotices from '@/components/TravelNotices';
 import { ZoomablePhoto } from '@/components/PhotoLightbox';
 import Flag from '@/components/Flag';
 import { daysHe } from '@/lib/duration';
@@ -64,9 +65,12 @@ function useIsOwnShare(): boolean {
 export default function SharedTripView({
   shared,
   cityData,
+  notices,
 }: {
   shared: SharedTrip;
   cityData: Destination[];
+  /** Travel warnings for the cities of the trip, from the server */
+  notices: string[];
 }) {
   const trip = useTrip();
   const router = useRouter();
@@ -167,6 +171,7 @@ export default function SharedTripView({
     */
     <>
     <div className="rise-in clears-chat-bar">
+      <TravelNotices notices={notices} />
       {/* Header */}
       <div className="rounded-3xl bg-shell p-6 ring-1 ring-night/10 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { destinations } from '@/data/destinations';
+import { tripNotices } from '@/lib/server/travelNotice';
 import type { SharedTrip } from '@/lib/trip/share';
 import { decodeTripShare } from '@/lib/server/shareDecode';
 import { getSharedPayload } from '@/lib/trip/shareStore';
@@ -105,5 +106,5 @@ export default async function SharedTripPage({
   const citySlugs = [...new Set(shared.days.map((d) => d.citySlug))];
   const cityData = destinations.filter((d) => citySlugs.includes(d.slug));
 
-  return <SharedTripView shared={shared} cityData={cityData} />;
+  return <SharedTripView shared={shared} cityData={cityData} notices={tripNotices(citySlugs)} />;
 }

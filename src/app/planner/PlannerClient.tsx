@@ -12,6 +12,7 @@ import { fetchCities } from '@/lib/trip/cityData';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import ResumeTrips from '@/components/ResumeTrips';
 import Flag from '@/components/Flag';
+import TravelNotices from '@/components/TravelNotices';
 import TripWorkspace from '@/components/TripWorkspace';
 import CityCombobox from '@/components/CityCombobox';
 import { buildCityOptionsFromSummaries } from '@/lib/citySearch';
@@ -37,11 +38,14 @@ function writeTripParam(id: string | null) {
 export default function PlannerClient({
   summaries,
   shorterDays,
+  notices,
   initialSlug,
 }: {
   summaries: DestinationSummary[];
   /** Ready-made routes with fewer days when kosher is off, by destination */
   shorterDays: Record<string, number>;
+  /** Travel warnings by destination, shown as soon as one is chosen */
+  notices: Record<string, string>;
   initialSlug: string;
 }) {
   const trip = useTrip();
@@ -98,6 +102,7 @@ export default function PlannerClient({
       <Onboarding
         summaries={summaries}
         shorterDays={shorterDays}
+        notices={notices}
         initialSlug={initialSlug}
         onDone={(ack) => {
           setAiAck(ack ?? null);
@@ -143,6 +148,7 @@ type Party = 'couple' | 'family' | 'friends' | 'solo';
 function Onboarding({
   summaries,
   shorterDays,
+  notices,
   initialSlug,
   onDone,
   onCancel,
@@ -150,6 +156,8 @@ function Onboarding({
   summaries: DestinationSummary[];
   /** Ready-made routes with fewer days when kosher is off, by destination */
   shorterDays: Record<string, number>;
+  /** Travel warnings by destination, shown as soon as one is chosen */
+  notices: Record<string, string>;
   initialSlug: string;
   onDone: (ack?: string | null) => void;
   onCancel?: () => void;
@@ -258,6 +266,11 @@ function Onboarding({
               onToggle={toggleCity}
             />
           </div>
+          <TravelNotices
+            live
+            className="mt-3"
+            notices={[...new Set(prefs.citySlugs.flatMap((s) => notices[s] ?? []))]}
+          />
           {prefs.citySlugs.length > 1 && (
             <div className="mt-2 text-xs font-medium text-night/65">
               טיול רב-עירוני: {prefs.citySlugs.length} ערים, הימים יתחלקו ביניהן

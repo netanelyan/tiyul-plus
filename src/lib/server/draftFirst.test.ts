@@ -17,9 +17,15 @@ import { isAbout } from '@/lib/explore/resolver';
 import { CHIP_POOL } from '@/lib/promptChips';
 import type { Trip } from '@/lib/trip/types';
 import { resetLimitsForTest } from './limits';
-import { isBarred, travelNotice } from './travelNotice';
+import official from '@/data/travelWarnings.json' with { type: 'json' };
+import { GuardedTextStream, violationOf } from '@/lib/priceGuard';
+import { mentionsSmallChildren, statedPace } from './tripBrief';
+import { resolveMessage } from './placeResolve';
+import { MAX_WARNING_AGE_DAYS, exploreRefusal, isLevel4, isoOfFlag, travelNotice, warningsAreStale } from './travelNotice';
 import {
   DRAFT_QUESTIONS,
+  tidyDraft,
+  wantsRelaxed,
   answersDraft,
   asksForTrip,
   asksOnly,
@@ -106,7 +112,7 @@ interface Turn {
 }
 type Msg = { role: 'user' | 'assistant'; content: string };
 
-async function chat(messages: Msg[], extra: { trip?: Trip; kosher?: boolean; freeChat?: boolean } = {}): Promise<Turn> {
+async function chat(messages: Msg[], extra: { trip?: Trip; kosher?: boolean; freeChat?: boolean; explored?: unknown[] } = {}): Promise<Turn> {
   const res = await POST(
     new Request('http://localhost/api/chat', {
       method: 'POST',
@@ -247,26 +253,26 @@ test('a real region is built from the countries we cover in it', async () => {
 
 /* ---------- Places outside the catalog ---------- */
 
-const page = (title: string, extract: string, id = 1) => ({
-  [id]: { pageid: id, title, extract, length: 900, coordinates: [{ lat: 50, lon: 30 }] },
+const page = (title: string, extract: string, id = 1, country = 'IE') => ({
+  [id]: { pageid: id, title, extract, length: 900, coordinates: [{ lat: 50, lon: 30, country }] },
 });
 const explore = (query: string): Block => ({ tool: 'explore_destination', input: { query } });
 
 test('an explored place: the visitor reads that nobody checked it before the trip appears', async () => {
   wiki = {
-    'קייב': page('קייב', 'קייב היא בירת אוקראינה והעיר הגדולה בה.'),
-    nearby: page('קתדרלת סופיה', 'קתדרלה מהמאה האחת עשרה במרכז העיר, אתר מורשת עולמית.', 77),
+    'גולוויי': page('גולוויי', 'גולוויי היא עיר נמל במערב אירלנד.'),
+    nearby: page('קתדרלת גולוויי', 'קתדרלה גדולה על גדת הנהר במרכז העיר, מהמאה העשרים.', 77),
   };
   const days = [{ citySlug: 'explored-city-1', placeIds: ['xp-77'] }];
   script = [
-    [explore('קייב')],
-    [{ tool: 'create_trip_full', input: { name: 'קייב', dayPlans: days } }],
+    [explore('גולוויי')],
+    [{ tool: 'create_trip_full', input: { name: 'גולוויי', dayPlans: days } }],
     [{ text: 'בניתי יום אחד.' }],
   ];
-  const turn = await chat([user('יום בקייב')]);
+  const turn = await chat([user('יום בגולוויי')]);
   assert.equal(turn.trip?.days.length, 1);
   assert.ok(turn.order.indexOf('text') < turn.order.indexOf('trip'));
-  assert.match(turn.text, /^חשוב לפני הכול\. קייב לא נמצא במאגר שלנו/);
+  assert.match(turn.text, /^חשוב לפני הכול\. גולוויי לא נמצא במאגר שלנו/);
 });
 
 test('an article that only mentions the name is not the place', async () => {
@@ -281,11 +287,135 @@ test('an article that only mentions the name is not the place', async () => {
 });
 
 test('a country Israelis may not enter is never explored into a trip', async () => {
-  wiki = { 'ביירות': page('ביירות', 'ביירות היא בירת לבנון.'), nearby: page('הקורניש', 'טיילת ארוכה לאורך הים בעיר.', 77) };
-  script = [[explore('ביירות')], [{ text: 'לפי החוק צריך היתר מיוחד. לאן עוד?' }]];
+  wiki = { 'ביירות': page('ביירות', 'ביירות היא בירת לבנון.', 1, 'LB'), nearby: page('הקורניש', 'טיילת ארוכה לאורך הים, מהמקומות המוכרים ביותר בעיר.', 77) };
+  script = [[explore('ביירות')]];
   const turn = await chat([user('4 ימים בביירות')]);
   assert.ok(!turn.order.includes('explored') && turn.trip === null);
-  assert.equal(isBarred({ name: 'מטולה', summary: 'מושבה בצפון ישראל, על גבול לבנון.' }), false);
+  assert.match(turn.text, /היתר מיוחד.*לאן עוד/);
+});
+
+const at = (name: string, summary: string, countryCodes: string[] = [], center = { lat: 50, lng: 30 }) => ({
+  name,
+  summary,
+  countryCodes,
+  center,
+});
+const freshDay = new Date(Date.parse(official.checked) + 86_400_000);
+
+test('Kyiv: no trip, the reason in one call, and nothing the model wrote about it', async () => {
+  wiki = { 'קייב': page('קייב', 'קייב היא עיר על נהר הדנייפר.', 1, 'UA'), nearby: page('סופיה', 'קתדרלה עתיקה מהמאה האחת עשרה במרכז העיר, אתר מורשת.', 77) };
+  script = [[explore('קייב')]];
+  const turn = await chat([user('4 ימים בקייב')]);
+  assert.equal(sent.length, 1);
+  assert.ok(!turn.order.includes('explored') && !turn.order.includes('trip'));
+  assert.match(turn.text, /משרד החוץ.*המלחמה באוקראינה.*נבדק ב-/);
+  assert.equal(turn.text.split('?').length - 1, 1);
+});
+
+test('a place the browser stored earlier is checked again before a new trip uses it', async () => {
+  const stored = {
+    slug: 'explored-kyiv', name: 'קייב', center: { lat: 50.4, lng: 30.5 }, summary: 'קייב היא בירת אוקראינה.',
+    places: [{ id: 'xp-1', name: 'כיכר', lat: 50.4, lng: 30.5, category: 'attraction' }],
+  };
+  script = [
+    [{ tool: 'create_trip_full', input: { name: 'קייב', dayPlans: [{ citySlug: 'explored-kyiv', placeIds: ['xp-1'] }] } }],
+    [{ text: 'לא אבנה לשם.' }],
+  ];
+  const turn = await chat([user('יום בקייב')], { explored: [stored] });
+  assert.equal(turn.trip, null);
+});
+
+test('which places may be explored follows the official lists', () => {
+  const refused = (d: Parameters<typeof exploreRefusal>[0]) => exploreRefusal(d, freshDay) !== null;
+  for (const c of ['EG', 'JO', 'TR', 'MY', 'OM', 'UA', 'RU', 'LB', 'IR', 'MM', 'MV', 'SA', 'NG']) assert.ok(refused(at('עיר', '', [c])), c);
+  for (const c of ['IE', 'GR', 'IL', 'AZ', 'KE']) assert.ok(!refused(at('עיר', '', [c])), c);
+  assert.ok(!refused(at('רודוס', 'אי יווני מול חופי טורקיה.', ['GR'])), 'near Turkey is not in Turkey');
+  assert.ok(refused(at('סרינגר', '', ['IN'], { lat: 34.08, lng: 74.8 })));
+  assert.ok(!refused(at('גואה', '', ['IN'], { lat: 15.5, lng: 73.8 })));
+  assert.ok(refused(at('קייב', 'קייב היא בירת אוקראינה.')), 'no code, but the text says it');
+  assert.ok(!refused(at('מטולה', 'מושבה בצפון ישראל, על גבול לבנון.')));
+  assert.match(exploreRefusal(at('עיר', 'עיר קטנה.'), freshDay)!, /לא הצלחתי לבדוק/);
+});
+
+test('an old copy of the warnings explores nothing, and says why', () => {
+  const old = new Date(Date.parse(official.checked) + (MAX_WARNING_AGE_DAYS + 1) * 86_400_000);
+  assert.equal(warningsAreStale(freshDay), false);
+  assert.equal(warningsAreStale(old), true);
+  assert.match(exploreRefusal(at('גולוויי', '', ['IE']), old)!, /אין לי כרגע מידע עדכני על אזהרות מסע/);
+});
+
+test('every catalog destination under level 4 carries the level, the source and the date', () => {
+  for (const d of destinations) assert.match(isoOfFlag(d.flag), /^[A-Z]{2}$/, d.slug);
+  const severe = destinations.filter((d) => isLevel4(isoOfFlag(d.flag), d.center));
+  assert.ok(severe.some((d) => d.slug === 'sinai') && severe.some((d) => d.slug === 'petra'));
+  for (const d of severe) assert.match(travelNotice(d.slug)!, /המטה לביטחון לאומי.*רמה (4|3\/4).*נבדק ב-\d+\.\d+\.\d+/, d.slug);
+});
+
+/* ---------- Hints, flights ---------- */
+
+test('ordinary words are not misspelled cities, and real typos still are', () => {
+  for (const t of ['מלון קרוב לים עם בריכה', 'משהו רגוע, מסיבות וקניות, בלי הרבה הליכה', 'איפה כדאי לישון', 'מדריך צלילה', 'שינה טובה ומורשת']) {
+    assert.deepEqual(resolveMessage(t), [], t);
+  }
+  for (const [t, label] of [['ברצלונא', 'ברצלונה'], ['פרג', 'פראג'], ['קראקוב', 'קרקוב'], ['אתונא', 'אתונה']]) {
+    assert.equal(resolveMessage(t)[0]?.options[0].label, label);
+  }
+});
+
+test('a hint the model repeats never reaches the visitor', () => {
+  const s = new GuardedTextStream({ hintNames: ['קרקוב', 'ריגה'] });
+  const out = s.push('חיפשתם מלון, ולא התכוונתם לקרקוב או לריגה, אז אני לא מתייחס. לאן טסים?') + s.end();
+  assert.equal(out.trim(), 'לאן טסים?');
+  assert.equal(violationOf('קרקוב יפה בחורף.', { hintNames: ['קרקוב'] }), null);
+});
+
+test('direct flights are not claimed either way; advice to check stays', async () => {
+  for (const t of ['טסים ישירות לוונציה או לרומא, ובפירנצה אין נחיתה ישירה.', 'יש טיסות ישירות מתל אביב לרומא.', 'אין קו ישיר לפירנצה.', 'There is a direct flight.']) {
+    assert.equal(violationOf(t), 'direct-flight', t);
+  }
+  for (const t of ['כדאי לבדוק אם יש טיסה ישירה.', 'הרכבת ישירה למרכז.', 'אין לי מידע עדכני על טיסות ישירות, אז כדאי לבדוק אצל חברות התעופה.']) {
+    assert.equal(violationOf(t), null, t);
+  }
+  script = [[{ text: 'רומא ופירנצה.' }]];
+  await chat([user('מה כדאי לראות באיטליה עם 5 ימים?')]);
+  assert.doesNotMatch(sent[0].system.map((b) => b.text).join('\n'), /"flights":/);
+});
+
+/* ---------- What they said holds in the plan ---------- */
+
+const long = (slug: string, days: number, each: number): Block => {
+  const places = destinations.find((d) => d.slug === slug)!.places.filter((p) => !p.category.startsWith('kosher'));
+  return {
+    tool: 'create_trip_full',
+    input: { name: 'טיול', dayPlans: Array.from({ length: days }, (_, i) => ({ citySlug: slug, placeIds: places.slice(i * each, (i + 1) * each).map((p) => p.id) })) },
+  };
+};
+
+test('a baby or a small child: relaxed days from the first draft, and it says so', async () => {
+  script = [[long('lisbon', 3, 4)]];
+  const turn = await chat([user('אנחנו עם תינוק ורוצים 3 ימים בליסבון')]);
+  assert.match(contextOf(sent[0]), /relaxed pace, because of the small children[\s\S]*2-3 stops a day/);
+  assert.ok(turn.trip!.days.every((d) => d.placeIds.length <= 3));
+  assert.match(turn.text, /בינתיים הלכתי על קצב רגוע\./);
+  assert.ok(!turn.replies.includes('קצב רגוע יותר'));
+  for (const t of ['עם תינוקת', 'ילד בן 3', '3 ילדים בגיל 5, 8 ו-12', 'שני ילדים קטנים', 'בת שנה']) assert.ok(mentionsSmallChildren(t), t);
+  for (const t of ['בן 30', 'ילדים בגיל 9 ו-12', 'בן זוג', '3 ימים ברומא', 'משפחה עם ילדים']) assert.ok(!mentionsSmallChildren(t), t);
+  assert.equal(wantsRelaxed([user('עם תינוק'), user('דווקא עמוס')]), false, 'their own word wins');
+  assert.equal(statedPace('פחות עמוס'), 'relaxed');
+});
+
+test('"no museums": none is in the trip even if the model put one there, and the reply confirms it', async () => {
+  const london = destinations.find((d) => d.slug === 'london')!;
+  const museums = london.places.filter((p) => p.category === 'museum').map((p) => p.id);
+  const other = london.places.filter((p) => p.category === 'nature' || p.category === 'historic').map((p) => p.id);
+  assert.ok(museums.length >= 2);
+  script = [[{ tool: 'create_trip_full', input: { name: 'לונדון', dayPlans: [{ citySlug: 'london', placeIds: museums.slice(0, 2) }, { citySlug: 'london', placeIds: [other[0], other[1]] }] } }]];
+  const turn = await chat([user('יומיים בלונדון עם 3 ילדים בגיל 5, 8 ו-12, בלי מוזיאונים')]);
+  const got = turn.trip!.days.flatMap((d) => d.placeIds);
+  assert.ok(got.every((id) => !museums.includes(id)));
+  assert.ok(turn.trip!.days.every((d) => d.placeIds.length >= 2), 'a day that lost places got others');
+  assert.match(turn.text, /בלי מוזיאונים, כמו שביקשתם/);
+  assert.equal(tidyDraft(turn.trip!, [user('אוהבים מוזיאונים')]), turn.trip, 'nothing refused, nothing touched');
 });
 
 /* ---------- Kosher, warnings, questions ---------- */
@@ -321,13 +451,13 @@ test('a warning reaches the visitor before the trip, whatever the model writes',
   const turn = await chat([user('4 ימים בסיני')]);
   assert.equal(sent.length, 1);
   assert.ok(turn.order.indexOf('text') < turn.order.indexOf('trip'));
-  assert.match(turn.text, /^חשוב לפני הכול\. מצרים:.*אזהרה חמורה/);
+  assert.match(turn.text, /^חשוב לפני הכול\. מצרים:.*ברמה 4, הרמה הגבוהה ביותר/);
   assert.ok(!turn.text.includes('מחכה לכם'));
   // The same when a city with a warning joins an existing trip
   script = [[{ tool: 'add_day', input: { citySlug: 'petra' } }], [{ text: 'הוספתי.' }]];
   const added = await chat([user('תוסיף יום בפטרה')], { trip: draft });
   assert.ok(added.order.indexOf('text') < added.order.indexOf('trip'));
-  assert.match(added.text, /ירדן: לפני שמזמינים/);
+  assert.match(added.text, /ירדן:.*ברמה 4/);
   // "Add a day in Petra" takes the light route; this wording takes the ordinary one
   script = [[{ tool: 'add_day', input: { citySlug: 'petra' } }], [{ text: 'הוספתי.' }]];
   const heavy = await chat([user('אשמח שנצרף גם את פטרה למסלול, מה דעתך?')], { trip: draft });
@@ -382,12 +512,32 @@ const afterDraft = (answer: string): Msg[] => [
 ];
 
 test('the answer updates the open trip, even if the model rebuilds it', async () => {
-  script = [[build('rome', 5)], [{ text: 'הוספתי יומיים.' }]];
+  script = [[build('rome', 5)]];
   const turn = await chat(afterDraft('5 ימים'), { trip: draft });
   assert.match(contextOf(sent[0]) + JSON.stringify(sent[0].messages), /DRAFT ANSWER/);
   assert.equal(turn.trip?.id, 'draft-1');
   assert.equal(turn.trip?.days.length, 5);
-  assert.equal(turn.text, 'הוספתי יומיים.', 'one question per draft - the answer does not bring another');
+  assert.equal(sent.length, 1, 'the answer is one call');
+  assert.match(turn.text, /^עדכנתי, עכשיו הטיול הוא 5 ימים\. נוספו: /);
+  assert.ok(!turn.text.includes('?'), 'one question per draft - the answer does not bring another');
+  assert.deepEqual(turn.replies, []);
+});
+
+test('an answer that only stored a preference gets one more round to change the days', async () => {
+  const prefs: Block = { tool: 'set_preferences', input: { party: 'family' } };
+  const places = destinations.find((d) => d.slug === 'rome')!.places.filter((p) => !p.category.startsWith('kosher'));
+  const messages = [user('3 ימים ברומא'), { role: 'assistant' as const, content: `בניתי. ${DRAFT_QUESTIONS.party}` }, user('משפחה עם ילדים')];
+  script = [[prefs], [{ tool: 'set_day_places', input: { dayNumber: 1, placeIds: [places[8].id, places[9].id] } }]];
+  const turn = await chat(messages, { trip: draft });
+  assert.match(String(toolResults(sent[1])[0].content), /הימים עצמם לא השתנו/);
+  assert.equal(sent.length, 2);
+  assert.match(turn.text, /^עדכנתי את הטיול לפי מה שכתבתם\./);
+  // Both together, as it is asked to: one call
+  sent = [];
+  script = [[prefs, { tool: 'set_day_places', input: { dayNumber: 1, placeIds: [places[8].id] } }]];
+  const once = await chat(messages, { trip: draft });
+  assert.equal(sent.length, 1);
+  assert.equal(once.trip?.preferences?.party, 'family');
 });
 
 test('every button we offer is recognised as an answer', () => {
@@ -451,7 +601,6 @@ test('what people type is read as the right place, and ordinary words as none', 
 
 test('a misspelling is offered to the model as a possibility, never as an order', () => {
   assert.match(firstDraftBlock([user('ברצלונא 3 ימים')], null), /may be a misspelling of ברצלונה/);
-  assert.match(firstDraftBlock([user('בריחה מהחום')], null), /ordinary word, ignore/);
 });
 
 test('the default length fits the destination', () => {
