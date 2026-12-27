@@ -120,6 +120,13 @@ export const BACKUP_TABLES: BackupTable[] = [
     order: 'created_at',
   },
   {
+    table: 'trip_group_old_codes',
+    pk: ['code'],
+    keep: 'content',
+    why: 'Replaced invite links. Friends who joined through one still open the trip with it.',
+    order: 'retired_at',
+  },
+  {
     table: 'trip_group_members',
     pk: ['owner_id', 'trip_id', 'member_id'],
     keep: 'content',

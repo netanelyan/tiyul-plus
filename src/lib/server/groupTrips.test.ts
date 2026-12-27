@@ -111,7 +111,7 @@ const load = () => import('./groupTrips.ts?' + Math.random().toString(36).slice(
 
 test('הזמנה → הצטרפות → צפייה: החבר רואה snapshot אמיתי מהקטלוג', async () => {
   const g = await load();
-  const invite = await g.createInvite(OWNER, 'trip-1');
+  const invite = (await g.createInvite(OWNER, 'trip-1'))?.invite;
   assert.ok(invite);
   assert.match(invite.code, /^gr[a-z2-9]{8,12}$/);
 
@@ -128,7 +128,7 @@ test('הזמנה → הצטרפות → צפייה: החבר רואה snapshot �
 
 test('קוד שפג - expired; מי שלא הצטרף אינו member', async () => {
   const g = await load();
-  const invite = await g.createInvite(OWNER, 'trip-1');
+  const invite = (await g.createInvite(OWNER, 'trip-1'))?.invite;
   assert.ok(invite);
   invites[0].expires_at = new Date(Date.now() - 1000).toISOString();
   assert.equal(await g.joinGroup(invite.code, MEMBER), 'expired');
@@ -137,7 +137,7 @@ test('קוד שפג - expired; מי שלא הצטרף אינו member', async ()
 
 test('הצבעה רק על עצירה שקיימת בטיול; סיכום נכון; לחיצה חוזרת מסירה', async () => {
   const g = await load();
-  const invite = (await g.createInvite(OWNER, 'trip-1'))!;
+  const { invite } = (await g.createInvite(OWNER, 'trip-1'))!;
   await g.joinGroup(invite.code, MEMBER);
   const asMember = (await g.isMember(invite.code, MEMBER))!;
 
@@ -156,7 +156,7 @@ test('הצבעה רק על עצירה שקיימת בטיול; סיכום נכו
 
 test('המארגן עצמו רשאי תמיד (isMember) בלי להצטרף', async () => {
   const g = await load();
-  const invite = (await g.createInvite(OWNER, 'trip-1'))!;
+  const { invite } = (await g.createInvite(OWNER, 'trip-1'))!;
   assert.ok(await g.isMember(invite.code, OWNER));
   assert.equal(await g.joinGroup(invite.code, OWNER), 'already');
 });

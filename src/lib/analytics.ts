@@ -380,13 +380,23 @@ export function analyticsActive(): boolean {
   return !suppressed();
 }
 
+/**
+ * An invite code opens the trip's outline to whoever holds it, so it stays out
+ * of the address we report. One path for every invite is also the useful report.
+ */
+export const redactInvite = (address: string): string =>
+  address.replace(/(\/join\/)[^/?#]+/, '$1[code]');
+
 /** A manual page_view. The loader disables the automatic one - see Analytics.tsx. */
 export function pageview(path: string): void {
   const id = gaId();
   if (!id || !analyticsActive()) return;
+  const location = redactInvite(window.location.href);
+  // Events after this one would otherwise carry the raw address by default.
+  push('set', { page_location: location });
   push('event', 'page_view', {
-    page_path: path,
-    page_location: window.location.href,
+    page_path: redactInvite(path),
+    page_location: location,
     page_title: document.title,
     send_to: id,
   });

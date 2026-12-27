@@ -50,6 +50,16 @@ export interface GroupRsvp {
   author: string;
 }
 
+/** The invite link as the organizer's panel needs it. Only ever sent to the organizer. */
+export interface InviteStatus {
+  code: string;
+  expiresAt: string;
+  /** 'ending' = a week or less is left */
+  state: 'active' | 'ending' | 'expired';
+  /** The code is an old, weaker one: extending gives the trip a new link */
+  extendReplaces: boolean;
+}
+
 export interface GroupPayload {
   trip?: EnrichedSnapshot;
   votes: VoteTally[];
@@ -60,7 +70,11 @@ export interface GroupPayload {
   rsvp: GroupRsvp[];
   memberIds: string[];
   members?: number;
-  code?: string;
+  invite?: InviteStatus;
+  /** On the reply to 'invite': false when the trip already had a link */
+  created?: boolean;
+  /** On the reply to 'extend': the link changed and has to be sent again */
+  replaced?: boolean;
   isOwner?: boolean;
 }
 
@@ -118,7 +132,10 @@ export function useGroup(target: { code?: string; tripId?: string }, enabled: bo
    * merged by the caller that owns them.
    */
   const send = useCallback(
-    async (action: string, extra: GroupAction = {}): Promise<{ ok: boolean; error?: string }> => {
+    async (
+      action: string,
+      extra: GroupAction = {},
+    ): Promise<{ ok: boolean; error?: string; created?: boolean; replaced?: boolean }> => {
       setBusy(true);
       try {
         const res = await fetch('/api/group', {
@@ -135,7 +152,7 @@ export function useGroup(target: { code?: string; tripId?: string }, enabled: bo
           | null;
         if (json?.ok) {
           setData((cur) => ({ ...cur, ...json }));
-          return { ok: true };
+          return { ok: true, created: json.created, replaced: json.replaced };
         }
         return { ok: false, error: json?.error ?? 'failed' };
       } catch {

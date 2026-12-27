@@ -4,8 +4,10 @@ import { checkLimit } from '@/lib/server/limits';
 import {
   castVote,
   createInvite,
+  extendInvite,
   groupTripSnapshot,
   inviteForTrip,
+  inviteStatus,
   isMember,
   joinGroup,
   memberCount,
@@ -38,7 +40,9 @@ import { notifyOrganiser } from '@/lib/server/groupNotify';
  * they are the distribution channel, and charging them would throttle it.
  *
  * - POST action='invite'   (organizer, premium): an invite link for the trip.
+ * - POST action='extend'   (organizer): a fresh 30 days for the invite link.
  * - POST action='join'     (any signed-in user, with code): joining.
+ * - GET  /preview?code=    (anyone with the code): a short outline - its own route.
  * - GET  ?code=            (member/organizer): the live trip + everything on it.
  * - GET  ?tripId=          (organizer): the same, for their own trip screen.
  * - POST action='vote'     (member): a vote of 1 / -1 / 0 (removal).
@@ -79,6 +83,8 @@ export async function GET(request: Request) {
   const caller = await resolveCaller(request);
   if (!caller.userId) return NextResponse.json({ error: 'auth-required' }, { status: 401 });
   const userId: string = caller.userId;
+  const burst = checkLimit('group-read', caller.id, 240, 10 * 60_000);
+  if (!burst.ok) return NextResponse.json({ error: 'rate-limited' }, { status: 429 });
   const url = new URL(request.url);
   const code = url.searchParams.get('code')?.slice(0, 20);
   const tripId = url.searchParams.get('tripId')?.slice(0, 100);
@@ -105,9 +111,15 @@ export async function GET(request: Request) {
     const members = await memberCount(caller.userId, tripId);
     if (!invite) return NextResponse.json({ members, votes });
     const planning = await planningPayload(invite, userId);
-    // The code goes back so the organizer panel can show the existing link after a
+    // The link's state goes back so the organizer panel can show the existing link after a
     // reload instead of minting a second invite for the same trip.
-    return NextResponse.json({ members, votes, code: invite.code, isOwner: true, ...planning });
+    return NextResponse.json({
+      members,
+      votes,
+      invite: inviteStatus(invite),
+      isOwner: true,
+      ...planning,
+    });
   }
 
   return NextResponse.json({ error: 'bad-request' }, { status: 400 });
@@ -142,9 +154,13 @@ export async function POST(request: Request) {
     */
     const tripId = str(body.tripId, 100).trim();
     if (!tripId) return NextResponse.json({ error: 'bad-request' }, { status: 400 });
-    const invite = await createInvite(caller.userId, tripId);
-    if (!invite) return NextResponse.json({ error: 'trip-not-found' }, { status: 404 });
-    return NextResponse.json({ code: invite.code, expiresAt: invite.expires_at });
+    const result = await createInvite(caller.userId, tripId);
+    if (!result) return NextResponse.json({ error: 'trip-not-found' }, { status: 404 });
+    return NextResponse.json({
+      ok: true,
+      created: result.created,
+      invite: inviteStatus(result.invite),
+    });
   }
 
   const code = str(body.code, 20);
@@ -152,7 +168,10 @@ export async function POST(request: Request) {
   if (action === 'join') {
     if (!code) return NextResponse.json({ error: 'bad-request' }, { status: 400 });
     const result = await joinGroup(code, caller.userId);
-    if (result === 'joined' || result === 'already') return NextResponse.json({ ok: true });
+    // `joined` is true only the first time, so the page can count a real join once
+    if (result === 'joined' || result === 'already') {
+      return NextResponse.json({ ok: true, joined: result === 'joined' });
+    }
     return NextResponse.json({ error: result }, { status: result === 'not-found' ? 404 : 409 });
   }
 
@@ -165,6 +184,22 @@ export async function POST(request: Request) {
       ? await inviteForTrip(userId, tripId)
       : null;
   if (!invite) return NextResponse.json({ error: 'not-member' }, { status: 404 });
+
+  if (action === 'extend') {
+    if (userId !== invite.owner_id) return NextResponse.json({ error: 'not-allowed' }, { status: 403 });
+    const limit = checkLimit('group-extend', caller.id, 10, 60 * 60_000);
+    if (!limit.ok) return NextResponse.json({ error: 'rate-limited' }, { status: 429 });
+    const result = await extendInvite(invite, userId);
+    if (!result.ok) {
+      const status = { 'trip-not-found': 404, 'not-allowed': 403, failed: 503 }[result.error];
+      return NextResponse.json({ error: result.error }, { status });
+    }
+    return NextResponse.json({
+      ok: true,
+      replaced: result.replaced,
+      invite: inviteStatus(result.invite),
+    });
+  }
 
   const done = async (extra: Record<string, unknown> = {}) =>
     NextResponse.json({

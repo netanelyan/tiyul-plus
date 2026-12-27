@@ -78,6 +78,7 @@ with expected(file, kind, obj) as (
     ('supabase-group-trips.sql','table', 'public.trip_group_invites'),
     ('supabase-group-trips.sql','table', 'public.trip_group_members'),
     ('supabase-group-trips.sql','table', 'public.trip_group_votes'),
+    ('supabase-group-old-codes.sql','table', 'public.trip_group_old_codes'),
 
     -- supabase-newsletter.sql (mailing list signups)
     ('supabase-newsletter.sql','table',  'public.newsletter_signups'),

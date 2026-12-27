@@ -8,6 +8,7 @@ import BuiltWithTiyul from '@/components/BuiltWithTiyul';
 import { authHeader } from '@/lib/auth/client';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import JoinSkeleton from './JoinSkeleton';
+import { InvitePreviewView, InviteProblemView } from './InvitePreviewView';
 import { ZoomablePhoto } from '@/components/PhotoLightbox';
 import GroupComments from '@/components/group/GroupComments';
 import GroupDates from '@/components/group/GroupDates';
@@ -18,6 +19,7 @@ import type { EnrichedSnapshot, EnrichedStop } from '@/lib/server/tripSnapshot';
 import type { VoteTally } from '@/lib/server/groupTrips';
 import { applyVote, nextVote } from '@/lib/trip/voteTally';
 import { commentsFor, type GroupPayload } from '@/lib/trip/groupClient';
+import type { InvitePreview, InviteProblem } from '@/lib/trip/invitePreview';
 import type { Place } from '@/lib/types';
 
 /** The shape PlaceThumb needs, from a snapshot stop (photo/category resolved on the server). */
@@ -45,6 +47,13 @@ const EMPTY_PLANNING: Planning = {
   memberIds: [],
 };
 
+/** A route's error code as one of the screens we can show; anything unknown is 'failed'. */
+function asProblem(error: unknown): InviteProblem {
+  return error === 'not-found' || error === 'expired' || error === 'full' || error === 'rate-limited'
+    ? error
+    : 'failed';
+}
+
 /**
  * The friend's side: joining by code, seeing the trip live, and planning ON it -
  * voting, saying why, proposing places, answering dates, saying whether they are
@@ -62,7 +71,9 @@ const EMPTY_PLANNING: Planning = {
 export default function JoinClient({ code }: { code: string }) {
   const auth = useAuth();
   const [phase, setPhase] = useState<'loading' | 'error' | 'ready'>('loading');
-  const [errorMsg, setErrorMsg] = useState('');
+  const [problem, setProblem] = useState<InviteProblem>('failed');
+  /** The signed-out view: the outline, or why there is none. Null while it loads. */
+  const [guest, setGuest] = useState<InvitePreview | InviteProblem | null>(null);
   const [trip, setTrip] = useState<EnrichedSnapshot | null>(null);
   const [votes, setVotes] = useState<Map<string, VoteTally>>(new Map());
   const [planning, setPlanning] = useState<Planning>(EMPTY_PLANNING);
@@ -100,8 +111,31 @@ export default function JoinClient({ code }: { code: string }) {
     });
   }
 
+  // Signed out: the outline only. Nothing here joins or writes.
   useEffect(() => {
-    // The "must sign in" state is derived at render (auth.ready && !auth.user) - not state
+    if (!auth.ready || auth.user) return;
+    let alive = true;
+    void (async () => {
+      let next: InvitePreview | InviteProblem = 'failed';
+      try {
+        const res = await fetch(`/api/group/preview?code=${encodeURIComponent(code)}`);
+        const data = (await res.json().catch(() => null)) as {
+          preview?: InvitePreview;
+          error?: string;
+        } | null;
+        next = data?.preview ?? asProblem(data?.error);
+      } catch {
+        /* no network - 'failed' offers another try */
+      }
+      if (alive) setGuest(next);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [auth.ready, auth.user, code]);
+
+  useEffect(() => {
+    // The signed-out state is derived at render (auth.ready && !auth.user) - not state
     if (!auth.ready || !auth.user) return;
     let alive = true;
     void (async () => {
@@ -113,16 +147,16 @@ export default function JoinClient({ code }: { code: string }) {
           headers,
           body: JSON.stringify({ action: 'join', code }),
         });
-        const join = (await joinRes.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        const join = (await joinRes.json().catch(() => null)) as {
+          ok?: boolean;
+          joined?: boolean;
+          error?: string;
+        } | null;
+        // Before the `alive` check: the join happened even if this render is gone
+        if (join?.joined) track('group_joined');
         if (!join?.ok) {
           if (!alive) return;
-          setErrorMsg(
-            join?.error === 'expired'
-              ? 'קישור ההזמנה פג. בקשו מהמארגן קישור חדש.'
-              : join?.error === 'full'
-                ? 'הקבוצה מלאה.'
-                : 'הקישור לא נמצא. בדקו שהועתק במלואו.',
-          );
+          setProblem(asProblem(join?.error));
           setPhase('error');
           return;
         }
@@ -130,7 +164,7 @@ export default function JoinClient({ code }: { code: string }) {
         const data = (await res.json().catch(() => null)) as Partial<GroupPayload> | null;
         if (!alive) return;
         if (!data?.trip) {
-          setErrorMsg('הטיול לא נמצא. ייתכן שנמחק.');
+          setProblem(res.status === 404 ? 'not-found' : 'failed');
           setPhase('error');
           return;
         }
@@ -143,7 +177,7 @@ export default function JoinClient({ code }: { code: string }) {
         setPhase('ready');
       } catch {
         if (alive) {
-          setErrorMsg('משהו השתבש. נסו לרענן.');
+          setProblem('failed');
           setPhase('error');
         }
       }
@@ -283,12 +317,12 @@ export default function JoinClient({ code }: { code: string }) {
 
   /*
     Three different waits, and they are not interchangeable. While the session
-    is still resolving we do not yet know whether this ends on the trip or on
-    "please sign in", so nothing is promised - just the dots. Once the visitor
+    is still resolving, and while a signed-out visitor's outline loads, this can
+    still end on "the invite expired", so nothing is promised - just the dots. Once the visitor
     is known to be signed in, the trip IS what is coming, and the skeleton can
     draw it.
   */
-  if (!auth.ready) {
+  if (!auth.ready || (!auth.user && guest === null)) {
     return (
       <div className="py-20 text-center">
         <ThinkingIndicator label="רגע" className="justify-center text-night/65" />
@@ -296,15 +330,11 @@ export default function JoinClient({ code }: { code: string }) {
     );
   }
 
-  if (!auth.user) {
-    return (
-      <div className="mx-auto max-w-lg py-20 text-center">
-        <h1 className="display text-3xl text-night">הוזמנתם לטיול משותף 🎉</h1>
-        <p className="mt-3 leading-relaxed text-night/70">
-          כדי לראות את הטיול, להצביע ולהגיב צריך להתחבר. זה לוקח רגע, עם קוד למייל.
-          כפתור ההתחברות למעלה בניווט.
-        </p>
-      </div>
+  if (!auth.user && guest !== null) {
+    return typeof guest === 'string' ? (
+      <InviteProblemView code={code} problem={guest} canSignIn={auth.enabled} />
+    ) : (
+      <InvitePreviewView code={code} preview={guest} canSignIn={auth.enabled} />
     );
   }
 
@@ -313,12 +343,7 @@ export default function JoinClient({ code }: { code: string }) {
   }
 
   if (phase === 'error' || !trip) {
-    return (
-      <div className="mx-auto max-w-lg py-20 text-center">
-        <h1 className="display text-3xl text-night">אי אפשר להצטרף</h1>
-        <p className="mt-3 text-night/70">{errorMsg}</p>
-      </div>
-    );
+    return <InviteProblemView code={code} problem={problem} canSignIn={false} />;
   }
 
   return (
