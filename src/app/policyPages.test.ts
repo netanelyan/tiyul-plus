@@ -276,3 +276,35 @@ test('הרשמה לרשימת תפוצה נדחית בכנות כשאין דוא
     'בלי הבדיקה הזאת הטופס עונה ״לא הצלחנו לשלוח, נסו שוב״ על מצב שבו ניסיון נוסף לא יצליח לעולם',
   );
 });
+
+/**
+ * /cookies promises a live list of what is stored on the device. A key added
+ * somewhere else and forgotten here makes that promise false without anything
+ * failing, which is how the visit dates went missing.
+ */
+test('every key the site stores on the device is in the list on /cookies', () => {
+  const controls = readFileSync(join(APP, '../components/StorageControls.tsx'), 'utf8');
+  const listed = [...controls.matchAll(/key: '(tiyul-plus:[^']+)'/g)].map((m) => m[1]);
+  /** Has its own buttons on the same page */
+  const ELSEWHERE = new Set(['tiyul-plus:analytics-consent']);
+
+  const missing = new Set<string>();
+  (function walk(dir: string) {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.tsx?$/.test(e.name) && !e.name.endsWith('.test.ts')) {
+        const code = readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const m of code.matchAll(/['"`](tiyul-plus:[a-z0-9:-]+)/g)) {
+          if (!listed.includes(m[1]) && !ELSEWHERE.has(m[1])) missing.add(m[1]);
+        }
+        // A key that does not start with our prefix would slip past the check above
+        for (const m of code.matchAll(/(?:local|session)Storage\.setItem\(\s*['"`]([^'"`$]+)/g)) {
+          assert.ok(m[1].startsWith('tiyul-plus:'), `${p}: ${m[1]} has no tiyul-plus: prefix`);
+        }
+      }
+    }
+  })(join(APP, '..'));
+  assert.deepEqual([...missing], []);
+  assert.match(src('cookies'), /name="תאריכי ביקור"/);
+});

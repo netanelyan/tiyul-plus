@@ -41,13 +41,15 @@ interface StoredItem {
   group: Group;
   /** A key that is a prefix rather than an exact name (per-trip chat history) */
   prefix?: boolean;
+  /** Kept in sessionStorage: gone when the tab is closed */
+  session?: boolean;
 }
 
 const ITEMS: StoredItem[] = [
   {
     key: 'tiyul-plus:last-email',
     label: 'כתובת המייל האחרונה',
-    what: 'נשמרת רק אם ביקשתם, בתיבת ההתחברות. זה הדבר היחיד כאן שאינו נדרש לתפעול.',
+    what: 'נשמרת רק אם ביקשתם, בתיבת ההתחברות.',
     group: 'optional',
   },
   {
@@ -87,6 +89,77 @@ const ITEMS: StoredItem[] = [
     group: 'optional',
   },
   {
+    key: 'tiyul-plus:visit',
+    label: 'תאריכי ביקור',
+    what: 'מתי האתר נפתח כאן לראשונה ומתי נספר ביקור חוזר. התאריכים לא נשלחים אלינו.',
+    group: 'optional',
+  },
+  {
+    key: 'tiyul-plus:my-shares',
+    label: 'קישורי שיתוף שיצרתם',
+    what: 'תחילת הקוד של כל קישור, כדי לא לספור אתכם כשאתם פותחים אותו. מחיקה לא מבטלת את הקישורים.',
+    group: 'optional',
+  },
+  {
+    key: 'tiyul-plus:share-source',
+    label: 'קישור משותף שדרכו הגעתם',
+    what: 'תחילת הקוד והתאריך. נרשם בטיול הראשון שתבנו בשבוע שאחרי.',
+    group: 'optional',
+  },
+  {
+    key: 'tiyul-plus:share-ref',
+    label: 'התאריך שבו פתחתם קישור משותף',
+    what: 'כדי לספור אם צפייה בטיול של מישהו הפכה לטיול משלכם.',
+    group: 'optional',
+  },
+  {
+    key: 'tiyul-plus:pending-invite',
+    label: 'הזמנה לטיול משותף',
+    what: 'הקוד שבקישור ההזמנה, כדי לחזור אליה אחרי התחברות. אחרי שעה הוא כבר לא בשימוש.',
+    group: 'optional',
+  },
+  {
+    key: 'tiyul-plus:save-note-dismissed',
+    label: 'סימון שסגרתם את ההצעה לשמור בחשבון',
+    what: 'מחיקה תציג אותה שוב.',
+    group: 'optional',
+  },
+  {
+    key: 'tiyul-plus:site-engaged-ms',
+    label: 'כמה זמן הייתם באתר בלשונית הזאת',
+    what: 'קובע מתי מוצגת חלונית העוגיות. נמחק כשסוגרים את הלשונית.',
+    group: 'optional',
+    session: true,
+  },
+  {
+    key: 'tiyul-plus:opened:',
+    label: 'קישורים משותפים שכבר נספרו',
+    what: 'כדי שרענון לא ייספר כפתיחה נוספת. נמחק כשסוגרים את הלשונית.',
+    group: 'optional',
+    prefix: true,
+    session: true,
+  },
+  {
+    key: 'tiyul-plus:pending-login-intent',
+    label: 'מה רציתם לעשות לפני ההתחברות',
+    what: 'כדי להמשיך משם אחרי שנכנסתם. נמחק כשסוגרים את הלשונית.',
+    group: 'optional',
+    session: true,
+  },
+  {
+    key: 'tiyul-plus:internal',
+    label: 'סימון של דפדפן צוות',
+    what: 'נוצר רק אצל מי שמנהל את האתר, כדי שהביקורים שלו לא ייספרו.',
+    group: 'optional',
+  },
+  {
+    key: 'tiyul-plus:chat-draft',
+    label: 'שיחה שעוד לא נבנה ממנה טיול',
+    what: 'כדי שרענון לא ימחק אותה. נמחקת כשסוגרים את הלשונית.',
+    group: 'content',
+    session: true,
+  },
+  {
     key: 'tiyul-plus:trips:v1',
     label: 'הטיולים שלכם',
     what: 'בלי חשבון - זה העותק היחיד שקיים. מחיקה כאן היא מחיקה סופית.',
@@ -106,18 +179,21 @@ interface Present {
   count: number;
 }
 
+const storeOf = (item: StoredItem): Storage => (item.session ? sessionStorage : localStorage);
+
 function measure(item: StoredItem): Present | null {
   try {
+    const store = storeOf(item);
     if (!item.prefix) {
-      const v = localStorage.getItem(item.key);
+      const v = store.getItem(item.key);
       return v === null ? null : { bytes: v.length, count: 1 };
     }
     let bytes = 0;
     let count = 0;
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
       if (!k || !k.startsWith(item.key)) continue;
-      bytes += localStorage.getItem(k)?.length ?? 0;
+      bytes += store.getItem(k)?.length ?? 0;
       count++;
     }
     return count === 0 ? null : { bytes, count };
@@ -128,16 +204,17 @@ function measure(item: StoredItem): Present | null {
 
 function remove(item: StoredItem): void {
   try {
+    const store = storeOf(item);
     if (!item.prefix) {
-      localStorage.removeItem(item.key);
+      store.removeItem(item.key);
       return;
     }
     const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
       if (k?.startsWith(item.key)) keys.push(k);
     }
-    keys.forEach((k) => localStorage.removeItem(k));
+    keys.forEach((k) => store.removeItem(k));
   } catch {
     /* storage blocked - nothing was stored either */
   }

@@ -18,7 +18,7 @@
  * the SQL and adds the key.
  */
 
-import { pgIdent, pgUuid } from '@/lib/server/pgrest';
+import { pgIdent, pgLimit, pgOffset, pgUuid } from '@/lib/server/pgrest';
 
 const url = () => process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -67,6 +67,29 @@ export async function adminSelect<T>(table: string, query: string): Promise<T[] 
   } catch {
     return null;
   }
+}
+
+/**
+ * Every row of a query, page by page.
+ *
+ * PostgREST returns at most PGRST_DB_MAX_ROWS (1,000) rows whatever `limit`
+ * says, without an error, so one request on a growing table quietly loses the
+ * rest. `query` must sort by a unique set of columns. Null when any page fails:
+ * a partial answer would look like a complete one.
+ */
+export async function adminSelectAll<T>(
+  table: string,
+  query: string,
+  maxRows: number,
+): Promise<{ rows: T[]; truncated: boolean } | null> {
+  const rows: T[] = [];
+  while (rows.length < maxRows) {
+    const page = await adminSelect<T>(table, `${query}&${pgLimit(1000)}&${pgOffset(rows.length)}`);
+    if (page === null) return null;
+    if (page.length === 0) return { rows, truncated: false };
+    rows.push(...page);
+  }
+  return { rows, truncated: true };
 }
 
 /** DELETE by a pgrest query. Returns the deleted rows (or null on failure). */

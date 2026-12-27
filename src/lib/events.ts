@@ -107,7 +107,8 @@ export function trackEvent(kind: AppEvent): void {
     gaTrack(GA_FOR_EVENT[kind]);
     void fetch('/api/events', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...clientIdHeader() },
+      // Sent when the browser already has one. Counting is not a reason to create an identifier.
+      headers: { 'Content-Type': 'application/json', ...(hasClientId() ? clientIdHeader() : {}) },
       body: JSON.stringify({ kind }),
       keepalive: true, // survives a navigation/print that starts right after
     }).catch(() => {});

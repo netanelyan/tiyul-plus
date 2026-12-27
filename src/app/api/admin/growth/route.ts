@@ -1,8 +1,8 @@
 import { requireRole, denied, badRequest, ok } from '@/lib/server/admin';
-import { adminSelect } from '@/lib/server/supabaseAdmin';
-import { pgLimit, pgQuery, pgSelect } from '@/lib/server/pgrest';
+import { adminSelectAll } from '@/lib/server/supabaseAdmin';
+import { pgIn, pgOrderBy, pgQuery, pgSelect } from '@/lib/server/pgrest';
 import { checkLimit, dayKey } from '@/lib/server/limits';
-import type { EventRow } from '@/lib/growthMath';
+import { GROWTH_METRICS, type EventRow } from '@/lib/growthMath';
 
 /**
  * The dashboard's growth metrics - read-only over `app_events`.
@@ -24,21 +24,26 @@ export async function GET(req: Request) {
   if (!limit.ok) return badRequest('rate_limited');
 
   /*
-    A deliberately generous ceiling: 10 event kinds × 365 days are ~3,650
-    rows a year - the ceiling only bites after more than five years, and
-    then truncated on the client side will say the numbers are partial
-    instead of presenting an incomplete sum as whole.
+    Read page by page, newest first: one request stops at PostgREST's 1,000
+    rows, which this table passes within months. The ceiling is about eight
+    years of rows, and past it `truncated` makes the card say that the numbers
+    are partial.
   */
   const MAX_ROWS = 20_000;
-  const rows = await adminSelect<EventRow>(
+  const read = await adminSelectAll<EventRow>(
     'app_events',
-    pgQuery(pgSelect(['day', 'kind', 'count']), pgLimit(MAX_ROWS)),
+    pgQuery(
+      pgIn('kind', GROWTH_METRICS.flatMap((m) => [...m.kinds])),
+      pgSelect(['day', 'kind', 'count']),
+      pgOrderBy(['day', 'desc'], ['kind', 'asc']),
+    ),
+    MAX_ROWS,
   );
 
   return ok({
-    stored: rows !== null,
-    rows: rows ?? [],
-    truncated: (rows?.length ?? 0) >= MAX_ROWS,
+    stored: read !== null,
+    rows: read?.rows ?? [],
+    truncated: read?.truncated ?? false,
     today: dayKey(),
   });
 }
