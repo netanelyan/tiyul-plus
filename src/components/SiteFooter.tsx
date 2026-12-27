@@ -104,6 +104,7 @@ const SITE: FooterLink[] = [
   // twelve collection pages are reachable from every page on the site without
   // adding an item to a nav row that is already tight at 390px.
   { href: '/collections', label: 'אוספי יעדים' },
+  { href: '/collections#itineraries', label: 'מסלולים מוכנים' },
   { href: '/kosher', label: 'כשרות' },
   { href: '/premium', label: 'מחירים' },
   { href: '/about', label: 'אודות' },

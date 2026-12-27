@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { permanentRedirect } from 'next/navigation';
 
 /**
  * /destinations had no index at all - it 404'd, while /countries and
@@ -21,5 +21,5 @@ export const metadata: Metadata = {
 };
 
 export default function DestinationsIndex() {
-  redirect('/countries');
+  permanentRedirect('/countries');
 }

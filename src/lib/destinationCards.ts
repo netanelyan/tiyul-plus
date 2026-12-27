@@ -2,6 +2,7 @@ import { bestMonthsOf } from '@/lib/seasonMonths';
 import { destinations } from '@/data/destinations';
 import { countries } from '@/data/countries';
 import { WORLD_COUNTRIES, type Continent } from '@/data/worldCountries';
+import { citySearchNames } from '@/lib/citySearch';
 import type { PlaceTag } from '@/lib/types';
 import {
   SEASONS,
@@ -102,7 +103,7 @@ export function buildDestinationCards(): DestinationCard[] {
       price: priceBand(levels),
       seasons,
       months,
-      haystack: [d.name, d.nameLocal, d.slug, country?.name ?? '', country?.nameLocal ?? '']
+      haystack: [...citySearchNames(d), country?.name ?? '', country?.nameLocal ?? '']
         .join(' | ')
         .toLowerCase(),
     };

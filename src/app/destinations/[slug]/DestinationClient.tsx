@@ -129,6 +129,11 @@ export default function DestinationClient({
               {heading}
               <span className="ms-3 text-lg font-medium text-cream/60">{dest.nameLocal}</span>
             </h1>
+            {dest.altSpellings && (
+              <p className="mt-1 text-sm font-medium text-cream/70">
+                כותבים גם {dest.altSpellings.join(' או ')}
+              </p>
+            )}
             <p className="mt-4 leading-relaxed text-cream/90">{dest.summary}</p>
             <div className="mt-3 text-sm font-medium text-cream/80">
               עונה מומלצת: {dest.bestSeason}

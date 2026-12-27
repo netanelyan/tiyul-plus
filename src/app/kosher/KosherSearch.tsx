@@ -5,6 +5,7 @@ import { outboundAttrs, placeMapUrl } from '@/lib/outbound';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Place } from '@/lib/types';
+import { citySearchNames, normalizeQuery } from '@/lib/citySearch';
 import PlacesMap from '@/components/PlacesMap';
 import Flag from '@/components/Flag';
 import CardPhoto from '@/components/CardPhoto';
@@ -16,6 +17,7 @@ export interface KosherCity {
   slug: string;
   name: string;
   nameLocal: string;
+  altSpellings?: string[];
   flag: string;
   country: string;
   photo?: string;
@@ -25,25 +27,10 @@ export interface KosherCity {
   kosherPlaces: Place[];
 }
 
-// Common Hebrew aliases that do not appear in name/nameLocal - so that both the correct
-// spelling and a common misspelling find the same city. Not an exhaustive list - only
-// frequent spelling slips.
-const ALIASES: Record<string, string[]> = {
-  vienna: ['וינא'],
-  prague: ["פראג'"],
-  rome: ['רום'],
-  bangkok: ['באנגקוק'],
-};
-
-function normalize(s: string): string {
-  return s.trim().toLowerCase().replace(/['׳״]/g, '');
-}
-
 function matches(city: KosherCity, query: string): boolean {
-  const q = normalize(query);
+  const q = normalizeQuery(query);
   if (!q) return false;
-  const haystacks = [city.name, city.nameLocal, city.slug, city.country, ...(ALIASES[city.slug] ?? [])];
-  return haystacks.some((h) => normalize(h).includes(q));
+  return [...citySearchNames(city), city.country].some((h) => normalizeQuery(h).includes(q));
 }
 
 /** "2 restaurants - one shop" - what the city actually has, by the categories in the data */

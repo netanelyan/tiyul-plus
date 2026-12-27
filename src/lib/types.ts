@@ -285,6 +285,14 @@ export interface Destination {
   slug: string;
   name: string; // Hebrew
   nameLocal: string;
+  /**
+   * Other Hebrew spellings of this name that Israelis really use, for a name whose
+   * transliteration never settled. Shown once under the page heading and matched by
+   * every search box, so each one needs evidence (an Israeli travel site, Hebrew
+   * Wikipedia). A rare variant or a typo belongs in `ALIASES` in `citySearch.ts`, which
+   * is searched and never shown.
+   */
+  altSpellings?: string[];
   countrySlug: string; // references Country.slug
   flag: string; // emoji
   center: { lat: number; lng: number };
@@ -354,6 +362,7 @@ export interface DestinationSummary {
   slug: string;
   name: string;
   nameLocal: string;
+  altSpellings?: string[];
   countrySlug: string;
   country: string; // Hebrew country name, resolved from countrySlug
   flag: string;

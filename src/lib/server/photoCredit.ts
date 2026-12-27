@@ -4,6 +4,7 @@
 // stopped running silently. The bundler accepts the attribute either way.
 import credits from '../../../scripts/photo-credits.json' with { type: 'json' };
 import { widenedThumb } from '../photoMirror';
+import { SITE_URL } from '../seo/site';
 
 /**
  * Who took each photograph, and how wide the original is.
@@ -98,8 +99,41 @@ export function creditsFor(urls: (string | undefined)[]): PhotoCredit[] {
  */
 const LARGE_CARD_MIN_WIDTH = 600;
 
-/** The smallest width Wikimedia will serve that clears that floor. */
-const LARGE_CARD_STEP_UP = 960;
+/**
+ * The width share images are served at: the smallest one Wikimedia serves that clears
+ * that floor, and the largest we ask for.
+ *
+ * It was 1280, which is right for the photo archive and too heavy for a link preview:
+ * WhatsApp asks for an image under 600KB, and Greece's was over 800KB. Measured
+ * across all 258 destination and country photographs (2026-12-27), 960 takes the median
+ * from 321KB to 200KB and the count over 600KB from 16 to the 8 handled below.
+ */
+export const SHARE_WIDTH = 960;
+
+/**
+ * Photographs that are still about 600KB or more at SHARE_WIDTH, by Commons filename:
+ * large PNGs and very detailed JPEGs. Wikimedia has no lighter version at a width that
+ * still gets a large card (the next one down is 500), so these alone go through the
+ * site's own image optimiser, which re-encodes them to 214-456KB at the same width.
+ *
+ * A measured list and not a rule, because nothing in the manifest predicts a file's
+ * weight. To check a new photograph, look at the content-length of its 960px URL.
+ */
+const HEAVY_FILES = new Set([
+  'View in Plitvice Lakes National Park.jpg',
+  'The Jerónimos Monastery or Hieronymites Monastery.png',
+  'Turkestan.png',
+  "Le château d'Eltz (Burg Eltz) en allemagne (cropped).jpg",
+  'La Recoleta Cemetery (41054043562).jpg',
+  'Krimml Waterfalls, 2014 (02).JPG',
+  'Mogren Beach Budva 1b.png',
+  'Mount kinabalu 01.png',
+  'Sainte Chapelle - Upper level 1.jpg',
+]);
+
+/** The optimiser's URL. 1080 is a width it is configured for; it never enlarges. */
+const optimisedUrl = (url: string) =>
+  `${SITE_URL}/_next/image?url=${encodeURIComponent(url)}&w=1080&q=75`;
 
 /** What `openGraph.images` and `twitter.images` take. */
 export interface ShareImage {
@@ -107,6 +141,14 @@ export interface ShareImage {
   alt: string;
   width?: number;
   height?: number;
+}
+
+/** A stored URL that already asks for more than SHARE_WIDTH, brought down to it. */
+function cappedUrl(url: string): string {
+  if (url.startsWith('https://images.unsplash.com/')) {
+    return url.replace(/([?&]w=)(\d+)/, (m, key, w) => (Number(w) > SHARE_WIDTH ? `${key}${SHARE_WIDTH}` : m));
+  }
+  return url.replace(/\/(\d+)px-(?=[^/]+$)/, (m, w) => (Number(w) > SHARE_WIDTH ? `/${SHARE_WIDTH}px-` : m));
 }
 
 /**
@@ -128,8 +170,7 @@ export interface ShareImage {
  * way to know how big the original is. This module is server-only and holds the
  * manifest, so it can hand `widenedThumb` the real source width - which is the
  * single condition that makes asking Commons for a bigger thumbnail anything
- * other than the mistake that killed 170 URLs. A source narrower than 1200 is
- * left exactly where it is rather than rounded up hopefully.
+ * other than the mistake that killed 170 URLs.
  *
  * ## The dimensions are declared, and they describe the bytes
  *
@@ -161,20 +202,23 @@ export interface ShareImage {
  * sharpness in a preview thumbnail; what is gained is the preview existing at
  * all.
  *
- * Non-Commons photographs - the handful of Unsplash heroes, already requested at
- * 1600px - pass through with no dimensions, because we do not know their aspect
- * ratio and a guessed one is worse than an absent one.
+ * Non-Commons photographs - the handful of Unsplash heroes, stored at 1600px - are
+ * narrowed through Unsplash's own `w` parameter and carry no dimensions, because we do
+ * not know their aspect ratio and a guessed one is worse than an absent one.
  */
 export function shareImage(url: string | undefined, alt: string): ShareImage | null {
   if (!url) return null;
+  url = cappedUrl(url);
   const file = fileNameFromUrl(url);
   const rec = file ? BY_FILE[file] : undefined;
-  let { url: wide, width } = widenedThumb(url, rec?.width);
+  let { url: wide, width } = widenedThumb(url, rec?.width, SHARE_WIDTH);
 
   if (rec?.width && width && width < LARGE_CARD_MIN_WIDTH) {
-    const step = widenedThumb(url, LARGE_CARD_STEP_UP);
-    if (step.width === LARGE_CARD_STEP_UP) ({ url: wide, width } = step);
+    const step = widenedThumb(url, SHARE_WIDTH);
+    if (step.width === SHARE_WIDTH) ({ url: wide, width } = step);
   }
+
+  if (file && HEAVY_FILES.has(file.replace(/_/g, ' '))) wide = optimisedUrl(wide);
 
   if (!width || !rec?.width || !rec?.height) return { url: wide, alt };
   // The bytes are `width` even when that is more than the original held, so the

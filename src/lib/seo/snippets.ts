@@ -386,9 +386,14 @@ export function itineraryStops(dest: Destination, days: number): number {
   return dest.itinerary.slice(0, days).reduce((n, d) => n + d.placeIds.filter((id) => ids.has(id)).length, 0);
 }
 
+/** "Trip to X, N days": the words the page's title opens with, and the anchor text of links to it. */
+export function itineraryLead(dest: Destination, days: number): string {
+  return `טיול ${isDomestic(dest) ? inHe(dest.name) : hePrefix('ל', dest.name)} ${daysHe(days)}`;
+}
+
 export function itinerarySnippet(dest: Destination, country: Country, days: number): Snippet {
   const domestic = isDomestic(dest);
-  const lead = `טיול ${domestic ? inHe(dest.name) : hePrefix('ל', dest.name)} ${daysHe(days)}`;
+  const lead = itineraryLead(dest, days);
   const stops = itineraryStops(dest, days);
   const flight = domestic ? null : flightFact(dest);
   const kosher = kosherFact(dest);

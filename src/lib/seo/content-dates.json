@@ -1,15 +1,15 @@
 {
  "/": {
-  "hash": "74359bf50c213e79",
-  "date": "2026-12-10"
+  "hash": "8338dcf4d0894c63",
+  "date": "2026-12-27"
  },
  "/about": {
   "hash": "5b99c702eaeb3929",
   "date": "2026-10-03"
  },
  "/collections": {
-  "hash": "ff36dbe2acbe117b",
-  "date": "2026-10-03"
+  "hash": "1539a4392951d3a4",
+  "date": "2026-12-27"
  },
  "/collections/americas": {
   "hash": "e608e6b350185df3",
@@ -420,8 +420,8 @@
   "date": "2026-09-28"
  },
  "/destinations/almaty": {
-  "hash": "19fdd144fd4c0679",
-  "date": "2026-10-11"
+  "hash": "dfe4d7ef420eb8bf",
+  "date": "2026-12-27"
  },
  "/destinations/amman-north": {
   "hash": "d8d883cbb8506cf3",
@@ -484,8 +484,8 @@
   "date": "2026-10-11"
  },
  "/destinations/batumi": {
-  "hash": "c878cfef6be2e0d5",
-  "date": "2026-10-11"
+  "hash": "e378f630a6b20677",
+  "date": "2026-12-27"
  },
  "/destinations/bergen-fjords": {
   "hash": "5d05c031fa51e8f6",
@@ -796,8 +796,8 @@
   "date": "2026-09-20"
  },
  "/destinations/muscat-north-oman": {
-  "hash": "52e2eb59d06aa279",
-  "date": "2026-10-11"
+  "hash": "eddb11d840c0d88b",
+  "date": "2026-12-27"
  },
  "/destinations/new-england": {
   "hash": "2377793c398ef19a",
@@ -916,8 +916,8 @@
   "date": "2026-10-11"
  },
  "/destinations/reykjavik": {
-  "hash": "a5d97eb98edd3da7",
-  "date": "2026-10-11"
+  "hash": "0ce0c58f0675bdeb",
+  "date": "2026-12-27"
  },
  "/destinations/rhine-moselle": {
   "hash": "a778b179e3136115",
@@ -1072,16 +1072,16 @@
   "date": "2026-10-11"
  },
  "/destinations/vilnius": {
-  "hash": "fab9be57f28b20d9",
-  "date": "2026-10-11"
+  "hash": "cebecf1d44ffadae",
+  "date": "2026-12-27"
  },
  "/destinations/vojvodina": {
   "hash": "7e1c3eb1d830be2f",
   "date": "2026-09-20"
  },
  "/destinations/warsaw": {
-  "hash": "f14bd2c51b4d2f54",
-  "date": "2026-10-11"
+  "hash": "1a6e69dc0e1399c9",
+  "date": "2026-12-27"
  },
  "/destinations/west-estonia-islands": {
   "hash": "ee0b147568301491",
@@ -1432,8 +1432,8 @@
   "date": "2026-10-11"
  },
  "/kosher": {
-  "hash": "b7662369414c79b2",
-  "date": "2026-10-03"
+  "hash": "a05eddf679010e39",
+  "date": "2026-12-27"
  },
  "/premium": {
   "hash": "7aa360e693d59912",

@@ -17,17 +17,32 @@ export interface CityOption {
   haystack: string;
 }
 
-// Hebrew aliases that do not appear in name/nameLocal - common misspellings only
+// Hebrew aliases that do not appear in name/nameLocal - misspellings and rarer variants,
+// searched but never shown. A second spelling that is genuinely common goes in the
+// destination's own `altSpellings`, which the page also displays.
 const ALIASES: Record<string, string[]> = {
   vienna: ['וינא'],
   prague: ["פראג'"],
   rome: ['רום'],
   bangkok: ['באנגקוק'],
+  krakow: ['קראקוב'],
+  marrakesh: ['מראקש'],
+  tallinn: ['טלין'],
+  'ohrid-skopje': ['אוכריד'],
 };
 
 export const normalizeQuery = (s: string) => s.trim().toLowerCase().replace(/['׳״]/g, '');
 
-type CitySource = Pick<Destination, 'slug' | 'name' | 'nameLocal' | 'flag'>;
+type CityNames = Pick<Destination, 'slug' | 'name' | 'nameLocal' | 'altSpellings'>;
+type CitySource = CityNames & Pick<Destination, 'flag'>;
+
+/**
+ * Every name a city can be searched by. All the search boxes on the site build on this
+ * one list - two of them used to keep their own, and only one of the two had aliases.
+ */
+export function citySearchNames(d: CityNames): string[] {
+  return [d.name, d.nameLocal, d.slug, ...(d.altSpellings ?? []), ...(ALIASES[d.slug] ?? [])];
+}
 
 function toOption(d: CitySource, country: string): CityOption {
   return {
@@ -36,7 +51,7 @@ function toOption(d: CitySource, country: string): CityOption {
     nameLocal: d.nameLocal,
     flag: d.flag,
     country,
-    haystack: [d.name, d.nameLocal, d.slug, country, ...(ALIASES[d.slug] ?? [])]
+    haystack: [...citySearchNames(d), country]
       .map(normalizeQuery)
       .join(' | '),
   };

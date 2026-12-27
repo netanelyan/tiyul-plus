@@ -8,6 +8,8 @@ import { firstSentence } from '@/lib/seo/facts';
 import { hePrefix, inHe } from '@/lib/hebrew';
 import { breadcrumbLd, countryLd } from '@/lib/seo/jsonLd';
 import JsonLd from '@/components/seo/JsonLd';
+import ItineraryLinks from '@/components/seo/ItineraryLinks';
+import { itinerariesForCountry } from '@/lib/seo/itineraryLinks';
 import { getProvider } from '@/lib/providers';
 import Flag from '@/components/Flag';
 import CardPhoto, { HERO_OVERLAY } from '@/components/CardPhoto';
@@ -220,6 +222,11 @@ export default async function CountryPage({
           ))}
         </div>
       </section>
+
+      <ItineraryLinks
+        heading={`מסלולים מוכנים ${inHe(country.name)}`}
+        links={itinerariesForCountry(country.slug)}
+      />
 
       {/* Attribution for the country hero and every city card on this page. */}
       <PhotoCredits credits={creditsFor([country.photo, ...cities.map((d) => d.photo)])} />
