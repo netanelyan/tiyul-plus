@@ -1,3 +1,4 @@
+import { isKosher } from '@/lib/categories';
 import type { DayOption, DayPlan, Destination } from '@/lib/types';
 import type { Trip, TripDay } from './types';
 
@@ -78,6 +79,39 @@ export function withOptionNote(day: TripDay, dest: Destination | undefined): Tri
     .map((o) => optionNote(choice.plan, o))
     .find((n) => day.notes!.includes(n));
   return old ? { ...day, notes: day.notes.replace(old, () => next) } : day;
+}
+
+/**
+ * Marks the days of a plan written in chat that are exactly one option of a choice day,
+ * so they get the same picker as a day copied from the catalog. Kosher places beside the
+ * option do not matter. A day is left alone when another option already sits on some other
+ * day, since picking it would then come up short.
+ *
+ * The option's own note replaces the model's, or the old words would stay under the next
+ * option picked. `kept` holds notes that were in the trip before: those stay, and a day
+ * with one of them gets no picker.
+ */
+export function withDayChoices(
+  days: TripDay[],
+  destOf: (slug: string) => Destination | undefined,
+  kept: ReadonlySet<string> = new Set(),
+): TripDay[] {
+  return days.map((day) => {
+    const dest = destOf(day.citySlug);
+    if (day.optionDay || !dest) return day;
+    const kosher = new Set(dest.places.filter((p) => isKosher(p.category)).map((p) => p.id));
+    const here = day.placeIds.filter((id) => !kosher.has(id));
+    const elsewhere = new Set(days.filter((d) => d !== day).flatMap((d) => d.placeIds));
+    for (const plan of dest.itinerary) {
+      const option = plan.options?.find((o) => o.placeIds.length === here.length && o.placeIds.every((id) => here.includes(id)));
+      if (!option || plan.options!.some((o) => o.placeIds.some((id) => elsewhere.has(id)))) continue;
+      const note = optionNote(plan, option);
+      if (day.notes && kept.has(day.notes) && !(note && day.notes.includes(note))) return day;
+      const notes = day.notes && note && day.notes.includes(note) ? day.notes : note || undefined;
+      return { ...day, optionDay: plan.day, notes };
+    }
+    return day;
+  });
 }
 
 /**

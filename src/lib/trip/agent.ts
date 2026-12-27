@@ -1,7 +1,7 @@
 import { destinations } from '@/data/destinations';
 import { isEating, isKosher, kosherStatusOf } from '@/lib/categories';
 import { haversineKm } from './travel';
-import { withOptionNote } from './dayOptions';
+import { withDayChoices, withOptionNote } from './dayOptions';
 import { buildSearchCard, SEARCH_KINDS, type BookingSearchCard, type SearchKind } from '@/lib/bookingSearch';
 import { stripClaims } from '@/lib/priceGuard';
 import { inHe } from '@/lib/hebrew';
@@ -872,7 +872,7 @@ function runTool(
         id: replacing?.id ?? newId(),
         name: tripName,
         citySlugs: [...new Set(days.map((d) => d.citySlug))],
-        days,
+        days: withDayChoices(days, destOf, new Set((replacing?.days ?? []).flatMap((d) => d.notes ?? []))),
         createdAt: replacing?.createdAt ?? Date.now(),
       };
       const totalStops = days.reduce((n, d) => n + d.placeIds.length, 0);

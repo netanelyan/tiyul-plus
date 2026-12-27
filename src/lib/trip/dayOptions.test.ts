@@ -70,6 +70,48 @@ test('a stop that already sits on another day is not repeated', () => {
   ]);
 });
 
+test('a day built in chat gets the picker for every option in the catalog, and every switch is right', () => {
+  for (const { dest, day } of optionDays) {
+    const other = dest.places.find((p) => !p.category.startsWith('kosher') && !day.options!.some((o) => o.placeIds.includes(p.id)))!;
+    day.options!.forEach((o, i) => {
+      const text = `${dest.slug} ${day.day}: ${o.label}`;
+      const out = executeAgentTool(null, 'create_trip_full', {
+        name: 'טיול',
+        dayPlans: [
+          { citySlug: dest.slug, placeIds: [other.id] },
+          { citySlug: dest.slug, placeIds: [...o.placeIds].reverse(), notes: 'הערה של הסוכן' },
+        ],
+      });
+      const [plain, built] = out.trip!.days;
+      assert.equal(plain.optionDay, undefined, text);
+      const choice = dayChoice(built, dest);
+      assert.ok(choice, text);
+      assert.deepEqual([...choice.options[choice.chosen].placeIds].sort(), [...o.placeIds].sort(), text);
+      assert.equal(built.notes ?? '', optionNote(choice.plan, choice.options[choice.chosen]), text);
+      const next = choice.options[(i + 1) % choice.options.length];
+      const placeIds = placesForOption(out.trip!, built, choice.options, next);
+      assert.deepEqual(placeIds, next.placeIds, text);
+      assert.doesNotMatch(withOptionNote({ ...built, placeIds }, dest).notes ?? '', /הערה של הסוכן/, text);
+    });
+  }
+});
+
+test('no picker in chat for part of an option, a mix, or when another option is on another day', () => {
+  const build = (trip: Trip | null, ...plans: { placeIds: string[]; notes?: string }[]) =>
+    executeAgentTool(trip, 'create_trip_full', { name: 'טיול', dayPlans: plans.map((p) => ({ citySlug: 'barcelona', ...p })) }, [], null, trip !== null).trip!;
+  const none = (trip: Trip) => assert.ok(trip.days.every((d) => !d.optionDay));
+  none(build(null, { placeIds: ['bcn-girona'] }));
+  none(build(null, { placeIds: ['bcn-montserrat', 'bcn-girona'] }));
+  none(build(null, { placeIds: ['bcn-montserrat'] }, { placeIds: ['bcn-girona', 'bcn-figueres'] }));
+  // Words that were in the trip before stay as they are
+  const old = build(null, { placeIds: ['bcn-montserrat'] });
+  assert.ok(old.days[0].optionDay);
+  const mine = { ...old, days: [{ ...old.days[0], notes: 'פגישה עם דנה בשמונה' }] };
+  const again = build(mine, { placeIds: ['bcn-montserrat'], notes: 'פגישה עם דנה בשמונה' });
+  assert.equal(again.days[0].notes, 'פגישה עם דנה בשמונה');
+  none(again);
+});
+
 test('a trip saved before options existed has no picker and keeps all its stops', () => {
   const placeIds = ['bcn-montserrat', 'bcn-girona', 'bcn-figueres', 'bcn-cadaques'];
   const old = { id: 'd', citySlug: 'barcelona', placeIds };
