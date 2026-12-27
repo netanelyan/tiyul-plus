@@ -65,8 +65,8 @@ export default function Page() {
       */}
       <Section title="כרטיס טיול - מה קורה אחרי שמשלמים">
         <p>
-          תשלום <strong>חד-פעמי</strong> לטיול אחד, {ils(TRIP_PASS_PRICE_ILS)} ₪, שפותח את
-          הטיול המשותף ואת הבדיקה לפני הנסיעה לאותו טיול, ופעיל {TRIP_PASS_DAYS} יום.
+          תשלום <strong>חד-פעמי</strong> לטיול אחד, {ils(TRIP_PASS_PRICE_ILS)} ₪, שכולל את
+          הבדיקה לפני הנסיעה, מכסות יומיות גבוהות וסוכן שלא תלוי בעומס, ופעיל {TRIP_PASS_DAYS} יום.
           הגישה נפתחת ברגע שהתשלום מאומת אצלנו.
         </p>
         <p className="rounded-xl bg-shell p-4 ring-1 ring-night/10">

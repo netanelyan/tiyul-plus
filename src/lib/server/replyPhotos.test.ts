@@ -207,3 +207,28 @@ test('a named place still outranks a whole city when slots are scarce', () => {
   const ids = photoCardsForReply(reply, { limit: 2 }).map((c) => c.id);
   assert.deepEqual(ids, ['rom-colosseum', 'ven-basilica']);
 });
+
+/**
+ * Seen in a real chat: a reply about Crete carried a photograph of Chania's
+ * harbour captioned "Balos Lagoon". The hero photo and the landmark's name were
+ * picked separately, and 57 destinations have different files for the two.
+ */
+test('a whole-destination card never puts a landmark name on another photo', () => {
+  const [crete] = photoCardsForReply('כרתים מתאימה לשבוע עם רכב.');
+  const balos = destinations.find((d) => d.slug === 'crete')!.places.find((p) => p.name === crete.name);
+  assert.equal(crete.id, 'city:crete');
+  assert.equal(crete.photo, balos?.photo);
+
+  let checked = 0;
+  for (const d of destinations) {
+    const card = photoCardsForReply(d.name, { limit: 50 }).find((c) => c.id === `city:${d.slug}`);
+    if (!card) continue;
+    checked++;
+    const pairs = [d.iconicLandmark, { name: d.name, photo: d.photo }];
+    assert.ok(
+      pairs.some((p) => p?.name === card.name && p.photo === card.photo),
+      `${d.slug}: "${card.name}" on ${card.photo}`,
+    );
+  }
+  assert.ok(checked > 130, `only ${checked} destinations produced a card`);
+});

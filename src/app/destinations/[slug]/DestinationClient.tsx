@@ -5,6 +5,7 @@ import { outboundAttrs, outboundTarget, placeMapUrl } from '@/lib/outbound';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { inHe } from '@/lib/hebrew';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { Country, Destination, PlaceCategory } from '@/lib/types';
 import { categoryMeta, isKosher } from '@/lib/categories';
 import { formatDurationHe } from '@/lib/duration';
@@ -16,6 +17,13 @@ import Flag from '@/components/Flag';
 import KosherBadge from '@/components/KosherBadge';
 import KosherNote from '@/components/KosherNote';
 import { travelFactTitle } from '@/lib/domestic';
+import { daysHe } from '@/lib/duration';
+import { track as gaTrack } from '@/lib/analytics';
+import { fullRouteTrip } from '@/lib/trip/generate';
+import { useTrip } from '@/lib/trip/TripContext';
+
+/** How many places the list opens with. The rest are in the HTML, one tap away. */
+const FIRST_PLACES = 8;
 
 type Filter = 'all' | 'kosher' | PlaceCategory;
 
@@ -36,6 +44,7 @@ export default function DestinationClient({
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const [focusPlaceId, setFocusPlaceId] = useState<string | null>(null);
 
@@ -53,6 +62,8 @@ export default function DestinationClient({
     if (!dest.places.some((p) => p.id === focusPlaceId)) return;
     setFilter('all');
     setQuery('');
+    // The place may be past the first few, and a hidden card cannot be scrolled to
+    setShowAll(true);
     setHighlightId(focusPlaceId);
     // Wait for the list to render before scrolling
     const t = setTimeout(() => {
@@ -82,6 +93,20 @@ export default function DestinationClient({
       [p.name, p.nameLocal, p.description].some((f) => f?.toLowerCase().includes(q)),
     );
   }, [dest.places, filter, query]);
+
+  const hiddenCount = showAll ? 0 : Math.max(0, visiblePlaces.length - FIRST_PLACES);
+
+  function revealAll() {
+    const firstNew = visiblePlaces[FIRST_PLACES]?.id;
+    setShowAll(true);
+    // The button is about to disappear, so focus moves on to the first card it revealed
+    requestAnimationFrame(() => {
+      if (!firstNew) return;
+      listRef.current
+        ?.querySelector<HTMLElement>(`[data-place-id="${CSS.escape(firstNew)}"]`)
+        ?.focus({ preventScroll: true });
+    });
+  }
 
   // City-level facts from the destination, country-level from the country - to the user it is one continuous card.
   const practicalItems: { title: string; text: string }[] = [
@@ -150,12 +175,7 @@ export default function DestinationClient({
               </div>
             )}
           </div>
-          <Link
-            href={`/planner?dest=${dest.slug}`}
-            className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep"
-          >
-            למסלול המלא ({dest.itinerary.length} ימים) ←
-          </Link>
+          <OpenRouteButton dest={dest} />
         </div>
       </div>
 
@@ -201,9 +221,16 @@ export default function DestinationClient({
         ))}
       </div>
 
-      {/* Map + list */}
+      {/*
+        Map + list. The list scrolls with the page: it used to be a 560px box with
+        up to 10,000px of cards inside, which caught every thumb scroll on a phone.
+        Beside a long list the map stays in view on desktop.
+
+        Cards past the first few are hidden with CSS rather than left out, so the
+        served HTML still carries every place for search engines.
+      */}
       <div className="mt-5 grid gap-5 lg:grid-cols-5">
-        <div className="h-[420px] overflow-hidden rounded-2xl ring-1 ring-night/10 lg:col-span-3 lg:h-[560px]">
+        <div className="h-[420px] overflow-hidden rounded-2xl ring-1 ring-night/10 lg:sticky lg:top-20 lg:col-span-3 lg:h-[560px] lg:self-start">
           <PlacesMap
             center={dest.center}
             zoom={dest.zoom}
@@ -211,21 +238,24 @@ export default function DestinationClient({
             highlightId={highlightId}
           />
         </div>
-        <div ref={listRef} className="max-h-[560px] space-y-3 overflow-y-auto pe-1 lg:col-span-2">
+        <div ref={listRef} className="space-y-3 lg:col-span-2">
           {visiblePlaces.length === 0 && (
             <p className="rounded-2xl bg-shell p-5 text-sm font-medium text-night/65 ring-1 ring-night/10">
               אין מקום בשם הזה ב{dest.name}. אפשר לנקות את החיפוש, או לשאול את הסוכן.
             </p>
           )}
-          {visiblePlaces.map((place) => {
+          {visiblePlaces.map((place, i) => {
             const meta = categoryMeta[place.category];
             return (
               <div
                 key={place.id}
                 data-place-id={place.id}
+                tabIndex={-1}
                 onMouseEnter={() => setHighlightId(place.id)}
                 onMouseLeave={() => setHighlightId(null)}
-                className={`card-pop rounded-2xl bg-shell p-5 ring-1 transition ${
+                className={`card-pop rounded-2xl bg-shell p-5 outline-none ring-1 transition ${
+                  !showAll && i >= FIRST_PLACES ? 'hidden ' : ''
+                }${
                   place.id === focusPlaceId ? 'ring-2 ring-sunset' : 'ring-night/10'
                 }`}
               >
@@ -290,6 +320,15 @@ export default function DestinationClient({
               </div>
             );
           })}
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={revealAll}
+              className="min-h-11 w-full rounded-2xl bg-shell px-5 py-3 text-sm font-bold text-sunset-deep ring-1 ring-night/15 transition hover:ring-night/30"
+            >
+              {hiddenCount === 1 ? 'עוד מקום אחד' : `עוד ${hiddenCount} מקומות`} {inHe(dest.name)}
+            </button>
+          )}
         </div>
       </div>
 
@@ -312,6 +351,43 @@ export default function DestinationClient({
         </div>
       </section>
     </div>
+  );
+}
+
+/**
+ * Opens the curated route itself, ready to edit - the same thing the itinerary
+ * pages' button does (`OpenInPlanner`, where the `?trip=` in the URL is
+ * explained). It used to link to `/planner?dest=`, an empty form set to 4 days,
+ * under a label promising a 7-day route.
+ *
+ * The route is added as a new trip, so trips the visitor already has stay as
+ * they are. No `/api/cities` request: this page already holds the destination.
+ */
+function OpenRouteButton({ dest }: { dest: Destination }) {
+  const trip = useTrip();
+  const router = useRouter();
+  const [opening, setOpening] = useState(false);
+  // The count comes from the trip that will open, not from the raw itinerary
+  const days = useMemo(() => fullRouteTrip(dest).days.length, [dest]);
+
+  function open() {
+    if (opening) return;
+    setOpening(true);
+    gaTrack('trip_created', { source: 'destination_page', product: `${dest.slug}-${days}` });
+    const built = fullRouteTrip(dest);
+    trip.createTripFrom(built);
+    router.push(`/chat?trip=${encodeURIComponent(built.id)}`);
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={open}
+      disabled={opening}
+      className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
+    >
+      {opening ? 'פותח את המסלול…' : `למסלול המלא (${daysHe(days)}) ←`}
+    </button>
   );
 }
 
