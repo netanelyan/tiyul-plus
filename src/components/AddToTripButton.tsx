@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 import { useTrip } from '@/lib/trip/TripContext';
 
 export default function AddToTripButton({
@@ -18,29 +19,50 @@ export default function AddToTripButton({
     to WHICH trip is exactly the silent assumption Netanel asked to get rid of.
   */
   const { addPlace, currentTrip, hydrated } = useTrip();
-  const [added, setAdded] = useState<{ dayIndex: number; name: string } | null>(null);
+  const [justAdded, setJustAdded] = useState(false);
+  const tripLink = useRef<HTMLAnchorElement>(null);
 
-  const inTrip =
-    currentTrip?.days.some((d) => d.placeIds.includes(placeId)) ?? false;
+  /*
+    Name and day are read back from the trip rather than from what `addPlace`
+    returned: its day index is filled in by a state updater that may not have
+    run yet, and then it says "day 1" whatever the day.
+  */
+  const dayIndex = currentTrip?.days.findIndex((d) => d.placeIds.includes(placeId)) ?? -1;
+  const inTrip = dayIndex >= 0;
+
+  // The pressed button is gone, so keyboard focus goes to the link that replaced it
+  useEffect(() => {
+    if (justAdded && inTrip) tripLink.current?.focus({ preventScroll: true });
+  }, [justAdded, inTrip]);
 
   if (!hydrated) return null;
 
-  if (inTrip || added !== null) {
+  if (currentTrip && inTrip) {
     return (
-      <span className="rounded-full bg-night/10 px-3 py-1.5 text-xs font-semibold text-night/70">
-        {added
-          ? `✓ נוסף ל״${added.name}״ · יום ${added.dayIndex + 1}`
-          : `✓ כבר ב״${currentTrip?.name ?? 'טיול שלי'}״`}
-      </span>
+      <>
+        <span
+          role="status"
+          className="rounded-full bg-night/10 px-3 py-1.5 text-xs font-semibold text-night/70"
+        >
+          {justAdded ? '✓ נוסף ל' : '✓ כבר ב'}״{currentTrip.name}״ · יום {dayIndex + 1}
+        </span>
+        {/* `?trip=` and not a bare /chat, which would open the empty "new trip" screen */}
+        <Link
+          ref={tripLink}
+          href={`/chat?trip=${encodeURIComponent(currentTrip.id)}`}
+          className="inline-flex min-h-9 items-center rounded-full bg-sunset px-4 text-xs font-bold text-cream transition hover:bg-sunset-deep"
+        >
+          לצפייה בטיול ←
+        </Link>
+      </>
     );
   }
 
   return (
     <button
       onClick={() => {
-        const { dayIndex } = addPlace(citySlug, placeId);
-        setAdded({ dayIndex, name: currentTrip?.name ?? 'הטיול שלי' });
-        setTimeout(() => setAdded(null), 3500);
+        addPlace(citySlug, placeId);
+        setJustAdded(true);
       }}
       className="rounded-full bg-sunset px-3 py-1.5 text-xs font-bold text-cream transition hover:bg-sunset-deep"
     >
