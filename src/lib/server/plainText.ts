@@ -50,7 +50,7 @@ export const tokensOf = (text: string): string[] =>
     .map(normalizeName)
     .filter(Boolean);
 
-/** The word, and the word without one or two prepositions. "From" (מ) is never taken off. */
+/** The word, and the word without one or two prepositions. "From" is never taken off. */
 function knownWord(token: string, extra?: Set<Entry>): boolean {
   if (/^\d{1,2}$/.test(token)) return true;
   for (let i = 0; i <= 2 && i < token.length; i++) {
