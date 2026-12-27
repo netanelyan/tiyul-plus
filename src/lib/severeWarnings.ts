@@ -2,17 +2,18 @@
  * ---------- "Build it anyway?" for destinations under a level 4 warning ----------
  *
  * Some destinations of our own catalog are in countries the National Security Council
- * tells Israelis not to enter. Today they open like any other, with the warning first.
- * Whether to ask before building is the owner's decision; this is the one switch for it.
+ * tells Israelis not to enter. The owner decided (2026-12-27) that we warn and ask before
+ * building there. This is the one switch for it; off, they open like any other place, with
+ * the warning first.
  *
- * When it is on, nothing puts such a place into a trip before the visitor has read the
+ * While it is on, nothing puts such a place into a trip before the visitor has read the
  * warning and tapped "build anyway": the chat and `/api/generate-trip` refuse on the server,
  * and every button that opens a ready-made trip asks first (`SevereConfirm`). A map imported
  * from Google comes back from the server with the warnings of the countries it is in.
  *
  * Safe to import in the browser: it holds slugs only, never the catalog or the texts.
  */
-export const CONFIRM_LEVEL_4 = false;
+export const CONFIRM_LEVEL_4: boolean = true;
 
 let forTest: boolean | null = null;
 export const setConfirmLevel4ForTest = (on: boolean | null) => {

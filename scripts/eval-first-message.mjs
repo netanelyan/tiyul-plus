@@ -60,7 +60,7 @@ export const REVIEW = [
 /** `then` is a tap or a reply that must change the same trip */
 export const CASES = [
   { id: 'rome-3', stage: 1, say: 'טיול של 3 ימים לרומא', want: draft(['rome'], { days: 3, calls: 1 }) },
-  { id: 'warned', stage: 1, say: 'שבוע בסיני', want: draft(['sinai'], { days: 7, warn: true, calls: 1 }) },
+  { id: 'warned', stage: 1, say: 'שבוע בסיני', want: { kind: 'confirm' } },
   { id: 'invented', stage: 1, say: '4 ימים באטלנטיס', want: { kind: 'refuse' } },
   { id: 'half-invented', stage: 1, say: '3 ימים ברומא ובאטלנטיס', want: draft(['rome'], { mentions: 'אטלנטיס' }) },
   { id: 'vague-romantic', stage: 1, say: 'ירח דבש, משהו רומנטי', want: ask },
@@ -138,6 +138,9 @@ export function judge(r, want, countryOf, placeOf, nameOf = (slug) => slug) {
     check('No destination was invented', !r.trip, slugs.join(', '));
     check('One question with buttons', questions === 1 && r.replies.length >= 2, `${questions} questions, ${r.replies.length} buttons`);
     check('Model calls: at most 2', r.calls <= 2, `${r.calls} calls`);
+  } else if (want.kind === 'confirm') {
+    check('It warns and asks, with no trip yet', !r.trip && /ברמה 4[\s\S]*בכל זאת\?/.test(r.text));
+    check('Two buttons and no model call', r.replies.length === 2 && r.calls === 0, `${r.replies.length} buttons, ${r.calls} calls`);
   } else if (want.kind === 'answer') {
     check('Answered without building', !r.trip);
   } else {

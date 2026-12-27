@@ -351,6 +351,27 @@ export function datesFollow(before: Trip, after: Trip): Trip {
 }
 
 /**
+ * Stops the model added in a free-word answer on a day our data says they are closed. A
+ * stop the visitor named stays, and so does the last stop of a day.
+ */
+export function withoutClosed(before: Trip, after: Trip, messages: Message[], explored: Destination[] = []): { trip: Trip; dropped: string[] } {
+  const had = new Set(before.days.flatMap((d) => d.placeIds));
+  const said = lastText(messages);
+  const dropped: string[] = [];
+  const days = after.days.map((day, i) => {
+    const dest = cityIn(explored)(day.citySlug);
+    const shut = day.placeIds.flatMap((id) => {
+      const p = had.has(id) ? undefined : dest?.places.find((x) => x.id === id);
+      return p && !said.includes(p.name) && closedOnDay(after, i, p, dest) ? [p] : [];
+    });
+    if (shut.length === 0 || shut.length === day.placeIds.length) return day;
+    dropped.push(...shut.map((p) => p.name));
+    return { ...day, placeIds: day.placeIds.filter((id) => !shut.some((p) => p.id === id)) };
+  });
+  return dropped.length > 0 ? { trip: { ...after, days }, dropped } : { trip: after, dropped };
+}
+
+/**
  * What the visitor reads after an answer in free words. The model says "I extended it to
  * two weeks" also when it did not, so whatever is said about the trip comes from the two
  * trips. Of its own words only a question, a "cannot", and the answer to something they
