@@ -76,7 +76,7 @@ export default function Page() {
         </p>
         <p className="rounded-xl bg-shell p-4 ring-1 ring-night/10">
           <strong>מתי לא מגיע החזר:</strong> הגישה נפתחת מיד עם אישור התשלום, וברגע שהשתמשתם
-          בה - נפתח טיול משותף או נלקחה הבדיקה - השירות סופק. <strong>מתי כן:</strong> אם
+          בה, כלומר לקחתם את הבדיקה לפני הנסיעה, השירות סופק. <strong>מתי כן:</strong> אם
           התשלום נכשל או לא הושלם והגישה לא נפתחה, אם נגבה חיוב כפול על אותו טיול, או אם משהו
           מצדנו מנע מכם להשתמש בכרטיס - נחזיר את הסכום במלואו. קניתם בטעות ולא השתמשתם בכלום?{' '}
           <Link href="/contact" className="font-bold text-sunset-deep hover:underline">
@@ -167,7 +167,7 @@ export default function Page() {
         </p>
       </Section>
 
-      <Updated date="3 באוקטובר 2026" />
+      <Updated date="27 בדצמבר 2026" />
     </PageShell>
   );
 }

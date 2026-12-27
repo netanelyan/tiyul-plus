@@ -235,7 +235,7 @@ export default function PremiumClient() {
             emoji: '🛫',
             title: 'טיול אחד עם הבדיקה כלולה',
             price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ לטיול`,
-            who: 'כרטיס טיול, הכי מתאים לרוב האנשים',
+            who: 'כרטיס טיול, למי שרוצה בדיקה לפני הנסיעה',
             highlight: true,
           },
           {
@@ -294,7 +294,7 @@ export default function PremiumClient() {
           className="relative h-full scroll-mt-24 rounded-3xl bg-night p-5 ring-2 ring-sunset sm:order-2 sm:-mt-3 sm:pb-7"
         >
           <span className="absolute -top-3 end-5 rounded-full bg-zest px-3 py-1 text-xs font-black text-night">
-            ★ הכי מתאים לרוב האנשים
+            למי שרוצה בדיקה לפני הנסיעה
           </span>
           <h2 className="mt-1 text-sm font-bold text-cream/70">כרטיס טיול</h2>
           <p className="mt-1 text-3xl font-black text-cream">
