@@ -16,9 +16,10 @@ import { weekdayOf } from '@/lib/zmanim';
  */
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const DAY = `(${DAYS.join('|')})(?![א-ת])`;
+const ON = '(?:בימי |ביום |ב)';
 // "Closed on Mondays", and not "closed to traffic on Sundays"
-const CLOSED_ON = new RegExp(`(?<![א-ת])סגור(?:ה|ים|ות)? (?:בימי |ביום |ב)${DAY}(?: ו(?:ב|בימי |ביום )?${DAY})?`, 'g');
-const ON_CLOSED = new RegExp(`(?<![א-ת])ו?ב${DAY} סגור`, 'g');
+const CLOSED_ON = new RegExp(`(?<![א-ת])סגור(?:ה|ים|ות)? ${ON}${DAY}(?: ו${ON}?${DAY})?`, 'g');
+const ON_CLOSED = new RegExp(`(?<![א-ת])ו?${ON}${DAY} סגור`, 'g');
 
 export function closedWeekdays(place: Place): Set<number> {
   const text = [place.description, place.kosherNote].filter(Boolean).join(' ');
