@@ -84,7 +84,7 @@ export default function QuickServices() {
       >
         <div className="lg:w-72 lg:shrink-0">
           <h3 className="text-sm font-bold text-night sm:text-base">
-            ציוד לטיול
+            ציוד לטיול מאליאקספרס
           </h3>
           <p className="mt-1 text-xs leading-relaxed text-night/70 sm:text-sm">
             מתאם לשקע של היעד, סוללה לתיק היד, משקל מזוודה ועוד כמה דברים שקל
