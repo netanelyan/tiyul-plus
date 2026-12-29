@@ -28,6 +28,7 @@
  */
 import { createHmac, randomBytes } from 'node:crypto';
 import { getCountryBySlug } from '@/data/countries';
+import { GEAR_COPY, GEAR_PLACES, gearClickName, type GearKind, type GearPlace } from '@/data/gear';
 import { getDestinationBySlug } from '@/data/destinations';
 import { hubBySlug } from '@/lib/seo/hubs';
 import { requestIp } from '@/lib/server/identity';
@@ -114,12 +115,15 @@ function knownPage(value: unknown): string | null {
 }
 
 /** What the browser may send. `trip_created` arrives through the export counter. */
-export const VISIT_EVENTS = new Set(['view', 'trip_started', 'login_opened', 'trip_created']);
+export const VISIT_EVENTS = new Set(['view', 'trip_started', 'login_opened', 'trip_created', 'gear_click']);
 
 export interface VisitBody {
   kind: string;
   page?: unknown;
   from?: unknown;
+  /** gear_click: which product, and on which screen */
+  item?: unknown;
+  place?: unknown;
 }
 
 /** Counts one event. Returns at once and never throws. */
@@ -163,6 +167,14 @@ export function countVisit(req: Request, body: VisitBody): void {
           if (source === 'direct') source = sourceFromApp(ua) ?? source;
         }
       }
+    } else if (body.kind === 'gear_click') {
+      const { item, place } = body;
+      if (typeof item !== 'string' || !Object.hasOwn(GEAR_COPY, item)) return;
+      if (typeof place !== 'string' || !GEAR_PLACES.has(place)) return;
+      const name = gearClickName(item as GearKind, place as GearPlace);
+      // A named row and no total: it is not a page, so it must not add to page_view
+      if (first(name)) write(s, [], name, null);
+      return;
     } else if (body.kind === 'login_opened') {
       if (first(':login')) kinds.push('login_opened');
     } else {

@@ -106,6 +106,7 @@ const SITE: FooterLink[] = [
   { href: '/collections', label: 'אוספי יעדים' },
   { href: '/collections#itineraries', label: 'מסלולים מוכנים' },
   { href: '/kosher', label: 'כשרות' },
+  { href: '/gear', label: 'ציוד לטיול (אליאקספרס)' },
   { href: '/premium', label: 'מחירים' },
   { href: '/about', label: 'אודות' },
   { href: '/contact', label: 'יצירת קשר' },

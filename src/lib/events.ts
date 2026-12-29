@@ -2,6 +2,7 @@ import { clientIdHeader, hasClientId } from '@/lib/clientId';
 import { suppressed as suppressedLocal } from '@/lib/internalBrowser';
 import { track as gaTrack, type AnalyticsEvent } from '@/lib/analytics';
 import { pageKey, sourceKey } from '@/lib/visitKeys';
+import type { GearKind, GearPlace } from '@/data/gear';
 
 /**
  * Reporting an action that happens in the browser only (print, share,
@@ -179,6 +180,11 @@ export function trackPageView(pathname: string): void {
 /** A funnel step. The server counts it once a day for each visitor. */
 export function trackStep(kind: 'trip_started' | 'login_opened'): void {
   if (typeof window !== 'undefined') sendVisit({ kind });
+}
+
+/** A click on a product link. Which product and from which screen, never which trip. */
+export function trackGearClick(item: GearKind, place: GearPlace): void {
+  if (typeof window !== 'undefined') sendVisit({ kind: 'gear_click', item, place });
 }
 
 /** Local date (not UTC): "a different day" in the visitor's human sense */

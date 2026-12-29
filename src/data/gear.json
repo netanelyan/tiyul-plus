@@ -1,65 +1,145 @@
 {
-  "checked": "2026-12-09",
+  "checked": "2026-12-29",
   "trackingId": "tiyulplus",
   "items": [
     {
       "kind": "adapter-G",
       "productId": "1005006425597525",
-      "priceIls": 9.69,
-      "rating": "97.3%",
-      "sold": 286,
+      "priceIls": 9.79,
+      "rating": "96.8%",
+      "sold": 307,
       "image": "https://ae-pic-a1.aliexpress-media.com/kf/He41f9ba8277c40e39b9ea53390035bf7A.jpg",
-      "url": "https://s.click.aliexpress.com/e/_c3C1rbbf",
+      "url": "https://s.click.aliexpress.com/e/_c4sZSiNK",
       "affiliate": true
     },
     {
       "kind": "adapter-universal",
       "productId": "1005008660136838",
-      "priceIls": 19.99,
+      "priceIls": 21.39,
       "rating": "98.0%",
-      "sold": 8779,
-      "image": "https://ae-pic-a1.aliexpress-media.com/kf/Se22ddd68393746d2acce6b9886c17bf9z.jpg",
-      "url": "https://s.click.aliexpress.com/e/_c4b6wNdj",
-      "affiliate": true
-    },
-    {
-      "kind": "luggage-scale",
-      "productId": "1005010044045778",
-      "priceIls": 15.39,
-      "rating": "98.0%",
-      "sold": 7432,
-      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S0e1b02b9191543db8fd02e122987106fY.jpg",
-      "url": "https://s.click.aliexpress.com/e/_c2z7wKXj",
+      "sold": 7246,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S1c07be5785274db79642d72d92e1d504f.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c4pEWzXi",
       "affiliate": true
     },
     {
       "kind": "power-bank",
       "productId": "1005010606760672",
-      "priceIls": 109.39,
+      "priceIls": 100.27,
       "rating": "97.5%",
-      "sold": 16266,
+      "sold": 14498,
       "image": "https://ae-pic-a1.aliexpress-media.com/kf/Sa259657e87d4403fb8a0a9de8d3ec0de4.jpg",
-      "url": "https://s.click.aliexpress.com/e/_c2RcNeVB",
+      "url": "https://s.click.aliexpress.com/e/_c3Gv7VM4",
+      "affiliate": true
+    },
+    {
+      "kind": "charger",
+      "productId": "1005011999799292",
+      "priceIls": 76.25,
+      "rating": "98.1%",
+      "sold": 5467,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S70442b44fad24a83bfaf15b81a351d9d2.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c3n3ZDtA",
       "affiliate": true
     },
     {
       "kind": "packing-cubes",
-      "productId": "1005013266302236",
-      "priceIls": 38.79,
+      "productId": "1005010089213264",
+      "priceIls": 32.99,
       "rating": "98.0%",
-      "sold": 3009,
-      "image": "https://ae-pic-a1.aliexpress-media.com/kf/Sf6fe1fc74c3b4d6892a9bae04935c421i.png",
-      "url": "https://s.click.aliexpress.com/e/_c3cFtVwd",
+      "sold": 1645,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S890b25da19c04b4294847827eaad8b2cq.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c4NB6cHa",
+      "affiliate": true
+    },
+    {
+      "kind": "luggage-scale",
+      "productId": "1005010044045778",
+      "priceIls": 16.29,
+      "rating": "98.0%",
+      "sold": 6779,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S0e1b02b9191543db8fd02e122987106fY.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c2wWuzbK",
       "affiliate": true
     },
     {
       "kind": "travel-bottles",
       "productId": "1005008830727207",
-      "priceIls": 24.69,
+      "priceIls": 25.59,
       "rating": "98.0%",
-      "sold": 950,
+      "sold": 790,
       "image": "https://ae-pic-a1.aliexpress-media.com/kf/S6da20cebe34e42b2906ac570be19eb82C.png",
-      "url": "https://s.click.aliexpress.com/e/_c4OVDqCz",
+      "url": "https://s.click.aliexpress.com/e/_c3MtfvUG",
+      "affiliate": true
+    },
+    {
+      "kind": "backpack",
+      "productId": "1005007557251436",
+      "priceIls": 79.24,
+      "rating": "96.3%",
+      "sold": 1850,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/Sacde6cc79d314345b56e11f8a80f29fbR.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c3oqOiyY",
+      "affiliate": true
+    },
+    {
+      "kind": "sling-bag",
+      "productId": "1005008884181384",
+      "priceIls": 114.07,
+      "rating": "98.2%",
+      "sold": 331,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S24e8d00f8cd647ee97d0b3630702b90cn.png",
+      "url": "https://s.click.aliexpress.com/e/_c4Ol5y12",
+      "affiliate": true
+    },
+    {
+      "kind": "neck-pillow",
+      "productId": "1005010759390915",
+      "priceIls": 49.59,
+      "rating": "98.0%",
+      "sold": 1423,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S3d47e97148544cbc83cc03999970c8b29.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c3m11Hji",
+      "affiliate": true
+    },
+    {
+      "kind": "tripod",
+      "productId": "1005010157874815",
+      "priceIls": 79.28,
+      "rating": "96.6%",
+      "sold": 3123,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/Sf1c2179a456c49ab856b2734ec19c6bew.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c4pYQxb2",
+      "affiliate": true
+    },
+    {
+      "kind": "phone-pouch",
+      "productId": "1005010706852363",
+      "priceIls": 8.49,
+      "rating": "98.0%",
+      "sold": 3870,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S299dc6b177734bcea03a15e0aca30699k.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c3D9786G",
+      "affiliate": true
+    },
+    {
+      "kind": "thermal",
+      "productId": "1005007137634101",
+      "priceIls": 121.69,
+      "rating": "96.5%",
+      "sold": 493,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S3a06a8d7bb4c4412a072ee6d6a4216e0T.jpg",
+      "url": "https://s.click.aliexpress.com/e/_c4TbdVfE",
+      "affiliate": true
+    },
+    {
+      "kind": "gloves",
+      "productId": "1005013233266182",
+      "priceIls": 82.39,
+      "rating": "98.4%",
+      "sold": 749,
+      "image": "https://ae-pic-a1.aliexpress-media.com/kf/S635a60a2e90646f483825b0b98b34ca3T.png",
+      "url": "https://s.click.aliexpress.com/e/_c2zJw6ek",
       "affiliate": true
     }
   ]

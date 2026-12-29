@@ -46,6 +46,10 @@ page_ok() { # <port> <path> - 200 and the trademark footer, i.e. a real page
 
 echo "==> release $id ($sha)"
 echo "$sha" > REVISION
+# Root runs this script every day (tiyulplus-gear.service), so it is copied before
+# the build, which runs as the app's user, could have changed it.
+gear_script=$(mktemp)
+cat scripts/gear-refresh.mjs > "$gear_script"
 chown -R tiyulplus:tiyulplus "$rel"
 # After the chown, so the chown cannot follow the link into the secrets file.
 ln -sfn "$APP/shared/env" .env.production.local
@@ -102,6 +106,8 @@ if ! health "$PORT" 90; then
   exit 1
 fi
 echo "$id" >> "$APP/shared/releases.log"
+install -D -o root -g root -m 644 "$gear_script" "$APP/shared/gear/refresh.mjs"
+rm -f "$gear_script"
 
 # Keep the newest $KEEP releases, and never the live one or the one before it
 # (that is what `npm run deploy -- rollback` goes back to).

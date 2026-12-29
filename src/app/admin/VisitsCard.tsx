@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { GEAR_CLICK_PREFIX, GEAR_COPY, gearClickName, type GearKind, type GearPlace } from '@/data/gear';
 import { VISIT_SPANS, sumSpan, type SpanValue, type VisitRow, type VisitSpan } from '@/lib/visitMath';
 
 /**
@@ -88,6 +89,20 @@ function pageLabel(r: BreakdownRow): string {
   const section = SECTION_LABEL[r.name.split('/')[1]];
   return section ? `${r.title} (${section})` : r.title;
 }
+
+const GEAR_PLACE_LABEL: Record<GearPlace, string> = { trip: 'במסך הטיול', gear: 'בעמוד הציוד' };
+
+const GEAR_CLICK_LABEL: Record<string, string> = Object.fromEntries(
+  (Object.keys(GEAR_COPY) as GearKind[]).flatMap((kind) =>
+    (Object.keys(GEAR_PLACE_LABEL) as GearPlace[]).map((place) => [
+      gearClickName(kind, place),
+      `${GEAR_COPY[kind].title} (${GEAR_PLACE_LABEL[place]})`,
+    ]),
+  ),
+);
+
+/** Clicks on products are stored among the pages, and shown apart from them */
+const isGearClick = (r: BreakdownRow) => r.name.startsWith(GEAR_CLICK_PREFIX);
 
 /** The change against the previous period, or why there is none. */
 function Change({ value, span }: { value: SpanValue; span: VisitSpan }) {
@@ -189,9 +204,9 @@ export default function VisitsCard({
   }));
 
   const field = ({ 1: 'd1', 7: 'd7', 28: 'd28' } as const)[span];
-  const top = (kind: BreakdownRow['kind'], label: (r: BreakdownRow) => string) =>
+  const top = (kind: BreakdownRow['kind'], label: (r: BreakdownRow) => string, gear = false) =>
     d.breakdown
-      .filter((r) => r.kind === kind && r[field] > 0)
+      .filter((r) => r.kind === kind && r[field] > 0 && isGearClick(r) === gear)
       .sort((a, b) => b[field] - a[field])
       .slice(0, 10)
       .map((r) => ({ key: r.name, label: label(r), n: r[field] }));
@@ -271,6 +286,11 @@ export default function VisitsCard({
             <BarList title="מביקור עד חשבון" note="אחוזים מתוך המבקרים" rows={funnel} />
             <BarList title="מאיפה הגיעו" note="מבקרים" rows={top('source', (r) => SOURCE_LABEL[r.name] ?? r.name)} />
             <BarList title="דפים" note="פתיחות, 10 הראשונים" rows={top('page', pageLabel)} />
+            <BarList
+              title="לחיצות על ציוד"
+              note="מבקרים שעברו לאליאקספרס, לפי מוצר"
+              rows={top('page', (r) => GEAR_CLICK_LABEL[r.name] ?? r.name, true)}
+            />
           </div>
           <p className="mt-4 text-[11px] font-medium leading-relaxed text-night/65">
             נספר מאז {new Date(d.since!).toLocaleDateString('he-IL', { timeZone: 'UTC' })}, גם למי שלא אישר עוגיות. כל

@@ -63,7 +63,7 @@ async function smallBody(req: Request): Promise<string | null> {
 }
 
 /** Only our own page's kinds. These are counted per visitor, or per page, and not in app_events. */
-const VISIT_ONLY = new Set(['view', 'trip_started', 'login_opened']);
+const VISIT_ONLY = new Set(['view', 'trip_started', 'login_opened', 'gear_click']);
 
 export async function POST(req: Request) {
   /*

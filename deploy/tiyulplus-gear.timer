@@ -1,0 +1,11 @@
+# /etc/systemd/system/tiyulplus-gear.timer
+[Unit]
+Description=tiyul+ - refresh the recommended AliExpress gear once a day
+
+[Timer]
+OnCalendar=*-*-* 02:40:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

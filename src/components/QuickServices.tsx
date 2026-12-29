@@ -1,7 +1,7 @@
 import { quickServices } from "@/lib/services";
 import Link from "next/link";
 import { outboundAttrs } from "@/lib/outbound";
-import { GEAR_COPY, gearItems, gearPrice } from "@/data/gear";
+import { bundledGear, GEAR_COPY, HOME_KINDS } from "@/data/gear";
 
 /**
  * Quick access to travel services - 4 cards (a row on desktop, a column on mobile) in the site's
@@ -75,7 +75,8 @@ export default function QuickServices() {
         The travel gear (2026-12-09), on the owner's request to put it in this
         section: one wide card under the four services, with the products'
         own photos. It opens /gear, where the affiliate links sit next to
-        their disclosure, rather than linking out from the homepage.
+        their disclosure, rather than linking out from the homepage. Six of the
+        items and no prices: those are on /gear, with the day they were read.
       */}
       <Link
         href="/gear"
@@ -95,7 +96,7 @@ export default function QuickServices() {
           </span>
         </div>
         <ul className="grid flex-1 grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-3">
-          {gearItems.map((g) => (
+          {bundledGear.items.filter((g) => HOME_KINDS.includes(g.kind)).map((g) => (
             <li key={g.kind} className="min-w-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -108,9 +109,6 @@ export default function QuickServices() {
               />
               <span className="mt-1.5 line-clamp-2 text-[11px] font-bold leading-snug text-night sm:text-xs">
                 {GEAR_COPY[g.kind].title}
-              </span>
-              <span className="block text-[11px] font-semibold text-night/70">
-                {gearPrice(g)}
               </span>
             </li>
           ))}

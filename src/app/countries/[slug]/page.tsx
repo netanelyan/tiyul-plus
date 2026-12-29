@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { powerSentence } from '@/data/gear';
+import { adapterLink, powerSentence } from '@/data/gear';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { canonical } from '@/lib/seo/site';
@@ -85,13 +85,15 @@ export default async function CountryPage({
   // rather than saying the same thing twice. The home country has no visa question.
   const visaTitle = visaHeading(country);
   const visaAnswer = firstSentence(country.practical.visa);
-  const practicalItems: { title: string; text: string }[] = [
+  const power = powerSentence(country.slug);
+  const practicalItems: { title: string; text: string; link?: { href: string; label: string } | null }[] = [
     ...(visaTitle ? [] : [{ title: 'ויזה', text: country.practical.visa }]),
     { title: 'מטבע', text: country.practical.currency },
     { title: 'סים וגלישה', text: country.practical.sim },
     { title: 'תשלומים', text: country.practical.payments },
-    // Since 2026-12-09: does an Israeli charger fit here (src/data/plugs.ts).
-    ...(powerSentence(country.slug) ? [{ title: 'חשמל ושקעים', text: powerSentence(country.slug) as string }] : []),
+    // Since 2026-12-09: does an Israeli charger fit here (src/data/plugs.ts). Where it
+    // does not, the adapter on /gear, which is where the affiliate disclosure is.
+    ...(power ? [{ title: 'חשמל ושקעים', text: power, link: adapterLink(country.slug) }] : []),
   ];
 
   return (
@@ -166,6 +168,11 @@ export default async function CountryPage({
             <div key={item.title} className="card-pop rounded-2xl bg-shell p-5 ring-1 ring-night/10">
               <div className="font-bold text-night">{item.title}</div>
               <p className="mt-1.5 text-sm leading-relaxed text-night/70">{item.text}</p>
+              {item.link && (
+                <Link href={item.link.href} prefetch={false} className="mt-2 inline-block text-sm font-bold text-sunset-deep hover:underline">
+                  {item.link.label} ←
+                </Link>
+              )}
             </div>
           ))}
         </div>

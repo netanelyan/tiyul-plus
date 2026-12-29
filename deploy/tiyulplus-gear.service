@@ -1,0 +1,25 @@
+# /etc/systemd/system/tiyulplus-gear.service
+# Reads today's prices and stock of the recommended gear from AliExpress and
+# writes shared/gear/gear.json, which the site reads (scripts/gear-refresh.mjs).
+# Root, because only root can read the keys; everything else is locked, and the
+# one folder it can write to is the gear folder.
+[Unit]
+Description=tiyul+ - refresh the recommended AliExpress gear
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/node24/bin/node /opt/tiyulplus-web/shared/gear/refresh.mjs --pick --env /opt/brickdeal-automation/.env --out /opt/tiyulplus-web/shared/gear/gear.json
+TimeoutStartSec=300
+MemoryMax=300M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/tiyulplus-web/shared/gear
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

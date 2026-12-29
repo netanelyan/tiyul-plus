@@ -158,6 +158,27 @@ test('each funnel step counts once a day per visitor, and a built trip was start
   assert.equal(calls.filter((c) => c.url.endsWith('/rpc/bump_event')).length, 3);
 });
 
+test('a click on a product counts once a day per visitor, by product and screen, and is not a page view', async () => {
+  const click = (item: unknown, place: unknown, from?: From) => send({ kind: 'gear_click', item, place }, from);
+  await click('adapter-G', 'trip');
+  await click('adapter-G', 'trip');
+  await click('adapter-G', 'gear');
+  await click('adapter-G', 'trip', { ip: '203.0.113.9' });
+  const names = bumps().map((c) => c.body.p_page as string);
+  assert.deepEqual(names, ['/gear/go/trip/adapter-g', '/gear/go/gear/adapter-g', '/gear/go/trip/adapter-g']);
+  // The shape the database function accepts; anything else would be stored as 'other'
+  for (const n of names) assert.match(n, /^[a-z0-9/_-]{1,80}$/);
+  for (const c of bumps()) assert.deepEqual([c.body.p_kinds, c.body.p_source], [[], null]);
+
+  calls = [];
+  for (const [item, place] of [['rolex', 'trip'], ['constructor', 'trip'], ['gloves', 'home'], [undefined, undefined]]) {
+    await click(item, place);
+  }
+  // And a page view cannot pretend to be a click
+  await send({ kind: 'view', page: '/gear/go/trip/gloves' });
+  assert.deepEqual(bumps().map((c) => c.body.p_page), ['/gear']);
+});
+
 test('the in-app browser of a social app names the source when the address is missing', async () => {
   await arrive({ ua: `${PHONE} Instagram 400.0.0` });
   assert.equal(bumps()[0].body.p_source, 'instagram');

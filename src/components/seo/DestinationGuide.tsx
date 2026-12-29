@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Country, Destination, Place } from '@/lib/types';
+import { adapterLink, powerSentence } from '@/data/gear';
 import { categoryMeta } from '@/lib/categories';
 import { daysHe, formatDurationHe } from '@/lib/duration';
 import { hePrefix } from '@/lib/hebrew';
@@ -71,6 +72,7 @@ export default function DestinationGuide({
   const card = promotedMembers().find((m) => m.card.slug === dest.slug)?.card;
   const hubs = card ? hubsForDestination(card, dest) : [];
   const faq = faqPairs(dest, country);
+  const power = powerSentence(country.slug);
 
   return (
     <section
@@ -304,6 +306,7 @@ export default function DestinationGuide({
           <Fact title="מטבע" text={country.practical.currency} />
           <Fact title="סים וגלישה" text={country.practical.sim} />
           <Fact title="תשלומים" text={country.practical.payments} />
+          {power && <Fact title="חשמל ושקעים" text={power} link={adapterLink(country.slug)} />}
         </dl>
       </div>
 
@@ -522,11 +525,18 @@ function priceLabel(level: Place['priceLevel']): string | null {
   }
 }
 
-function Fact({ title, text }: { title: string; text: string }) {
+function Fact({ title, text, link }: { title: string; text: string; link?: { href: string; label: string } | null }) {
   return (
     <div className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
       <dt className="text-sm font-bold text-night">{title}</dt>
-      <dd className="mt-1 text-sm leading-relaxed text-night/75">{text}</dd>
+      <dd className="mt-1 text-sm leading-relaxed text-night/75">
+        {text}
+        {link && (
+          <Link href={link.href} prefetch={false} className="ms-1 font-bold text-sunset-deep hover:underline">
+            {link.label} ←
+          </Link>
+        )}
+      </dd>
     </div>
   );
 }
