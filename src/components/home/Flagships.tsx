@@ -5,7 +5,8 @@ import { daysHe } from '@/lib/duration';
 import type { FlagshipCard } from '@/lib/server/homeSections';
 
 /**
- * Section 4 - the "hot destinations" grid, on the night band.
+ * The "hot destinations" mosaic, on a full-width night band: the first city large, the
+ * last one wide, the rest between them. Eight cards fill twelve cells on a desktop.
  *
  * Each tile carries what the catalog actually has for that city: how many
  * places, how long the ready route is, how many kosher places - the way a
@@ -27,11 +28,12 @@ function routeLengthHe(days: number): string {
 
 export default function Flagships({ cards }: { cards: FlagshipCard[] }) {
   return (
-    <section className="rounded-3xl bg-night px-4 py-8 sm:px-8 sm:py-10">
+    <section className="full-bleed bg-night">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
       <SectionHead
         tone="dark"
         title="היעדים החמים"
-        subtitle="הערים שישראלים טסים אליהן הכי הרבה. לכל אחת מסלול מוכן, מפה ושכבת כשרות."
+        subtitle="הערים שישראלים טסים אליהן הכי הרבה. לכל אחת יש מסלול מוכן ומפה."
         href="/countries"
         linkLabel="כל הקטלוג"
       />
@@ -44,54 +46,48 @@ export default function Flagships({ cards }: { cards: FlagshipCard[] }) {
         most visitors will not open. The click still works exactly as before;
         only the speculative fetch is gone.
       */}
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {cards.map((d) => (
+      <div className="mt-7 grid auto-rows-[11rem] grid-cols-2 gap-2 sm:auto-rows-[14rem] sm:gap-3 lg:grid-cols-4">
+        {cards.map((d, i) => {
+          const large = i === 0;
+          const wide = i === cards.length - 1;
+          return (
           <Link
             key={d.slug}
             prefetch={false}
             href={`/destinations/${d.slug}`}
-            className="card-pop group relative block h-52 overflow-hidden rounded-2xl ring-1 ring-cream/10 sm:h-64"
+            className={`group relative block overflow-hidden rounded-lg ${
+              large ? 'col-span-2 row-span-2' : wide ? 'col-span-2' : ''
+            }`}
           >
             {d.photo ? (
               <CardPhoto
                 photo={d.photo}
                 overlay={null}
                 className="photo-bg absolute inset-0 transition-transform duration-500 group-hover:scale-105"
-                sizes="(min-width: 1024px) 24vw, (min-width: 640px) 46vw, 47vw"
+                sizes={
+                  large || wide ? '(min-width: 1024px) 560px, 94vw' : '(min-width: 1024px) 275px, 47vw'
+                }
               />
             ) : (
               <div className="absolute inset-0 bg-gradient-to-br from-night-soft to-night" />
             )}
             {/* A night gradient at the bottom for text legibility */}
-            <div className="absolute inset-0 bg-gradient-to-t from-night/90 via-night/25 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-night/90 via-night/30 to-transparent" />
 
-            {d.score !== undefined && (
-              <span className="absolute end-3 top-3 rounded-full bg-cream/95 px-2 py-0.5 text-xs font-extrabold text-night shadow">
-                ★ {d.score.toFixed(1)}
-              </span>
-            )}
-
-            <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4">
-              <div className="display text-xl leading-tight text-cream drop-shadow sm:text-2xl">
+            <div className="absolute inset-x-0 bottom-0 p-3 text-cream sm:p-4">
+              <div className={`display leading-tight ${large ? 'text-4xl sm:text-5xl' : 'text-2xl'}`}>
                 {d.name}
               </div>
-              <div className="mt-0.5 text-xs font-semibold text-cream/75 sm:text-sm">{d.country}</div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <span className="rounded-md bg-cream/15 px-1.5 py-0.5 text-[11px] font-bold text-cream backdrop-blur-sm sm:text-xs">
-                  {d.places} מקומות
-                </span>
-                <span className="rounded-md bg-cream/15 px-1.5 py-0.5 text-[11px] font-bold text-cream backdrop-blur-sm sm:text-xs">
-                  {routeLengthHe(d.days)}
-                </span>
-                {d.kosher > 0 && (
-                  <span className="rounded-md bg-lagoon-deep px-1.5 py-0.5 text-[11px] font-bold text-cream sm:text-xs">
-                    {d.kosher} כשרים
-                  </span>
-                )}
+              <div className="mt-1 text-xs font-medium sm:text-sm">
+                {d.places} מקומות
+                {d.kosher > 0 && (d.kosher === 1 ? ', אחד כשר' : `, ${d.kosher} כשרים`)}
+                {(large || wide) && ` · ${routeLengthHe(d.days)}`}
               </div>
             </div>
           </Link>
-        ))}
+          );
+        })}
+      </div>
       </div>
     </section>
   );

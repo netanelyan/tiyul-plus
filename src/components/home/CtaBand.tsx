@@ -10,8 +10,8 @@ import Link from 'next/link';
  */
 export default function CtaBand() {
   return (
-    <section className="rounded-3xl bg-night px-5 py-8 sm:px-8 sm:py-10">
-      <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
+    <section className="full-bleed bg-night">
+      <div className="mx-auto flex max-w-6xl flex-col items-start gap-5 px-4 py-10 sm:flex-row sm:py-12 sm:items-center sm:justify-between">
         <div>
           <h2 className="display text-2xl text-cream sm:text-3xl">
             תגידו לי לאן, ואני אבנה לכם טיול אמיתי. חינם.

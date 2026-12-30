@@ -6,16 +6,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { inHe } from '@/lib/hebrew';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Country, Destination, PlaceCategory } from '@/lib/types';
+import type { Country, Destination, Place, PlaceCategory } from '@/lib/types';
 import { categoryMeta, isKosher } from '@/lib/categories';
 import { formatDurationHe } from '@/lib/duration';
 import PlacesMap from '@/components/PlacesMap';
 import AddToTripButton from '@/components/AddToTripButton';
 import PlaceThumb from '@/components/PlaceThumb';
-import CardPhoto, { HERO_OVERLAY } from '@/components/CardPhoto';
+import CardPhoto from '@/components/CardPhoto';
 import Flag from '@/components/Flag';
 import KosherBadge from '@/components/KosherBadge';
 import KosherNote from '@/components/KosherNote';
+import KosherPlaces from '@/components/KosherPlaces';
+import { cityHighlights } from '@/lib/cityHighlights';
 import { travelFactTitle } from '@/lib/domestic';
 import { daysHe } from '@/lib/duration';
 import { track as gaTrack } from '@/lib/analytics';
@@ -24,14 +26,15 @@ import { useTrip } from '@/lib/trip/TripContext';
 import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
 /** How many places the list opens with. The rest are in the HTML, one tap away. */
-const FIRST_PLACES = 8;
+const FIRST_PLACES = 6;
 
-type Filter = 'all' | 'kosher' | PlaceCategory;
+type Filter = 'all' | PlaceCategory;
 
 export default function DestinationClient({
   dest,
   country,
   heading,
+  hasGuide,
 }: {
   dest: Destination;
   country: Country;
@@ -41,12 +44,14 @@ export default function DestinationClient({
    * would pull the catalog-wide SEO overrides into the client bundle.
    */
   heading: string;
+  /** The guide below carries the practical facts, so they are not printed twice. */
+  hasGuide: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [focusPlaceId, setFocusPlaceId] = useState<string | null>(null);
 
   // ?place=<id> comes from the site-wide search. Read from window rather than
@@ -68,7 +73,7 @@ export default function DestinationClient({
     setHighlightId(focusPlaceId);
     // Wait for the list to render before scrolling
     const t = setTimeout(() => {
-      listRef.current
+      rootRef.current
         ?.querySelector(`[data-place-id="${CSS.escape(focusPlaceId)}"]`)
         ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, 150);
@@ -76,17 +81,18 @@ export default function DestinationClient({
   }, [focusPlaceId, dest.places]);
 
   const usedCategories = useMemo(
-    () => [...new Set(dest.places.map((p) => p.category))],
+    () => [...new Set(dest.places.map((p) => p.category))].filter((c) => !isKosher(c)),
     [dest.places],
   );
+  const highlights = useMemo(() => cityHighlights(dest.places), [dest.places]);
+  const kosher = useMemo(() => dest.places.filter((p) => isKosher(p.category)), [dest.places]);
+  const untouched = filter === 'all' && !query.trim();
 
   const visiblePlaces = useMemo(() => {
     const byFilter =
       filter === 'all'
         ? dest.places
-        : filter === 'kosher'
-          ? dest.places.filter((p) => isKosher(p.category))
-          : dest.places.filter((p) => p.category === filter);
+        : dest.places.filter((p) => p.category === filter);
     const q = query.trim().toLowerCase();
     if (!q) return byFilter;
     // Free-text search within the city: Hebrew name, local name or the description
@@ -95,15 +101,27 @@ export default function DestinationClient({
     );
   }, [dest.places, filter, query]);
 
-  const hiddenCount = showAll ? 0 : Math.max(0, visiblePlaces.length - FIRST_PLACES);
+  /*
+    What the list shows. Until somebody filters or searches it leaves out what the page
+    already shows elsewhere: the highlights above it and the kosher section below it. The
+    map always has all of them.
+  */
+  const listed = useMemo(() => {
+    if (!untouched) return visiblePlaces;
+    const above = new Set(highlights.map((p) => p.id));
+    const rest = visiblePlaces.filter((p) => !above.has(p.id) && !isKosher(p.category));
+    return [...rest.filter((p) => p.photo), ...rest.filter((p) => !p.photo)];
+  }, [untouched, visiblePlaces, highlights]);
+
+  const hiddenCount = showAll ? 0 : Math.max(0, listed.length - FIRST_PLACES);
 
   function revealAll() {
-    const firstNew = visiblePlaces[FIRST_PLACES]?.id;
+    const firstNew = listed[FIRST_PLACES]?.id;
     setShowAll(true);
     // The button is about to disappear, so focus moves on to the first card it revealed
     requestAnimationFrame(() => {
       if (!firstNew) return;
-      listRef.current
+      rootRef.current
         ?.querySelector<HTMLElement>(`[data-place-id="${CSS.escape(firstNew)}"]`)
         ?.focus({ preventScroll: true });
     });
@@ -120,68 +138,121 @@ export default function DestinationClient({
   ];
 
   return (
-    <div>
-      {/* Photo banner */}
+    <div ref={rootRef}>
       {/*
-        The hero photograph is an image layer rather than a `background-image`, so it goes
-        through `next/image` like every other catalog photo and is served from our own
-        mirror. It keeps `priority` - a hero is the LCP element, and lazy-loading it would
-        make the page measurably slower, which is why the cards below it do lazy-load and
-        this does not. The gradient is the same value it was as a background layer.
-
-        The two content blocks carry `relative` so they paint above the overlay: the image
-        and the overlay are absolutely positioned, and in-flow siblings would otherwise sit
-        underneath them.
+        The photo carries the name and nothing else; the paragraph sits under it, so the
+        picture does not have to be darkened to hold small text. It goes through
+        `next/image` with `priority`: it is the largest thing on the first screen.
       */}
-      <div className="photo-bg relative overflow-hidden rounded-2xl px-6 py-10 sm:px-10">
+      <div className="photo-bg relative -mx-4 -mt-8 flex h-72 items-end overflow-hidden sm:mx-0 sm:mt-0 sm:h-[26rem] sm:rounded-2xl">
         <CardPhoto
           photo={dest.photo}
           priority
           className="absolute inset-0"
           sizes="(min-width: 1152px) 1120px, 100vw"
-          overlay={HERO_OVERLAY}
+          overlay={null}
         />
-        <div className="relative text-sm font-medium text-cream/70">
-          <Link href="/" className="transition hover:text-cream">יעדים</Link> /{' '}
-          <Link href={`/countries/${country.slug}`} className="transition hover:text-cream">
-            {country.name}
-          </Link>{' '}
-          / {dest.name}
-        </div>
-        <div className="relative mt-3 flex flex-wrap items-end justify-between gap-5">
-          <div className="max-w-2xl">
-            <h1 className="display text-3xl text-cream sm:text-4xl">
-              <Flag flag={dest.flag} label={dest.name} size="lg" className="me-2 align-middle" />
-              {heading}
-              <span className="ms-3 text-lg font-medium text-cream/60">{dest.nameLocal}</span>
-            </h1>
-            {dest.altSpellings && (
-              <p className="mt-1 text-sm font-medium text-cream/70">
-                כותבים גם {dest.altSpellings.join(' או ')}
-              </p>
-            )}
-            <p className="mt-4 leading-relaxed text-cream/90">{dest.summary}</p>
-            <div className="mt-3 text-sm font-medium text-cream/80">
-              עונה מומלצת: {dest.bestSeason}
-            </div>
-            {dest.editorialRating && (
-              <div className="mt-3 inline-flex flex-col gap-0.5 rounded-xl bg-cream/10 px-3 py-2 ring-1 ring-cream/20">
-                <div className="text-sm font-bold text-cream">
-                  המלצת הצוות: {dest.editorialRating.score.toFixed(1)}/5
-                </div>
-                <div className="text-xs text-cream/70">{dest.editorialRating.verdict}</div>
-                <div className="text-[11px] text-cream/50">
-                  דירוג עריכתי של צוות טיול+ - לא ממוצע של ביקורות משתמשים
-                </div>
-              </div>
-            )}
+        <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-night/90 via-night/45 to-transparent" />
+        <div className="relative p-5 sm:p-8">
+          <div className="text-sm font-medium text-cream/90">
+            <Link href="/" className="transition hover:text-cream">יעדים</Link> /{' '}
+            <Link href={`/countries/${country.slug}`} className="transition hover:text-cream">
+              {country.name}
+            </Link>{' '}
+            / {dest.name}
           </div>
-          <OpenRouteButton dest={dest} />
+          <h1 className="display mt-2 text-4xl text-cream sm:text-6xl">{heading}</h1>
+          <p className="mt-1 flex items-center gap-2 text-base font-medium text-cream/90">
+            <Flag flag={dest.flag} label={dest.name} size="md" />
+            {dest.nameLocal}
+          </p>
         </div>
       </div>
 
+      <div className="mt-6 grid gap-6 sm:mt-8 lg:grid-cols-[1.6fr_1fr] lg:gap-12">
+        <div>
+          <p className="text-lg leading-relaxed text-night/85">{dest.summary}</p>
+          {dest.altSpellings && (
+            <p className="mt-2 text-sm text-night/70">כותבים גם {dest.altSpellings.join(' או ')}</p>
+          )}
+          <div className="mt-5">
+            <OpenRouteButton dest={dest} />
+          </div>
+        </div>
+        <dl className="border-t border-night/15 text-sm leading-relaxed text-night/75 lg:border-t-0 lg:border-s lg:ps-8">
+          <div className="py-3 lg:pt-0">
+            <dt className="font-bold text-night">מתי כדאי</dt>
+            <dd className="mt-0.5">{dest.bestSeason}</dd>
+          </div>
+          {dest.editorialRating && (
+            <div className="border-t border-night/10 py-3">
+              <dt className="font-bold text-night">
+                המלצת הצוות: {dest.editorialRating.score.toFixed(1)}/5
+              </dt>
+              <dd className="mt-0.5">
+                {dest.editorialRating.verdict}
+                <span className="mt-1 block text-xs text-night/65">
+                  דירוג עריכתי של צוות טיול+, לא ממוצע של ביקורות משתמשים
+                </span>
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
+
+      {highlights.length > 0 && (
+        <section className="mt-12">
+          <h2 className="display text-3xl text-night">מה רואים {inHe(dest.name)}</h2>
+          <div className="mt-5 grid gap-x-6 gap-y-6 lg:grid-cols-2">
+            {highlights.slice(0, 1).map((p) => (
+              <article
+                key={p.id}
+                data-place-id={p.id}
+                tabIndex={-1}
+                className="outline-none lg:flex lg:flex-col"
+              >
+                <CardPhoto
+                  photo={p.photo}
+                  overlay={null}
+                  // On a desktop it grows to the height of the four beside it
+                  className="photo-bg relative aspect-[4/3] overflow-hidden rounded-lg lg:aspect-auto lg:min-h-[26rem] lg:flex-1"
+                  sizes="(min-width: 1024px) 550px, 94vw"
+                />
+                <h3 className="display mt-3 text-2xl text-night sm:text-3xl">{p.name}</h3>
+                <p className="mt-1.5 leading-relaxed text-night/75">{p.description}</p>
+                <PlaceActions place={p} citySlug={dest.slug} />
+              </article>
+            ))}
+            <div className="grid gap-x-5 gap-y-6 sm:grid-cols-2">
+              {highlights.slice(1).map((p) => (
+                <article
+                  key={p.id}
+                  data-place-id={p.id}
+                  tabIndex={-1}
+                  className="outline-none"
+                >
+                  <CardPhoto
+                    photo={p.photo}
+                    overlay={null}
+                    className="photo-bg relative h-44 overflow-hidden rounded-lg sm:h-40"
+                    sizes="(min-width: 1024px) 265px, (min-width: 640px) 46vw, 94vw"
+                  />
+                  <h3 className="display mt-2.5 text-xl leading-tight text-night">{p.name}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-night/75">{p.description}</p>
+                  <PlaceActions place={p} citySlug={dest.slug} />
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <h2 className="display mt-14 text-3xl text-night">
+        {highlights.length > 0 ? 'עוד מקומות, והכול על המפה' : 'המקומות על המפה'}
+      </h2>
+
       {/* In-city search - alongside the category filters */}
-      <div className="mt-8 max-w-sm">
+      <div className="mt-5 max-w-sm">
         <label className="relative block">
           <span className="sr-only">חיפוש מקום ב{dest.name}</span>
           <svg
@@ -212,9 +283,14 @@ export default function DestinationClient({
         <FilterChip active={filter === 'all'} onClick={() => setFilter('all')}>
           הכול ({dest.places.length})
         </FilterChip>
-        <FilterChip active={filter === 'kosher'} onClick={() => setFilter('kosher')}>
-          רק כשר ({dest.places.filter((p) => isKosher(p.category)).length})
-        </FilterChip>
+        {kosher.length > 0 && (
+          <a
+            href="#kosher"
+            className="rounded-full bg-shell px-4 py-2 text-sm font-semibold text-night/70 ring-1 ring-night/10 transition hover:ring-night/25"
+          >
+            אוכל כשר ({kosher.length}) ↓
+          </a>
+        )}
         {usedCategories.map((c) => (
           <FilterChip key={c} active={filter === c} onClick={() => setFilter(c)}>
             {categoryMeta[c].label}
@@ -231,7 +307,7 @@ export default function DestinationClient({
         served HTML still carries every place for search engines.
       */}
       <div className="mt-5 grid gap-5 lg:grid-cols-5">
-        <div className="h-[420px] overflow-hidden rounded-2xl ring-1 ring-night/10 lg:sticky lg:top-20 lg:col-span-3 lg:h-[560px] lg:self-start">
+        <div className="h-80 overflow-hidden rounded-2xl ring-1 ring-night/10 lg:sticky lg:top-20 lg:col-span-3 lg:h-[560px] lg:self-start">
           <PlacesMap
             center={dest.center}
             zoom={dest.zoom}
@@ -239,13 +315,13 @@ export default function DestinationClient({
             highlightId={highlightId}
           />
         </div>
-        <div ref={listRef} className="space-y-3 lg:col-span-2">
-          {visiblePlaces.length === 0 && (
+        <div className="divide-y divide-night/10 lg:col-span-2">
+          {listed.length === 0 && !untouched && (
             <p className="rounded-2xl bg-shell p-5 text-sm font-medium text-night/65 ring-1 ring-night/10">
               אין מקום בשם הזה ב{dest.name}. אפשר לנקות את החיפוש, או לשאול את הסוכן.
             </p>
           )}
-          {visiblePlaces.map((place, i) => {
+          {listed.map((place, i) => {
             const meta = categoryMeta[place.category];
             return (
               <div
@@ -254,14 +330,14 @@ export default function DestinationClient({
                 tabIndex={-1}
                 onMouseEnter={() => setHighlightId(place.id)}
                 onMouseLeave={() => setHighlightId(null)}
-                className={`card-pop rounded-2xl bg-shell p-5 outline-none ring-1 transition ${
+                className={`py-4 outline-none ${
                   !showAll && i >= FIRST_PLACES ? 'hidden ' : ''
                 }${
-                  place.id === focusPlaceId ? 'ring-2 ring-sunset' : 'ring-night/10'
+                  place.id === focusPlaceId ? 'rounded-lg ring-2 ring-sunset' : ''
                 }`}
               >
                 <div className="flex gap-3">
-                  <PlaceThumb place={place} className="h-20 w-20 shrink-0" />
+                  <PlaceThumb place={place} className="h-24 w-24 shrink-0" rounded="rounded-lg" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -288,36 +364,7 @@ export default function DestinationClient({
                 </div>
                 <KosherNote note={place.kosherNote} className="mt-2" />
                 <KosherBadge kashrut={place.kashrut} className="mt-1.5" />
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-night/65">
-                  <AddToTripButton citySlug={dest.slug} placeId={place.id} />
-                  {place.rating && <span>⭐ {place.rating.toFixed(1)}</span>}
-                  {place.priceLevel !== undefined && (
-                    <span title="רמת מחיר">
-                      {place.priceLevel === 0 ? 'חינם' : '₪'.repeat(place.priceLevel)}
-                    </span>
-                  )}
-                  {formatDurationHe(place.durationMin) && (
-                    <span>{formatDurationHe(place.durationMin)}</span>
-                  )}
-                  {placeMapUrl(place) ? (
-                    <a
-                      href={placeMapUrl(place)!}
-                      {...outboundAttrs()}
-                      className="text-sunset-deep transition hover:underline"
-                    >
-                      {outboundTarget(placeMapUrl(place)) === 'wikipedia' ? 'ויקיפדיה' : 'Google Maps'} ↗
-                    </a>
-                  ) : (
-                    /*
-                      No reliable coordinate - better that the missing link be
-                      visible than disappear silently. We do not show a button
-                      that lands the user in the wrong place.
-                    */
-                    <span className="text-night/65" title="לא נמצאה עבור המקום הזה קואורדינטה אמינה">
-                      מיקום לא אומת
-                    </span>
-                  )}
-                </div>
+                <PlaceActions place={place} citySlug={dest.slug} />
               </div>
             );
           })}
@@ -333,13 +380,41 @@ export default function DestinationClient({
         </div>
       </div>
 
-      {/* Kosher overview */}
-      <section className="mt-12 rounded-2xl bg-shell p-7 ring-1 ring-night/10">
-        <h2 className="text-lg font-bold text-night">מצב הכשרות {inHe(dest.name)}</h2>
-        <p className="mt-2 leading-relaxed text-night/75">{dest.practical.kosherOverview}</p>
+      {/* Everything about kosher food, once */}
+      <section id="kosher" className="mt-14 scroll-mt-24 border-t border-night/15 pt-10">
+        <h2 className="display text-3xl text-night">
+          {hasGuide ? 'אוכל כשר ושבת' : 'אוכל כשר'} {inHe(dest.name)}
+        </h2>
+        <p className="mt-3 max-w-3xl leading-relaxed text-night/80">{dest.practical.kosherOverview}</p>
+        {kosher.length > 0 ? (
+          <KosherPlaces
+            places={kosher}
+            focusId={focusPlaceId}
+            actions={(p) => <PlaceActions place={p} citySlug={dest.slug} />}
+          />
+        ) : (
+          hasGuide && (
+            <p className="mt-3 text-sm text-night/70">
+              אין בקטלוג שלנו מקום כשר מאומת {inHe(dest.name)}. זה לא אומר שאין. זה אומר שעדיין לא
+              בדקנו, ובכל מקרה כדאי לוודא מול המקום עצמו.
+            </p>
+          )
+        )}
+        {/*
+          Candle-lighting and havdala times are deliberately NOT here. They change every
+          week and this page is built once, so it would serve a stale halachic time from
+          the day after the build. The planner computes them for the real dates.
+        */}
+        {hasGuide && (
+          <p className="mt-5 text-sm text-night/70">
+            זמני כניסת שבת ויציאתה משתנים משבוע לשבוע, ולכן הם לא מופיעים בעמוד הזה -
+            הסוכן מחשב אותם לפי התאריכים של הטיול שלכם.
+          </p>
+        )}
       </section>
 
       {/* Practical info */}
+      {!hasGuide && (
       <section className="mt-12">
         <h2 className="display text-2xl text-night">מידע פרקטי לישראלים</h2>
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -351,6 +426,44 @@ export default function DestinationClient({
           ))}
         </div>
       </section>
+      )}
+    </div>
+  );
+}
+
+/** Add to trip, then what is known about a visit: rating, price band, length, map link. */
+function PlaceActions({ place, citySlug }: { place: Place; citySlug: string }) {
+  const url = placeMapUrl(place);
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-night/65">
+      <AddToTripButton citySlug={citySlug} placeId={place.id} />
+      {place.rating && <span>★ {place.rating.toFixed(1)}</span>}
+      {place.priceLevel !== undefined && (
+        <span title="רמת מחיר">
+          {place.priceLevel === 0 ? 'חינם' : '₪'.repeat(place.priceLevel)}
+        </span>
+      )}
+      {formatDurationHe(place.durationMin) && (
+        <span>{formatDurationHe(place.durationMin)}</span>
+      )}
+      {url ? (
+        <a
+          href={url}
+          {...outboundAttrs()}
+          className="text-sunset-deep transition hover:underline"
+        >
+          {outboundTarget(url) === 'wikipedia' ? 'ויקיפדיה' : 'Google Maps'} ↗︎
+        </a>
+      ) : (
+        /*
+          No reliable coordinate - better that the missing link be
+          visible than disappear silently. We do not show a button
+          that lands the user in the wrong place.
+        */
+        <span className="text-night/65" title="לא נמצאה עבור המקום הזה קואורדינטה אמינה">
+          מיקום לא אומת
+        </span>
+      )}
     </div>
   );
 }

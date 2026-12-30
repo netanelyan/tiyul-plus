@@ -3,52 +3,44 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import HeroPrompt from '@/components/HeroPrompt';
-import { FLIGHT_TRAILS } from '@/components/home/flightTrails';
 import SampleTrips from '@/components/home/SampleTrips';
 import type { SamplePreview } from '@/lib/server/homeSections';
 
 /**
  * The homepage hero - a portal, not a workspace: submitting navigates to /chat with the
- * text (and the kashrut preference if it was turned on) in the query. A clean, typographic
- * hero - cream with only a subtle gradient wash; the page's colour is the destination grid
- * below it.
+ * text (and the kashrut preference if it was turned on) in the query.
+ *
+ * One full-width photograph with the question on it, and the input on a panel that
+ * overlaps its lower edge. The two files in public/home are crops of the Santorini
+ * catalogue photo (HERO_PHOTO in homeSections, credited with the rest of the page): a
+ * wide one, and a tall one for phones, so a phone does not download the wide picture.
  */
 export default function HomeHero({ preview }: { preview: SamplePreview | null }) {
   const router = useRouter();
 
   return (
-    <div className="relative flex flex-col items-center px-2 pb-8 pt-10 sm:pb-10 sm:pt-14">
-      {/* A full-bleed background texture: subtle flight paths, fading to full transparency
-          before the popular-destinations band - the margin technique for the breakout (not
-          left-1/2 + translate, which causes horizontal scrolling when nested inside the
-          centred main) */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-0 -z-20 ml-[calc(50%-50vw)] mr-[calc(50%-50vw)] h-[460px] w-screen overflow-hidden opacity-[0.12] sm:h-[560px]"
-        style={{
-          backgroundImage: FLIGHT_TRAILS,
-          backgroundSize: 'cover',
-          backgroundPosition: 'top center',
-          backgroundRepeat: 'no-repeat',
-          maskImage: 'linear-gradient(to bottom, black 0%, transparent 100%)',
-          WebkitMaskImage: 'linear-gradient(to bottom, black 0%, transparent 100%)',
-        }}
-      />
-      {/* The warm radial wash and the emoji pill that sat here were removed on
-          2026-12-09, when the owner asked for a classier look: a quiet line of
-          type does the same job without reading as a template. */}
-      <span className="eyebrow rise-in">סוכן נסיעות בעברית</span>
-      <h1 className="display rise-in mt-4 text-center text-4xl text-night sm:text-6xl">
-        לאן טסים הפעם?
-      </h1>
-      {/* The phone width makes this three lines in the fallback font and in Heebo alike.
-          At full width it was two, then three when Heebo arrived, and the input below
-          jumped down a line. */}
-      <p className="rise-in mt-4 max-w-[19rem] sm:max-w-xl text-center leading-relaxed text-night/70">
-        במקום לגלול עוד מדריך, פשוט ספרו לי מה בא לכם. אני אבנה מסלול אמיתי,
-        יום-אחרי-יום, על מפה ובעברית.
-      </p>
+    <div className="relative -mt-8 flex flex-col items-center pb-10">
+      <div className="full-bleed relative h-[25rem] overflow-hidden bg-night-soft sm:h-[31rem]">
+        <picture>
+          <source media="(min-width: 640px)" srcSet="/home/hero-1920.webp" />
+          <img
+            src="/home/hero-828.webp"
+            alt=""
+            fetchPriority="high"
+            className="absolute inset-0 h-full w-full object-cover object-top"
+          />
+        </picture>
+        {/* Dark only behind the words; the sky and most of the village stay as shot. */}
+        <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-night/85 via-night/50 to-transparent" />
+        <div className="absolute inset-x-0 bottom-20 mx-auto max-w-3xl px-6 text-center sm:bottom-24">
+          <h1 className="display text-5xl text-cream sm:text-7xl">לאן טסים הפעם?</h1>
+          <p className="mx-auto mt-3 max-w-[20rem] leading-relaxed text-cream sm:max-w-xl sm:text-lg">
+            ספרו לי מה בא לכם, ואבנה לכם מסלול יום אחרי יום, על מפה ובעברית.
+          </p>
+        </div>
+      </div>
 
+      <div className="relative z-10 -mt-14 w-full max-w-3xl rounded-2xl bg-shell p-4 shadow-[var(--shadow-pop)] ring-1 ring-night/10 sm:p-6">
       <HeroPrompt
         onSubmit={(text, kosher) =>
           router.push(`/chat?q=${encodeURIComponent(text)}${kosher ? '&kosher=1' : ''}`)
@@ -66,6 +58,7 @@ export default function HomeHero({ preview }: { preview: SamplePreview | null })
           </Link>
         }
       />
+      </div>
 
       {/*
         The three sample trips sit BELOW the input, not above it.
@@ -75,10 +68,10 @@ export default function HomeHero({ preview }: { preview: SamplePreview | null })
         they answer the question a visitor has after reading the promise ("fine, show
         me"), which is exactly the order those two thoughts arrive in.
 
-        Constrained to the same width as the input so the hero stays one column rather
-        than becoming a hero plus a grid.
+        Wider than the input: the sample is the page's second act, laid out as a spread
+        with the pictures on one side and the days on the other.
       */}
-      <div className="w-full max-w-2xl">
+      <div className="mt-6 w-full max-w-5xl">
         <SampleTrips preview={preview} />
       </div>
     </div>

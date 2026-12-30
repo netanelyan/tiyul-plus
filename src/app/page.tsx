@@ -9,10 +9,12 @@ import Collections from '@/components/home/Collections';
 import HowItWorks from '@/components/home/HowItWorks';
 import PhotoCredits from '@/components/PhotoCredits';
 import {
-  collectionTiles,
+  HERO_PHOTO,
   flagshipCards,
+  homeCollections,
   popularCountries,
   samplePreview,
+  sharedTripPhoto,
 } from '@/lib/server/homeSections';
 import { creditsFor } from '@/lib/server/photoCredit';
 import JsonLd from '@/components/seo/JsonLd';
@@ -36,18 +38,16 @@ import { organizationLd, webSiteLd } from '@/lib/seo/jsonLd';
  * Every number on the page is counted from the catalog on the server
  * (`lib/server/homeSections.ts`); nothing is typed by hand.
  *
- * Rhythm: light hero -> dark flagships -> light countries -> light feature
- * block (on a shell card, so it reads as a different object) -> dark CTA ->
- * light collections -> light services -> light how-it-works.
+ * Every section has its own shape since 2026-12-30: a photograph, a spread, a mosaic
+ * of cities, a plain list of countries, four tall trip types. They were all the same
+ * grid of rounded cards before. No photo appears twice on the page (tested).
  */
 export default function Home() {
   const flagships = flagshipCards();
   const countryTiles = popularCountries();
-  const hubs = collectionTiles();
+  const hubs = homeCollections();
   const preview = samplePreview();
-  // The feature block's backdrop: the first flagship's landmark photo, i.e. a
-  // verified photograph already used elsewhere on this page - no new URL.
-  const featurePhoto = flagships.find((f) => f.slug === 'rome')?.photo ?? flagships[0]?.photo;
+  const featurePhoto = sharedTripPhoto();
 
   return (
     <div>
@@ -82,6 +82,7 @@ export default function Home() {
       {/* Attribution is a licence requirement: most catalog photos are CC BY / CC BY-SA. */}
       <PhotoCredits
         credits={creditsFor([
+          HERO_PHOTO,
           preview?.photo.url,
           ...flagships.map((f) => f.photo),
           featurePhoto,

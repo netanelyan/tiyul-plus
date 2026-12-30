@@ -457,6 +457,15 @@ html.a11y-no-motion *::after {
   gap: 0.35rem;
 }
 
+/*
+  A band that runs edge to edge from inside the centred main. Margins, not
+  left-1/2 + translate, which scrolls sideways when nested in a centred parent.
+*/
+.full-bleed {
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
+}
+
 /* Photo card helper: gradient always paints first = built-in fallback */
 .photo-bg {
   background-size: cover;

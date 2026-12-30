@@ -31,15 +31,15 @@ export default function TripPreview({
   return (
     <article
       data-sample={preview.key}
-      className="card-pop relative overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10"
+      className="card-pop relative overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10 lg:grid lg:grid-cols-[1.15fr_1fr]"
     >
       {/* Fixed height: the photo arrives after the text and must not move it. */}
-      <div className="grid h-44 grid-cols-2 sm:h-52">
+      <div className="grid h-44 grid-cols-2 sm:h-60 lg:h-full lg:min-h-[23rem]">
         <div className="photo-bg relative">
           <CatalogImage
             src={preview.photo.url}
             alt={preview.photo.alt}
-            sizes="(min-width: 640px) 336px, 47vw"
+            sizes="(min-width: 1024px) 290px, 47vw"
           />
         </div>
         {/* The map is on the right on a phone. On a short one the first screen ends inside
@@ -118,12 +118,12 @@ export default function TripPreview({
         </div>
       </div>
 
-      <div className="p-4 sm:p-5">
-        <h2 className="display text-xl text-night sm:text-2xl">{preview.title}</h2>
+      <div className="p-4 sm:p-6">
+        <h2 className="display text-2xl text-night sm:text-3xl">{preview.title}</h2>
         <p className="mt-0.5 text-sm text-night/70">
           {preview.country} · {preview.stops} עצירות על המפה
         </p>
-        <ol className="mt-3 grid gap-x-5 sm:grid-cols-3">
+        <ol className="mt-3 grid gap-x-5 sm:grid-cols-3 lg:grid-cols-1">
           {preview.outline.map((day, i) => (
             <li key={i} className="border-t border-night/10 py-2 text-sm text-night/75">
               <span className="flex items-center gap-1.5 font-bold text-night">

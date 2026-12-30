@@ -13,13 +13,18 @@ import { existsSync } from 'node:fs';
 import { destinations } from '@/data/destinations';
 import {
   FLAGSHIP_SLUGS,
+  HERO_PHOTO,
+  HOME_COLLECTIONS,
   HOME_COUNTRY_TILES,
   collectionTiles,
   flagshipCards,
+  homeCollections,
   popularCountries,
   samplePreview,
+  sharedTripPhoto,
 } from './homeSections';
-import { HUBS } from '@/lib/seo/hubs';
+import { HUBS, hubMembers } from '@/lib/seo/hubs';
+import { promotedMembers } from '@/lib/seo/hubData';
 import { SAMPLE_TRIPS, buildSampleTrip } from '@/lib/trip/sampleTrips';
 import { getProvider } from '@/lib/providers';
 import { creditFor } from './photoCredit';
@@ -79,6 +84,29 @@ test('collection tiles mirror the hubs and never show an empty collection', () =
   for (const t of tiles) {
     assert.ok(t.count > 0, `${t.slug} would render "0 destinations"`);
     assert.ok(HUBS.some((h) => h.slug === t.slug), `${t.slug} is not a hub`);
+  }
+});
+
+test('each trip type on the homepage shows a photo of a destination it really contains', () => {
+  assert.equal(homeCollections().length, HOME_COLLECTIONS.length);
+  for (const { slug, photoFrom } of HOME_COLLECTIONS) {
+    const hub = HUBS.find((h) => h.slug === slug)!;
+    const members = hubMembers(hub, promotedMembers()).map((m) => m.dest.slug);
+    assert.ok(members.includes(photoFrom), `${photoFrom} is not in ${slug}`);
+  }
+});
+
+test('no photo appears twice on the homepage, and each one is credited', () => {
+  const photos = [
+    HERO_PHOTO,
+    samplePreview()?.photo.url,
+    sharedTripPhoto(),
+    ...[...flagshipCards(), ...homeCollections()].map((c) => c.photo),
+  ];
+  assert.ok(photos.every(Boolean));
+  assert.equal(new Set(photos).size, photos.length);
+  for (const p of photos) {
+    if (p!.includes('wikimedia')) assert.ok(creditFor(p), `no credit for ${p}`);
   }
 });
 

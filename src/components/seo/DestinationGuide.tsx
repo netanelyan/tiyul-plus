@@ -1,21 +1,17 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { Country, Destination, Place } from '@/lib/types';
+import type { Country, Destination } from '@/lib/types';
 import { adapterLink, powerSentence } from '@/data/gear';
 import { categoryMeta } from '@/lib/categories';
-import { daysHe, formatDurationHe } from '@/lib/duration';
+import { daysHe } from '@/lib/duration';
 import { hePrefix } from '@/lib/hebrew';
-import CatalogImage from '@/components/CatalogImage';
 import { formatAmount } from '@/lib/trip/cost';
-import KosherBadge from '@/components/KosherBadge';
-import KosherNote from '@/components/KosherNote';
 import {
   MIN_FAMILY_PLACES,
   calendarForDestination,
   familyPlaces,
   guideGroups,
   itineraryDays,
-  kosherPlaces,
   plannerHref,
 } from '@/lib/seo/guide';
 import { faqPairs } from '@/lib/seo/jsonLd';
@@ -44,6 +40,13 @@ import { travelFactTitle } from '@/lib/domestic';
  * omitted** rather than filled: that is why almost every block below is behind a
  * length check.
  *
+ * ## What it leaves out
+ *
+ * The place cards, the kosher places and the summary are above it, in
+ * `DestinationClient`, whose served HTML holds every place with its description. Until
+ * 2026-12-30 they were printed here a second time, which made up most of a 28,000px
+ * phone page. The lists here name the places and stop there.
+ *
  * ## Headings
  *
  * Phrased the way Hebrew speakers actually type a travel query - "what to do
@@ -62,7 +65,6 @@ export default function DestinationGuide({
   const inCity = hePrefix('ב', dest.name);
   const toCity = hePrefix('ל', dest.name);
   const groups = guideGroups(dest);
-  const kosher = kosherPlaces(dest);
   const family = familyPlaces(dest);
   const days = itineraryDays(dest);
   const events = calendarForDestination(dest);
@@ -83,60 +85,37 @@ export default function DestinationGuide({
       <h2 className="display text-2xl text-night sm:text-3xl">
         המדריך של טיול+ {toCity}
       </h2>
-      <p className="mt-3 max-w-3xl leading-relaxed text-night/75">{dest.summary}</p>
-
-      {dest.editorialRating && (
-        <p className="mt-4 max-w-3xl rounded-2xl bg-shell p-4 text-sm leading-relaxed text-night/80 ring-1 ring-night/10">
-          <span className="font-bold text-night">
-            המלצת הצוות: {dest.editorialRating.score}/5
-          </span>{' '}
-          {dest.editorialRating.verdict}
-          <span className="mt-1 block text-xs text-night/65">
-            דירוג עריכתי של צוות טיול+, לא ממוצע של ביקורות משתמשים.
-          </span>
-        </p>
-      )}
-
       {/* ---- What to do: the catalog's real places, grouped ---- */}
       {groups.length > 0 && (
         <div className="mt-10">
-          <SectionHeading icon="📍">מה לעשות {inCity}</SectionHeading>
+          <SectionHeading>מה לעשות {inCity}</SectionHeading>
           <p className="mt-2 text-sm text-night/70">
             {dest.places.length} מקומות שנאספו ונבדקו על ידי הצוות.
           </p>
-          {groups.map((g) => (
-            <div key={g.category} className="mt-6">
-              {/*
-                The category's own colour, which the map pins and the filter
-                chips above this guide already use. It was grey here, so nine
-                group headers in a row were indistinguishable from the body text
-                between them. This is the lowest-effort place on the page to put
-                colour, because the value is already in `categoryMeta`.
-              */}
-              <h4
-                className="flex items-center gap-2 text-sm font-black"
-                style={{ color: categoryMeta[g.category].color }}
-              >
-                <span aria-hidden="true">{categoryMeta[g.category].emoji}</span>
-                {categoryMeta[g.category].label}
-                <span className="text-xs font-bold opacity-60">{g.places.length}</span>
-              </h4>
-              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                {g.places.map((p) => (
-                  <PlaceCard key={p.id} place={p}>
-                    <PlaceMeta place={p} />
-                  </PlaceCard>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <dl className="mt-4 grid gap-x-10 sm:grid-cols-2">
+            {groups.map((g) => (
+              <div key={g.category} className="border-t border-night/10 py-3">
+                <dt className="flex items-center gap-2 font-bold text-night">
+                  <span
+                    aria-hidden
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: categoryMeta[g.category].color }}
+                  />
+                  {categoryMeta[g.category].label}
+                </dt>
+                <dd className="mt-1 text-sm leading-relaxed text-night/75">
+                  {g.places.map((p) => p.name).join(' · ')}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
       )}
 
       {/* ---- How many days: answered from the curated itinerary, not a guess ---- */}
       {days.length > 0 && (
         <div className="mt-10">
-          <SectionHeading icon="🗓️">כמה ימים {inCity}</SectionHeading>
+          <SectionHeading>כמה ימים {inCity}</SectionHeading>
           <p className="mt-2 max-w-3xl leading-relaxed text-night/75">
             המסלול המוכן שלנו {toCity} הוא{' '}
             <strong className="text-night">{daysHe(days.length)}</strong>, והוא מכסה{' '}
@@ -149,7 +128,7 @@ export default function DestinationGuide({
       {/* ---- The route itself, day by day ---- */}
       {days.length > 0 && (
         <div className="mt-8">
-          <SectionHeading icon="🧭">מסלול {toCity} - יום אחרי יום</SectionHeading>
+          <SectionHeading>מסלול {toCity} - יום אחרי יום</SectionHeading>
           <ol className="mt-4 space-y-4">
             {days.map((d) => (
               <li key={d.day} className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
@@ -183,57 +162,19 @@ export default function DestinationGuide({
       {/* ---- Family: only when there is enough tagged to be worth a heading ---- */}
       {family.length >= MIN_FAMILY_PLACES && (
         <div className="mt-10">
-          <SectionHeading icon="👨‍👩‍👧">טיול משפחתי {toCity}</SectionHeading>
+          <SectionHeading>טיול משפחתי {toCity}</SectionHeading>
           <p className="mt-2 text-sm text-night/70">
             {family.length} מקומות בקטלוג מסומנים כמתאימים למשפחות עם ילדים.
           </p>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-            {family.map((p) => (
-              <PlaceCard key={p.id} place={p}>
-                <PlaceMeta place={p} />
-              </PlaceCard>
-            ))}
-          </ul>
+          <p className="mt-2 max-w-3xl leading-relaxed text-night/75">
+            {family.map((p) => p.name).join(' · ')}
+          </p>
         </div>
       )}
 
-      {/* ---- Kosher and Shabbat: the differentiator ---- */}
-      <div className="mt-10">
-        <SectionHeading icon="🍽️">אוכל כשר ושבת {inCity}</SectionHeading>
-        <p className="mt-2 max-w-3xl leading-relaxed text-night/75">
-          {dest.practical.kosherOverview}
-        </p>
-        {kosher.length > 0 ? (
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-            {kosher.map((p) => (
-              <PlaceCard key={p.id} place={p}>
-                <KosherNote note={p.kosherNote} className="mt-2" />
-                <KosherBadge kashrut={p.kashrut} className="mt-2" />
-              </PlaceCard>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-3 text-sm text-night/70">
-            אין בקטלוג שלנו מקום כשר מאומת {inCity}. זה לא אומר שאין. זה אומר שעדיין לא
-            בדקנו, ובכל מקרה כדאי לוודא מול המקום עצמו.
-          </p>
-        )}
-        {/*
-          Candle-lighting and havdala times are deliberately NOT here. They are a
-          different time every week and this page is built once, so a static page
-          would serve a stale halachic time from the day after the build - worse
-          than no time at all. The planner computes them against the traveller's
-          real dates.
-        */}
-        <p className="mt-3 text-sm text-night/70">
-          זמני כניסת שבת ויציאתה משתנים משבוע לשבוע, ולכן הם לא מופיעים בעמוד הזה -
-          הסוכן מחשב אותם לפי התאריכים של הטיול שלכם.
-        </p>
-      </div>
-
       {/* ---- When to go: bestSeason (166/166) + sourced calendar entries ---- */}
       <div className="mt-10">
-        <SectionHeading icon="☀️">מתי כדאי לנסוע {toCity}</SectionHeading>
+        <SectionHeading>מתי כדאי לנסוע {toCity}</SectionHeading>
         <p className="mt-2 max-w-3xl leading-relaxed text-night/75">{dest.bestSeason}</p>
         {events.length > 0 && (
           <>
@@ -265,7 +206,7 @@ export default function DestinationGuide({
       {/* ---- Costs: only the 19 cities that have a sourced figure ---- */}
       {cost && (
         <div className="mt-10">
-          <SectionHeading icon="💰">כמה זה עולה {inCity}</SectionHeading>
+          <SectionHeading>כמה זה עולה {inCity}</SectionHeading>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-night/70">
             הוצאה יומית טיפוסית לאדם על תחבורה מקומית, אוכל וכניסות -{' '}
             <strong className="text-night">בלי טיסות ובלי לינה</strong>.
@@ -298,7 +239,7 @@ export default function DestinationGuide({
 
       {/* ---- Getting there: city facts plus the country's own practical block ---- */}
       <div className="mt-10">
-        <SectionHeading icon="✈️">איך מגיעים {toCity} ואיך מסתובבים</SectionHeading>
+        <SectionHeading>איך מגיעים {toCity} ואיך מסתובבים</SectionHeading>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2">
           <Fact title={travelFactTitle(dest, 'טיסות מתל אביב')} text={dest.practical.flights} />
           <Fact title="תחבורה בעיר" text={dest.practical.gettingAround} />
@@ -318,7 +259,7 @@ export default function DestinationGuide({
           can see. One function, so they cannot. */}
       {faq.length >= 2 && (
         <div className="mt-10">
-          <SectionHeading icon="❓">שאלות נפוצות על {dest.name}</SectionHeading>
+          <SectionHeading>שאלות נפוצות על {dest.name}</SectionHeading>
           <dl className="mt-4 space-y-4">
             {faq.map((qa) => (
               <div key={qa.question} className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
@@ -387,142 +328,9 @@ export default function DestinationGuide({
   );
 }
 
-/** A place's name plus its local name, which is what you hand a taxi driver. */
-/**
- * A section heading.
- *
- * There are nine sections in this guide and they were nine `<h3>` with one
- * identical class, which is the same drift entry (ss) fixed for the trip
- * screen's panel bars - inverted. There, five sibling blocks had each invented
- * their own header; here, nine had exactly one, so nothing told a reader where
- * they were and the page read as continuous text.
- *
- * A marker and a rule are enough to make it scannable, and `icon` is required
- * for the same reason `PanelSection`'s is: one emoji out of nine is what an
- * optional field produces.
- */
-function SectionHeading({ icon, children }: { icon: string; children: ReactNode }) {
-  return (
-    <h3 className="flex items-center gap-2 border-b border-night/10 pb-2 display text-xl text-night">
-      <span aria-hidden>{icon}</span>
-      {children}
-    </h3>
-  );
-}
-
-/**
- * A place's photo, WITHOUT the client component.
- *
- * `PlaceThumb` does the same job above this guide, but it carries `useState` to
- * catch a broken image, so it is a client component. This guide is the one part
- * of the destination page that ships no client JS at all - `KosherBadge`,
- * `KosherNote` and everything else here render on the server - and a client
- * island per place would undo that on a page whose whole point is being static.
- *
- * So the fallback is done in CSS instead of in JS: the category tile is the
- * container's own background with the emoji centred in it, and the photo sits
- * on top. A photo that fails to load simply reveals the tile underneath, which
- * is the same outcome `PlaceThumb` reaches with state.
- *
- * `alt=""` on purpose, twice over: the place name is the adjacent heading, so
- * announcing it again is noise - and an `alt` string is what a browser paints
- * over the tile when the image 404s, which is the one thing this arrangement is
- * built to avoid.
- */
-function GuideThumb({ place }: { place: Place }) {
-  const meta = categoryMeta[place.category];
-  return (
-    <div
-      className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl ring-1 ring-night/10"
-      style={{ backgroundColor: `${meta.color}1a` }}
-      role="img"
-      aria-label={meta.label}
-    >
-      <span aria-hidden className="absolute inset-0 flex items-center justify-center text-2xl opacity-80">
-        {meta.emoji}
-      </span>
-      {place.photo && (
-        <CatalogImage src={place.photo} alt="" sizes="80px" />
-      )}
-    </div>
-  );
-}
-
-/**
- * One place in the guide: picture, name, description, meta.
- *
- * The three lists in this file - what to do, family, kosher - had the same card
- * written out three times, which is how the picture came to be missing from all
- * of them at once. One component now, so a change reaches every list.
- */
-function PlaceCard({ place, children }: { place: Place; children?: ReactNode }) {
-  return (
-    <li className="flex gap-3 rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-      <GuideThumb place={place} />
-      <div className="min-w-0 flex-1">
-        <PlaceHeading place={place} />
-        <p className="mt-1 text-sm leading-relaxed text-night/75">{place.description}</p>
-        {children}
-      </div>
-    </li>
-  );
-}
-
-function PlaceHeading({ place }: { place: Place }) {
-  return (
-    <h5 className="font-bold text-night">
-      {place.mustSee && (
-        <span className="text-zest" aria-label="חובה לראות">
-          ★{' '}
-        </span>
-      )}
-      {place.name}
-      {place.nameLocal && (
-        <span className="ms-2 text-xs font-medium text-night/65">{place.nameLocal}</span>
-      )}
-    </h5>
-  );
-}
-
-/**
- * Visit length and price band, each rendered only where the catalog has it -
- * `durationMin` is present on 1,592 of 1,822 places and `priceLevel` on 1,525.
- *
- * `formatDurationHe` returns null rather than a string when there is nothing
- * real to say, and it is what keeps "about 1 hours" off the page: Hebrew has a
- * dual form, so the correct rendering of 120 minutes is a word, not a number.
- */
-function PlaceMeta({ place }: { place: Place }) {
-  const duration = formatDurationHe(place.durationMin);
-  const price = priceLabel(place.priceLevel);
-  if (!duration && !price) return null;
-  return (
-    <p className="mt-2 text-xs text-night/70">
-      {[duration, price].filter(Boolean).join(' · ')}
-    </p>
-  );
-}
-
-/**
- * The catalog's 0-3 band as words.
- *
- * Deliberately not a number or a currency: `priceLevel` is a band, and printing
- * it as a price would be inventing a figure the catalog does not hold. The only
- * real money on this page is the sourced daily-cost block.
- */
-function priceLabel(level: Place['priceLevel']): string | null {
-  switch (level) {
-    case 0:
-      return 'כניסה חופשית';
-    case 1:
-      return 'מחיר נמוך';
-    case 2:
-      return 'מחיר בינוני';
-    case 3:
-      return 'יקר';
-    default:
-      return null;
-  }
+/** A section heading. The rule under it is what makes nine sections easy to scan. */
+function SectionHeading({ children }: { children: ReactNode }) {
+  return <h3 className="display border-b border-night/10 pb-2 text-2xl text-night">{children}</h3>;
 }
 
 function Fact({ title, text, link }: { title: string; text: string; link?: { href: string; label: string } | null }) {

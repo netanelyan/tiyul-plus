@@ -121,7 +121,12 @@ export default async function DestinationPage({
   return (
     <>
       <JsonLd data={ld} />
-      <DestinationClient dest={dest} country={country} heading={destinationSnippet(dest, country).h1} />
+      <DestinationClient
+        dest={dest}
+        country={country}
+        heading={destinationSnippet(dest, country).h1}
+        hasGuide={promoted}
+      />
       {/* On every destination that has a live itinerary page, not only the promoted ones. */}
       <ItineraryLinks
         heading={`מסלול מוכן ${hePrefix('ל', dest.name)}`}

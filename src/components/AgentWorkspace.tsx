@@ -348,14 +348,16 @@ export default function AgentWorkspace() {
         </p>
 
         {/* Shared input + chips - a chip fills the field for editing, submitting starts the conversation */}
-        <HeroPrompt
-          onSubmit={(text, kosher) => {
-            setPending({ q: text, kosher });
-            setStarted(true);
-            setDraft(true);
-            writeChatUrl(DRAFT_URL);
-          }}
-        />
+        <div className="rise-in-late mt-8 w-full max-w-2xl">
+          <HeroPrompt
+            onSubmit={(text, kosher) => {
+              setPending({ q: text, kosher });
+              setStarted(true);
+              setDraft(true);
+              writeChatUrl(DRAFT_URL);
+            }}
+          />
+        </div>
 
         <ResumeTrips className="rise-in-late mt-8" />
 

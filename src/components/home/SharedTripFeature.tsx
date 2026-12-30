@@ -24,17 +24,17 @@ import CardPhoto from '@/components/CardPhoto';
  */
 export default function SharedTripFeature({ photo }: { photo?: string }) {
   return (
-    <section className="py-10">
-      <div className="grid items-center gap-6 overflow-hidden rounded-3xl bg-shell ring-1 ring-night/10 lg:grid-cols-2">
+    <section className="pb-12 sm:pb-16">
+      <div className="grid gap-6 overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10 lg:grid-cols-2">
         {/* The mock, on the visual side */}
         <div className="relative min-h-[320px] lg:min-h-[420px]">
           <CardPhoto
             photo={photo}
-            overlay="linear-gradient(180deg, rgba(36,27,77,0.15) 0%, rgba(36,27,77,0.75) 100%)"
+            overlay={null}
             className="photo-bg absolute inset-0"
             sizes="(min-width: 1024px) 50vw, 94vw"
           />
-          <div className="absolute inset-x-5 bottom-5 rounded-2xl bg-cream/95 p-4 shadow-[var(--shadow-pop)] backdrop-blur sm:inset-x-8 sm:bottom-8">
+          <div className="absolute inset-x-5 bottom-5 rounded-2xl bg-cream p-4 shadow-[var(--shadow-pop)] sm:inset-x-8 sm:bottom-8">
             <div className="flex items-center justify-between">
               <span className="text-sm font-extrabold text-night">יום 2 · רומא</span>
               <span className="rounded-full bg-lagoon/15 px-2 py-0.5 text-xs font-bold text-lagoon-deep">
@@ -70,7 +70,7 @@ export default function SharedTripFeature({ photo }: { photo?: string }) {
         </div>
 
         {/* The pitch */}
-        <div className="p-6 sm:p-8 lg:p-10">
+        <div className="self-center p-6 sm:p-8 lg:p-10">
           <span className="eyebrow">בחינם לכולם</span>
           <h2 className="display mt-3 text-3xl text-night sm:text-4xl">טיול משותף</h2>
           <p className="mt-3 text-base leading-relaxed text-night/75 sm:text-lg">

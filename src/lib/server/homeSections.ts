@@ -40,6 +40,16 @@ export const FLAGSHIP_SLUGS = [
   'new-york',
 ] as const;
 
+/** The hero's photograph. The page serves its own crops of it, so it is named here for the credit. */
+export const HERO_PHOTO =
+  'https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/Oia_sunset_-_panoramio_%282%29.jpg/500px-Oia_sunset_-_panoramio_%282%29.jpg';
+
+/**
+ * Cities whose landmark photo does not survive a card crop: the Burj Khalifa one is
+ * nearly black and the Statue of Liberty one loses its head. These use the city photo.
+ */
+const USE_CITY_PHOTO = new Set(['dubai', 'new-york']);
+
 export interface FlagshipCard {
   slug: string;
   name: string;
@@ -61,7 +71,7 @@ export function flagshipCards(): FlagshipCard[] {
       slug: d.slug,
       name: d.name,
       country: country?.name ?? '',
-      photo: d.iconicLandmark?.photo ?? d.photo,
+      photo: USE_CITY_PHOTO.has(slug) ? d.photo : (d.iconicLandmark?.photo ?? d.photo),
       places: d.places.length,
       days: d.itinerary.length,
       kosher: d.places.filter((p) => p.category.startsWith('kosher')).length,
@@ -140,6 +150,32 @@ export function collectionTiles(): CollectionTile[] {
       sample: mine.slice(0, 3).map((m) => m.dest.name),
     };
   }).filter((t) => t.count > 0);
+}
+
+/**
+ * The four trip types the homepage shows, each with a photo from one of its own
+ * destinations. All of the hubs used to be here, and their first members are the
+ * flagship cities, so the same few photos came round again. `/collections` has the rest.
+ */
+export const HOME_COLLECTIONS: { slug: string; photoFrom: string }[] = [
+  { slug: 'family', photoFrom: 'mallorca' },
+  { slug: 'kosher', photoFrom: 'london' },
+  { slug: 'nature', photoFrom: 'dolomites' },
+  { slug: 'romantic', photoFrom: 'florence' },
+];
+
+export function homeCollections(): CollectionTile[] {
+  const tiles = collectionTiles();
+  return HOME_COLLECTIONS.flatMap(({ slug, photoFrom }) => {
+    const tile = tiles.find((t) => t.slug === slug);
+    const photo = destinations.find((d) => d.slug === photoFrom)?.photo;
+    return tile ? [{ ...tile, photo }] : [];
+  });
+}
+
+/** The stop behind the shared-trip mock, which shows a day in Rome. */
+export function sharedTripPhoto(): string | undefined {
+  return destinations.find((d) => d.slug === 'rome')?.places.find((p) => p.id === 'rom-campo')?.photo;
 }
 
 /**

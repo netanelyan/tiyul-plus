@@ -67,7 +67,8 @@ export default function AddToTripButton({
         addPlace(citySlug, placeId);
         setJustAdded(true);
       }}
-      className="rounded-full bg-sunset px-3 py-1.5 text-xs font-bold text-cream transition hover:bg-sunset-deep"
+      // Quiet on purpose: there is one per place, and the page has one primary button
+      className="min-h-9 rounded-full px-3.5 text-xs font-bold text-night ring-1 ring-night/25 transition hover:bg-night hover:text-cream"
     >
       {currentTrip ? `+ הוספה ל״${currentTrip.name}״` : '+ הוספה לטיול חדש'}
     </button>

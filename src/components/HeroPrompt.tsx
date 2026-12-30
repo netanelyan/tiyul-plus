@@ -77,7 +77,7 @@ export default function HeroPrompt({
           // Empty: the press means "where do I type?", so answer it
           else inputRef.current?.focus();
         }}
-        className="rise-in-late mt-8 w-full max-w-2xl"
+        className="w-full"
       >
         {/* Below sm: a full-width field with a full-width button under it. From sm: the button sits inside the field */}
         <div className="relative">
