@@ -29,17 +29,15 @@ export default function ItineraryLinks({
           לכל המסלולים המוכנים
         </Link>
       </div>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-4 grid border-t border-night/15 sm:grid-cols-2 sm:gap-x-12">
         {links.map((l) => (
-          <li key={l.href}>
+          <li key={l.href} className="border-b border-night/15">
             <Link
               href={l.href}
-              className="block h-full rounded-2xl bg-shell p-4 ring-1 ring-night/10 transition hover:ring-night/25"
+              className="group flex min-h-14 items-center justify-between gap-4 py-3"
             >
-              <span className="block font-bold text-night">{l.label}</span>
-              <span className="mt-1 block text-sm text-night/70">
-                {l.stops} עצירות על המפה, מסודרות לפי ימים
-              </span>
+              <span className="font-bold text-night transition group-hover:text-sunset-deep">{l.label}</span>
+              <span className="shrink-0 text-sm text-night/70">{l.stops} עצירות</span>
             </Link>
           </li>
         ))}

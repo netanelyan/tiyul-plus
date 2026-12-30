@@ -8,6 +8,15 @@ const ownSrcSet = (src: string) =>
     : undefined;
 
 /**
+ * Unsplash resizes to any `w` it is asked for. The catalog stores w=1600, so a 170px card on a
+ * phone downloaded up to 540 KB; with these the browser takes the width it draws.
+ */
+const unsplashSrcSet = (src: string) =>
+  /^https:\/\/images\.unsplash\.com\/.+[?&]w=1600\b/.test(src)
+    ? [400, 640, 960, 1280, 1600].map((w) => `${src.replace(/([?&])w=1600\b/, `$1w=${w}`)} ${w}w`).join(', ')
+    : undefined;
+
+/**
  * A catalog photograph, filling its (positioned) parent.
  *
  * Every catalog photo on the site renders through here, so there is one answer
@@ -80,7 +89,7 @@ export default function CatalogImage({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={resolved}
-      srcSet={ownSrcSet(resolved) ?? thumbShrinkSrcSet(resolved)}
+      srcSet={ownSrcSet(resolved) ?? unsplashSrcSet(resolved) ?? thumbShrinkSrcSet(resolved)}
       sizes={sizes}
       alt={alt}
       {...(alt === '' ? { 'aria-hidden': true } : {})}

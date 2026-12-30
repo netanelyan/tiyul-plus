@@ -39,7 +39,7 @@ export default function CollectionsIndex() {
   const lead = leadPhotos(members);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <JsonLd
         data={breadcrumbLd([
           { name: 'טיול+', path: '/' },
@@ -53,10 +53,9 @@ export default function CollectionsIndex() {
         / אוספי יעדים
       </nav>
 
-      <h1 className="display mt-4 text-3xl text-night sm:text-4xl">אוספי יעדים</h1>
-      <p className="mt-3 max-w-2xl leading-relaxed text-night/75">
-        לא תמיד מחפשים עיר. לפעמים מחפשים סוג של טיול, והאוספים כאן בנויים מהמקומות שבאמת
-        יש בכל יעד בקטלוג שלנו, ולא מרשימה שמישהו כתב מהזיכרון.
+      <h1 className="display mt-4 text-4xl text-night sm:text-5xl">אוספי יעדים</h1>
+      <p className="mt-2 max-w-2xl leading-relaxed text-night/75">
+        לפעמים מחפשים סוג של טיול ועוד לא יודעים לאן.
       </p>
       <p className="mt-2 text-sm text-night/70">
         כבר יודעים לאן?{' '}
@@ -69,39 +68,34 @@ export default function CollectionsIndex() {
         Each collection leads with a photograph of a destination that is
         actually in it.
 
-        This page used to be twelve text tiles, and it was the only page in the
-        catalog layer with no pictures at all - on a travel site, where the
-        collection pages it links to carry 38 photographs each. The photo is not
-        decoration: it is the one part of the card that says what a collection
-        like "nature" or "kosher food" looks like before you click, and it costs
-        nothing: `hubMembers` already resolves every member and each card already
-        carries its own verified `photo`.
+        Tall pictures with the title under them, as on the homepage. Each card also carried its
+        collection's intro until 2026-12-30: twelve paragraphs to read before choosing, when
+        the title already says it and the collection's own page opens with that text.
 
         `CardPhoto` rather than a background-image, for the reason entry (ff)
         records: a background image cannot be lazily loaded, and twelve of them
         would all fetch on load.
       */}
-      <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {HUBS.map((hub) => {
-          const inHub = hubMembers(hub, members);
-          return (
-            <li key={hub.slug}>
-              <Link
-                href={`/collections/${hub.slug}`}
-                className="group block h-full overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10 transition hover:ring-night/30"
-              >
-                <CardPhoto photo={lead.get(hub.slug)} className="photo-bg relative h-28" />
-                <div className="p-5">
-                  <h2 className="font-bold text-night">
-                    <span aria-hidden="true">{hub.emoji}</span> {hub.title}
-                  </h2>
-                  <p className="mt-2 text-sm leading-relaxed text-night/70">{hub.intro}</p>
-                  <p className="mt-3 text-xs font-bold text-night/65">{inHub.length} יעדים</p>
-                </div>
-              </Link>
-            </li>
-          );
-        })}
+      <ul className="mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4">
+        {HUBS.map((hub) => (
+          <li key={hub.slug}>
+            <Link prefetch={false} href={`/collections/${hub.slug}`} className="group block">
+              <CardPhoto
+                photo={lead.get(hub.slug)}
+                overlay={null}
+                className="photo-bg relative aspect-[4/5] overflow-hidden rounded-lg"
+                // The width of the whole photo: in a tall box it is drawn wider than the box
+                sizes="(min-width: 1024px) 520px, 88vw"
+              />
+              <h2 className="display mt-3 text-xl leading-tight text-night transition group-hover:text-sunset-deep sm:text-2xl">
+                {hub.title}
+              </h2>
+              <p className="mt-1 text-xs font-medium text-night/70 sm:text-sm">
+                {hubMembers(hub, members).length} יעדים
+              </p>
+            </Link>
+          </li>
+        ))}
       </ul>
 
       {/*
@@ -110,7 +104,7 @@ export default function CollectionsIndex() {
         to it. Grouped by country so it reads as a short list per country.
       */}
       <section id="itineraries" className="mt-14 scroll-mt-24">
-        <h2 className="display text-2xl text-night">מסלולים מוכנים לפי מדינה</h2>
+        <h2 className="display text-3xl text-night">מסלולים מוכנים לפי מדינה</h2>
         <p className="mt-2 max-w-2xl leading-relaxed text-night/75">
           כל מסלול מחולק לימים, עם מפה של העצירות. אפשר לפתוח אותו במתכנן ולשנות לפי התאריכים
           שלכם.

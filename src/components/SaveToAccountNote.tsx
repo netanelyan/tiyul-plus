@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { PhoneIcon } from '@/components/trip/icons';
 import { requestLogin } from '@/components/LoginGate';
 
 const DISMISSED_KEY = 'tiyul-plus:save-note-dismissed';
@@ -44,10 +45,8 @@ export default function SaveToAccountNote() {
   };
 
   return (
-    <div className="mt-3 flex items-start gap-3 rounded-2xl bg-shell px-4 py-3 ring-1 ring-night/10 print:hidden">
-      <span aria-hidden className="text-base leading-6">
-        📱
-      </span>
+    <div className="mt-8 flex items-start gap-3 rounded-2xl bg-shell px-4 py-3 ring-1 ring-night/10 print:hidden">
+      <PhoneIcon className="h-6 w-6 text-night/65" />
       <p className="min-w-0 flex-1 text-sm leading-relaxed text-night/75">
         הטיול שמור כרגע רק בדפדפן הזה.{' '}
         <button

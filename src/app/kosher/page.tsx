@@ -65,10 +65,9 @@ export default async function KosherPage() {
         })}
       />
 
-      <h1 className="display text-3xl text-night sm:text-4xl">כשרות בעולם</h1>
-      <p className="mt-2 max-w-2xl leading-relaxed text-night/70">
-        כל מקום כשר שיש לנו בקטלוג, לפי עיר: מסעדות, חנויות ובתי חב&quot;ד, עם מפה, פרטים
-        ופרטי ההשגחה כפי שנמסרו. המידע נאסף ממקורות ציבוריים, ולכן חשוב לוודא מול המקום לפני הביקור.
+      <h1 className="display text-4xl text-night sm:text-5xl">כשרות בעולם</h1>
+      <p className="mt-2 max-w-2xl leading-relaxed text-night/75">
+        מסעדות, חנויות ובתי חב&quot;ד לפי עיר. את הכשרות חשוב לוודא מול המקום לפני שמגיעים.
       </p>
       <KosherSearch cities={cities} />
     </div>

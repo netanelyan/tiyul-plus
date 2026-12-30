@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { getProvider } from '@/lib/providers';
 import DestinationBrowser from '@/components/DestinationBrowser';
 import { buildDestinationCards } from '@/lib/destinationCards';
@@ -51,7 +50,7 @@ export default async function CountriesPage() {
       {/*
         The list is every destination the browser renders, not a sample and not
         the promoted subset: filtering here is client-side, so all of them are
-        genuinely in this page's DOM, and a list that named fewer would be
+        genuinely in this page's DOM (the later ones hidden with CSS until "more"), and a list that named fewer would be
         describing a different page than the one that shipped.
       */}
       <JsonLd
@@ -63,21 +62,10 @@ export default async function CountriesPage() {
         })}
       />
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="display text-3xl text-night">לאן טסים?</h1>
-          <p className="mt-2 text-night/70">
-            {dests.length} יעדים ב-{countries.length} מדינות, כל אחד עם מסלול מוכן, מפה ושכבת
-            כשרות. אפשר לבחור יבשת, ואז לצמצם לפי אופי.
-          </p>
-        </div>
-        <Link
-          href="/chat"
-          className="rounded-xl bg-shell px-4 py-2.5 text-sm font-bold text-night ring-1 ring-night/15 transition hover:ring-night/30"
-        >
-          לא בטוחים? לשאול את הסוכן ←
-        </Link>
-      </div>
+      <h1 className="display text-4xl text-night sm:text-5xl">לאן טסים?</h1>
+      <p className="mt-2 text-night/75">
+        {dests.length} יעדים ב-{countries.length} מדינות, ולכל אחד מסלול מוכן ומפה.
+      </p>
 
       {/*
         No site-wide search field here. There was one, and it created two

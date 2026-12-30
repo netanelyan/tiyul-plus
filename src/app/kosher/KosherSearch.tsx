@@ -2,7 +2,7 @@
 
 import { outboundAttrs, placeMapUrl } from '@/lib/outbound';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Place } from '@/lib/types';
 import { citySearchNames, normalizeQuery } from '@/lib/citySearch';
@@ -11,6 +11,8 @@ import Flag from '@/components/Flag';
 import CardPhoto from '@/components/CardPhoto';
 import KosherBadge from '@/components/KosherBadge';
 import { kashrutIsShippable } from '@/lib/kashrut';
+import Fold from '@/components/Fold';
+import { SearchIcon } from '@/components/trip/icons';
 import KosherNote from '@/components/KosherNote';
 
 export interface KosherCity {
@@ -86,52 +88,36 @@ export default function KosherSearch({ cities }: { cities: KosherCity[] }) {
 
   const selected = covered.find((c) => c.slug === selectedSlug) ?? null;
 
-  return (
-    <div className="mt-5">
-      {/* ---- A row of real numbers from the data ---- */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="badge rounded-full bg-lagoon/12 px-3.5 py-1.5 text-sm font-bold text-lagoon-deep">
-          ✡️ {stats.places} מקומות כשרים
-        </span>
-        <span className="badge rounded-full bg-night/5 px-3.5 py-1.5 text-sm font-bold text-night/70">
-          🌍 {stats.cities} ערים בקטלוג
-        </span>
-        {/*
-          The honest denominator. A filter that shows only what it has, without
-          saying what it does not have, reads as coverage rather than as a
-          sample - and this layer's whole value is that its numbers can be
-          trusted.
-        */}
-        <span className="badge rounded-full bg-night/5 px-3.5 py-1.5 text-sm font-bold text-night/70">
-          ✅ {stats.verified} מתוכם נבדקו מול מקור עם תאריך
-        </span>
-        <span className="badge rounded-full bg-night/5 px-3.5 py-1.5 text-sm font-medium text-night/70">
-          המידע נאסף ממקורות ציבוריים · לוודא מול המקום
-        </span>
-      </div>
-      <p className="mt-2 text-xs font-medium leading-relaxed text-night/65">
-        הרשימה מציגה רק מקומות שיש עליהם מידע בקטלוג שלנו. {stats.places - stats.verified} מהרשומות
-        מדווחות ממקורות ציבוריים בלי תאריך בדיקה שלנו, והן מסומנות ככאלה בכל כרטיס. היעדר מקום
-        מהרשימה לא אומר שהוא לא כשר, רק שאין לנו עליו מידע.
-      </p>
+  /** A city replaces the grid, so the page goes back to its top: the card may have been far down. */
+  const topRef = useRef<HTMLDivElement>(null);
+  const select = (slug: string | null) => {
+    setSelectedSlug(slug);
+    requestAnimationFrame(() => {
+      topRef.current?.focus({ preventScroll: true });
+      topRef.current?.scrollIntoView({ block: 'start' });
+    });
+  };
 
-      {/* ---- Search ---- */}
+  return (
+    <div ref={topRef} tabIndex={-1} className="mt-6 scroll-mt-24 outline-none">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (filtered.length === 1) setSelectedSlug(filtered[0].slug);
+          if (filtered.length === 1) select(filtered[0].slug);
         }}
-        className="mt-4 max-w-md"
+        className="relative max-w-xl"
       >
+        <SearchIcon className="pointer-events-none absolute inset-y-0 start-4 my-auto h-5 w-5 text-night/65" />
         <input
+          type="search"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
             setSelectedSlug(null);
           }}
-          placeholder="חיפוש עיר או מדינה: וינה, תאילנד, בנגקוק…"
+          placeholder="עיר או מדינה"
           aria-label="חיפוש עיר עם מידע כשרות"
-          className="w-full rounded-2xl border border-night/15 bg-shell px-5 py-3.5 text-night shadow-inner outline-none transition placeholder:text-night/65 focus:border-sunset/50 focus:ring-4 focus:ring-sunset/15"
+          className="min-h-14 w-full rounded-full border border-night/15 bg-shell pe-5 ps-12 text-base text-night outline-none transition placeholder:text-night/65 focus:border-sunset/50 focus:ring-4 focus:ring-sunset/15"
         />
       </form>
 
@@ -139,13 +125,13 @@ export default function KosherSearch({ cities }: { cities: KosherCity[] }) {
       {selected && (
         <div className="rise-in mt-7">
           <button
-            onClick={() => setSelectedSlug(null)}
-            className="text-sm font-bold text-sunset-deep transition hover:underline"
+            onClick={() => select(null)}
+            className="min-h-11 text-sm font-bold text-sunset-deep transition hover:underline"
           >
             → חזרה לכל הערים
           </button>
           <div className="mt-3 flex flex-wrap items-baseline gap-2">
-            <h2 className="display text-2xl text-night">
+            <h2 className="display text-3xl text-night">
               <Flag flag={selected.flag} label={selected.name} size="lg" className="me-2" />
               {selected.name}
             </h2>
@@ -160,7 +146,7 @@ export default function KosherSearch({ cities }: { cities: KosherCity[] }) {
           <p className="mt-2 max-w-2xl leading-relaxed text-night/70">{selected.kosherOverview}</p>
 
           {/* A general disclaimer - one policy for every record */}
-          <p className="mt-4 max-w-2xl rounded-xl bg-night/5 px-4 py-2.5 text-sm leading-relaxed text-night/70">
+          <p className="mt-4 max-w-2xl border-s-2 border-zest ps-4 text-sm leading-relaxed text-night/70">
             המידע נאסף ממקורות ציבוריים (בתי חב&quot;ד וגופי ההשגחה), ולכן חשוב לוודא כשרות, השגחה
             ושעות פתיחה מול המקום לפני שמסתמכים עליו.
           </p>
@@ -169,10 +155,10 @@ export default function KosherSearch({ cities }: { cities: KosherCity[] }) {
             <div className="h-[300px] overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-[360px] lg:col-span-2 lg:h-auto">
               <PlacesMap center={selected.center} zoom={selected.zoom} places={selected.kosherPlaces} />
             </div>
-            <div className="space-y-3 lg:col-span-3">
+            <div className="divide-y divide-night/15 border-y border-night/15 lg:col-span-3">
               {selected.kosherPlaces.map((place) => (
-                <div key={place.id} className="card-pop rounded-2xl bg-shell p-5 ring-1 ring-night/10">
-                  <div className="font-bold text-night">{place.name}</div>
+                <div key={place.id} className="py-5">
+                  <h3 className="text-lg font-bold text-night">{place.name}</h3>
                   <div className="text-xs font-medium text-night/65">{place.nameLocal}</div>
                   <p className="mt-2 text-sm leading-relaxed text-night/70">{place.description}</p>
                   <KosherNote note={place.kosherNote} className="mt-2" />
@@ -198,51 +184,43 @@ export default function KosherSearch({ cities }: { cities: KosherCity[] }) {
       {/* ---- The default: the city directory (also the live search results) ---- */}
       {!selected && (
         <div className="mt-7">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <h2 className="text-sm font-bold text-night/65">
-              {query.trim() ? `תוצאות עבור "${query.trim()}"` : 'ערים עם מידע כשרות'} ({filtered.length})
+          {query.trim() ? (
+            <h2 className="text-sm font-bold text-night/70" role="status">
+              {filtered.length === 1 ? 'עיר אחת' : `${filtered.length} ערים`} עבור &quot;{query.trim()}&quot;
             </h2>
-            {!query.trim() && stats.citiesWithout > 0 && (
-              <span className="text-xs font-medium text-night/65">
-                · ב-{stats.citiesWithout} יעדים נוספים בקטלוג אין מידע כשרות, וזה נאמר בדף היעד
-              </span>
-            )}
-          </div>
+          ) : (
+            /*
+              The honest denominator stays in sight, in one line: how many records, and how many
+              of them were checked against a source we can name. The rest of it is at the end.
+            */
+            <p className="text-sm text-night/75">
+              <b className="text-night">{stats.places} מקומות</b> ב-{stats.cities} ערים. {stats.verified} מהם
+              נבדקו מול מקור עם תאריך.
+            </p>
+          )}
 
           {filtered.length > 0 ? (
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <ul className="mt-5 grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4">
               {filtered.map((city) => (
-                <button
-                  key={city.slug}
-                  onClick={() => setSelectedSlug(city.slug)}
-                  className="card-pop group overflow-hidden rounded-2xl bg-shell text-start ring-1 ring-night/10 transition hover:ring-sunset/40"
-                >
-                  <CardPhoto
-                    photo={city.photo}
-                    className="photo-bg relative h-20 sm:h-24"
-                    sizes="(min-width: 640px) 30vw, 46vw"
-                    overlay="linear-gradient(180deg, rgba(15,14,26,0.1) 0%, rgba(15,14,26,0.72) 100%)"
-                  >
-                    <span className="absolute end-2 top-2 rounded-full bg-lagoon px-2 py-0.5 text-[11px] font-bold text-white shadow">
-                      {city.kosherPlaces.length}
-                    </span>
-                    <Flag
-                      flag={city.flag}
-                      label={city.name}
-                      size="md"
-                      className="absolute bottom-1.5 start-2 shadow-[0_0_0_1px_rgba(255,255,255,0.7)]"
+                <li key={city.slug}>
+                  <button type="button" onClick={() => select(city.slug)} className="group block w-full text-start">
+                    <CardPhoto
+                      photo={city.photo}
+                      overlay={null}
+                      className="photo-bg relative aspect-[4/3] overflow-hidden rounded-lg"
+                      sizes="(min-width: 1024px) 300px, (min-width: 640px) 36vw, 54vw"
                     />
-                  </CardPhoto>
-                  <div className="p-3">
-                    <div className="truncate font-bold text-night">{city.name}</div>
-                    <div className="truncate text-xs font-medium text-night/65">{city.country}</div>
-                    <div className="mt-1.5 truncate text-xs font-semibold text-lagoon-deep">
-                      ✡️ {breakdown(city.kosherPlaces)}
-                    </div>
-                  </div>
-                </button>
+                    <span className="display mt-2.5 block text-xl leading-tight text-night transition group-hover:text-sunset-deep">
+                      {city.name}
+                    </span>
+                    <span className="mt-0.5 block text-xs font-medium text-night/70">{city.country}</span>
+                    <span className="mt-1 block text-sm font-semibold text-lagoon-deep">
+                      {breakdown(city.kosherPlaces)}
+                    </span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
             /* An honest empty state: either the city is in the catalog with no kashrut, or it is not in the catalog at all */
             <div className="mt-4 max-w-xl rounded-2xl bg-zest/15 px-5 py-5 ring-1 ring-zest/40">
@@ -275,13 +253,28 @@ export default function KosherSearch({ cities }: { cities: KosherCity[] }) {
               {query.trim() && (
                 <button
                   onClick={() => setQuery('')}
-                  className="mt-3 rounded-xl bg-sunset px-4 py-2 text-sm font-bold text-cream transition hover:bg-sunset-deep"
+                  className="mt-3 min-h-11 rounded-full bg-sunset px-5 text-sm font-bold text-cream transition hover:bg-sunset-deep"
                 >
                   הצגת כל הערים
                 </button>
               )}
             </div>
           )}
+
+          <div className="mt-12 border-t border-night/15">
+            <Fold title="מאיפה המידע, ומה הוא לא אומר">
+              <div className="max-w-2xl space-y-2">
+                <p>
+                  המידע נאסף ממקורות ציבוריים. {stats.places - stats.verified} מהמקומות מופיעים בלי תאריך
+                  בדיקה שלנו, וזה כתוב ליד כל אחד מהם.
+                </p>
+                <p>
+                  מקום שלא מופיע כאן יכול להיות כשר. זה אומר רק שאין לנו עליו מידע. ב-{stats.citiesWithout}{' '}
+                  יעדים נוספים בקטלוג אין לנו מידע כשרות, וזה כתוב בעמוד של כל יעד.
+                </p>
+              </div>
+            </Fold>
+          </div>
         </div>
       )}
     </div>

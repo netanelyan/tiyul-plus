@@ -9,10 +9,11 @@ import { hePrefix, inHe } from '@/lib/hebrew';
 import { breadcrumbLd, countryLd } from '@/lib/seo/jsonLd';
 import JsonLd from '@/components/seo/JsonLd';
 import ItineraryLinks from '@/components/seo/ItineraryLinks';
+import { daysHe } from '@/lib/duration';
 import { itinerariesForCountry } from '@/lib/seo/itineraryLinks';
 import { getProvider } from '@/lib/providers';
 import Flag from '@/components/Flag';
-import CardPhoto, { HERO_OVERLAY } from '@/components/CardPhoto';
+import CardPhoto from '@/components/CardPhoto';
 import { countries } from '@/data/countries';
 import { destinations } from '@/data/destinations';
 import PhotoCredits from '@/components/PhotoCredits';
@@ -81,8 +82,7 @@ export default async function CountryPage({
   const cities = (await provider.getDestinations()).filter((d) => d.countrySlug === slug);
 
   const { h1 } = countrySnippet(country, destinations.filter((d) => d.countrySlug === slug));
-  // The visa answer has its own heading below the hero, so its card leaves the grid
-  // rather than saying the same thing twice. The home country has no visa question.
+  // The visa row has a heading of its own, so it is not one of these. The home country has no visa question.
   const visaTitle = visaHeading(country);
   const visaAnswer = firstSentence(country.practical.visa);
   const power = powerSentence(country.slug);
@@ -108,124 +108,114 @@ export default async function CountryPage({
           countryLd(country, cities.length),
         ]}
       />
-      {/* Country hero */}
       {/*
-        The hero photograph is an image layer rather than a `background-image`, so it goes
-        through `next/image` like every other catalog photo and is served from our own
-        mirror. It keeps `priority` - a hero is the LCP element, and lazy-loading it would
-        make the page measurably slower, which is why the cards below it do lazy-load and
-        this does not. The gradient is the same value it was as a background layer.
-
-        The two content blocks carry `relative` so they paint above the overlay: the image
-        and the overlay are absolutely positioned, and in-flow siblings would otherwise sit
-        underneath them.
+        The same top as a city page: the photo carries the name and nothing else, so it does
+        not have to be darkened to hold a paragraph. `priority` because it is the largest
+        thing on the first screen; every photo below it loads lazily.
       */}
-      <div className="photo-bg relative overflow-hidden rounded-2xl px-6 py-10 sm:px-10">
+      <div className="photo-bg relative -mx-4 -mt-8 flex h-72 items-end overflow-hidden sm:mx-0 sm:mt-0 sm:h-[26rem] sm:rounded-2xl">
         <CardPhoto
           photo={widestThumb(country.photo)}
           priority
           className="absolute inset-0"
           sizes="(min-width: 1152px) 1120px, 100vw"
-          overlay={HERO_OVERLAY}
+          overlay={null}
         />
-        <div className="relative text-sm font-medium text-cream/70">
-          <Link href="/" className="transition hover:text-cream">יעדים</Link> / {country.name}
-        </div>
-        <div className="relative mt-3 max-w-2xl">
-          <h1 className="display text-3xl text-cream sm:text-4xl">
-            <Flag flag={country.flag} label={country.name} size="lg" className="me-2 align-middle" />
-            {h1}
-            <span className="ms-3 text-lg font-medium text-cream/60">{country.nameLocal}</span>
-          </h1>
-          <p className="mt-4 leading-relaxed text-cream/90">{country.summary}</p>
+        <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-night/90 via-night/45 to-transparent" />
+        <div className="relative p-5 sm:p-8">
+          <div className="text-sm font-medium text-cream/90">
+            <Link href="/countries" className="transition hover:text-cream">יעדים</Link> / {country.name}
+          </div>
+          <h1 className="display mt-2 text-4xl text-cream sm:text-6xl">{h1}</h1>
+          <p className="mt-1 flex items-center gap-2 text-base font-medium text-cream/90">
+            <Flag flag={country.flag} label={country.name} size="md" />
+            {country.nameLocal}
+          </p>
         </div>
       </div>
 
-      {/*
-        The visa answer, under the question people search ("do I need a visa for X").
-        The text is `practical.visa` exactly as written, and its first sentence - the
-        answer - is set in bold so it reads as one.
-      */}
-      {visaTitle && (
-        <section className="mt-12">
-          <h2 className="display text-2xl text-night">{visaTitle}</h2>
-          <p className="mt-3 max-w-3xl leading-relaxed text-night/80">
-            <strong className="font-bold text-night">{visaAnswer}</strong>
-            {country.practical.visa.slice(visaAnswer.length)}
-          </p>
-        </section>
-      )}
+      <p className="mt-6 max-w-3xl text-lg leading-relaxed text-night/85 sm:mt-8">{country.summary}</p>
 
-      {/* Practical info */}
+      {/* Where to go comes first: it is what the page is opened for */}
       <section className="mt-12">
-        <h2 className="display text-2xl text-night">
-          {visaTitle ? `לפני שטסים ${hePrefix('ל', country.name)}` : 'לפני שיוצאים לדרך'}
-        </h2>
-        <div
-          className={`mt-5 grid gap-4 sm:grid-cols-2 ${practicalItems.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}
+        <h2 className="display text-3xl text-night">לאן נוסעים {inHe(country.name)}</h2>
+        <ul
+          className={`mt-6 grid gap-x-3 gap-y-8 sm:gap-x-5 ${
+            cities.length === 1
+              ? 'sm:grid-cols-2'
+              : cities.length % 3 === 0 || cities.length > 4
+                ? 'grid-cols-2 lg:grid-cols-3'
+                : 'grid-cols-2'
+          }`}
         >
-          {practicalItems.map((item) => (
-            <div key={item.title} className="card-pop rounded-2xl bg-shell p-5 ring-1 ring-night/10">
-              <div className="font-bold text-night">{item.title}</div>
-              <p className="mt-1.5 text-sm leading-relaxed text-night/70">{item.text}</p>
-              {item.link && (
-                <Link href={item.link.href} prefetch={false} className="mt-2 inline-block text-sm font-bold text-sunset-deep hover:underline">
-                  {item.link.label} ←
-                </Link>
-              )}
-            </div>
+          {cities.map((d) => (
+            <li key={d.slug}>
+              <Link href={`/destinations/${d.slug}`} className="group block">
+                <CardPhoto
+                  photo={widestThumb(d.photo, 1280)}
+                  overlay={null}
+                  className="photo-bg relative aspect-[4/3] overflow-hidden rounded-lg sm:aspect-[3/2]"
+                  sizes="(min-width: 1024px) 560px, (min-width: 640px) 50vw, 94vw"
+                />
+                <h3 className="display mt-3 text-xl leading-tight text-night transition group-hover:text-sunset-deep sm:text-2xl">
+                  {d.name}
+                </h3>
+                <p className="mt-1 text-sm leading-relaxed text-night/75">{d.tagline}</p>
+                <p className="mt-1 text-xs font-medium text-night/70">
+                  {daysHe(d.days)}
+                  {d.kosherCount > 0 &&
+                    ` · ${d.kosherCount === 1 ? 'מקום כשר אחד' : `${d.kosherCount} מקומות כשרים`}`}
+                  {d.editorialRating && (
+                    <span title="דירוג עריכתי של צוות טיול+, לא ממוצע של ביקורות משתמשים">
+                      {' '}
+                      · המלצת הצוות {d.editorialRating.score.toFixed(1)}/5
+                    </span>
+                  )}
+                </p>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
-      {/* Cities */}
-      <section className="mt-12">
-        <div>
-          <h2 className="display text-2xl text-night">הערים {inHe(country.name)}</h2>
-          <p className="mt-2 text-night/70">
-            כל עיר עם מסלול מוכן יום-אחרי-יום, מפה אינטראקטיבית ושכבת כשרות.
-          </p>
-        </div>
-        <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {cities.map((d) => (
-            <Link
-              key={d.slug}
-              href={`/destinations/${d.slug}`}
-              className="card-pop group overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10"
+      {/*
+        One list instead of a visa section and four boxes. The visa row keeps the question
+        people search as its heading; the text is `practical.visa` exactly as written, with its
+        first sentence - the answer - in bold.
+      */}
+      <section className="mt-14">
+        <h2 className="display text-3xl text-night">
+          {visaTitle ? `לפני שטסים ${hePrefix('ל', country.name)}` : 'לפני שיוצאים לדרך'}
+        </h2>
+        <div className="mt-5 border-t border-night/15">
+          {visaTitle && (
+            <div className="border-b border-night/15 py-4 sm:grid sm:grid-cols-[14rem_1fr] sm:gap-6">
+              <h3 className="font-bold text-night">{visaTitle}</h3>
+              <p className="mt-1 leading-relaxed text-night/80 sm:mt-0">
+                <strong className="font-bold text-night">{visaAnswer}</strong>
+                {country.practical.visa.slice(visaAnswer.length)}
+              </p>
+            </div>
+          )}
+          {practicalItems.map((item) => (
+            <div
+              key={item.title}
+              className="border-b border-night/15 py-4 sm:grid sm:grid-cols-[14rem_1fr] sm:gap-6"
             >
-              <CardPhoto
-                photo={widestThumb(d.photo, 1280)}
-                className="photo-bg relative h-44"
-                sizes="(min-width: 1024px) 32vw, (min-width: 640px) 48vw, 94vw"
-                overlay="linear-gradient(180deg, rgba(15,14,26,0) 40%, rgba(15,14,26,0.7) 100%)"
-              >
-                <div className="absolute bottom-3 start-4">
-                  <h3 className="display text-2xl text-cream drop-shadow">{d.name}</h3>
-                  <div className="text-xs font-medium text-cream/80">{d.nameLocal}</div>
-                </div>
-              </CardPhoto>
-              <div className="p-5">
-                <p className="text-sm leading-relaxed text-night/75">{d.tagline}</p>
-                <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
-                  <span className="rounded-full bg-night/5 px-3 py-1.5 text-night/70">
-                    {d.days} ימים
-                  </span>
-                  {d.kosherCount > 0 && (
-                    <span className="rounded-full bg-lagoon/10 px-3 py-1.5 text-lagoon-deep">
-                      {d.kosherCount} נקודות כשרות
-                    </span>
-                  )}
-                  {d.editorialRating && (
-                    <span
-                      className="rounded-full bg-sunset/10 px-3 py-1.5 text-sunset-deep"
-                      title="דירוג עריכתי של צוות טיול+ - לא ממוצע של ביקורות משתמשים"
-                    >
-                      המלצת הצוות: {d.editorialRating.score.toFixed(1)}/5
-                    </span>
-                  )}
-                </div>
+              <h3 className="font-bold text-night">{item.title}</h3>
+              <div className="mt-1 leading-relaxed text-night/80 sm:mt-0">
+                {item.text}
+                {item.link && (
+                  <Link
+                    href={item.link.href}
+                    prefetch={false}
+                    className="mt-1 block font-bold text-sunset-deep underline underline-offset-2"
+                  >
+                    {item.link.label}
+                  </Link>
+                )}
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       </section>

@@ -162,6 +162,7 @@ export default function ChatPanel({
   headerHint = 'כותבים, והתוכנית משתנה',
   placeholder = 'תוסיף יום, תחליף מקום, מה כשר באזור…',
   clearsA11yCorner = true,
+  fieldFirst = false,
   onViewTrip,
   tripReady,
 }: {
@@ -186,6 +187,14 @@ export default function ChatPanel({
    * kept for nothing, and left 138px to write in.
    */
   clearsA11yCorner?: boolean;
+  /**
+   * For a page that is nothing but the conversation (/ask). Until there is one, the panel is
+   * a wide question field with the examples listed under it rather than an empty box with the
+   * field at its foot; then it becomes the usual panel at a fixed height. The field also takes
+   * the whole width, with its buttons on a line below: on a phone they left it room for two words.
+   * It is the same field throughout, so what is being typed and the focus are never lost.
+   */
+  fieldFirst?: boolean;
   /** Given where the trip is behind this panel: how to get to it. */
   onViewTrip?: () => void;
   tripReady?: { created: string; summary: string };
@@ -280,12 +289,17 @@ export default function ChatPanel({
     if (el.scrollHeight > 0 && input) el.style.height = `${Math.min(el.scrollHeight, 136)}px`;
   }, [input]);
 
+  const blank = messages.length === 0 && !loading && !failure;
+  const opening = fieldFirst && blank;
+
   return (
     // The display class comes from the caller (hidden lg:flex in the column, flex in the drawer)
     <section
       ref={panelRef}
       tabIndex={-1}
-      className={`focus-landing min-h-0 flex-col overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10 ${className}`}
+      className={`focus-landing min-h-0 flex-col ${
+        opening ? '' : `overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10 ${fieldFirst ? 'h-[70dvh] min-h-[480px]' : ''}`
+      } ${className}`}
       aria-label="שיחה עם הסוכן"
     >
       {/*
@@ -293,7 +307,9 @@ export default function ChatPanel({
         component that does all the work in the product was both the
         narrowest and the quietest of the three. Now a real heading.
       */}
-      <header className="flex shrink-0 items-center gap-2 border-b border-night/10 px-4 py-3">
+      <header
+        className={`shrink-0 items-center gap-2 border-b border-night/10 px-4 py-3 ${opening ? 'hidden' : 'flex'}`}
+      >
         <span className="badge shrink-0 whitespace-nowrap text-base font-bold text-night">
           {headerLabel}
         </span>
@@ -347,22 +363,30 @@ export default function ChatPanel({
       */}
       <div
         ref={listRef}
-        className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 ${
-          messages.length === 0 && !loading ? 'justify-center' : ''
-        }`}
+        className={
+          opening
+            ? 'order-last mt-7'
+            : `flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 ${
+                messages.length === 0 && !loading ? 'justify-center' : ''
+              }`
+        }
       >
         {messages.length === 0 && !loading && (
           <div>
-            <p className="text-sm leading-relaxed text-night/75">{emptyHint}</p>
+            <p className={opening ? 'font-bold text-night' : 'text-sm leading-relaxed text-night/75'}>{emptyHint}</p>
             {starters.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <div className={opening ? 'mt-2 border-t border-night/15' : 'mt-3 flex flex-wrap gap-1.5'}>
                 {starters.map((s) => (
                   <button
                     key={s}
                     onClick={() => send(s)}
                     disabled={offline}
                     title={offline ? OFFLINE_HINT : undefined}
-                    className="rounded-full bg-shell px-3 py-1.5 text-xs font-semibold text-night/70 ring-1 ring-sunset/30 transition enabled:hover:bg-sunset/10 enabled:hover:text-night disabled:cursor-not-allowed disabled:opacity-45"
+                    className={
+                      opening
+                        ? 'block min-h-14 w-full border-b border-night/15 py-3 text-start text-base text-night/85 transition enabled:hover:text-sunset-deep disabled:cursor-not-allowed disabled:opacity-45'
+                        : 'rounded-full bg-shell px-3 py-1.5 text-xs font-semibold text-night/70 ring-1 ring-sunset/30 transition enabled:hover:bg-sunset/10 enabled:hover:text-night disabled:cursor-not-allowed disabled:opacity-45'
+                    }
                   >
                     {s}
                   </button>
@@ -502,7 +526,9 @@ export default function ChatPanel({
           e.preventDefault();
           submit();
         }}
-        className="shrink-0 border-t border-night/10 bg-shell p-3"
+        className={`shrink-0 bg-shell p-3 ${
+          opening ? 'rounded-2xl ring-1 ring-night/20 focus-within:ring-2 focus-within:ring-night' : 'border-t border-night/10'
+        }`}
       >
         {/* Preview of the image waiting to be sent - with an option to remove */}
         {pending && (
@@ -542,7 +568,9 @@ export default function ChatPanel({
           out of the way. Removed from lg up, where the chat is a side column,
           and by `clearsA11yCorner` where the panel covers that button anyway.
         */}
-        <div className={`flex items-end gap-2 ${clearsA11yCorner ? 'clears-a11y-corner' : ''}`}>
+        <div className={`flex items-end gap-2 ${fieldFirst ? 'flex-wrap' : ''} ${
+            clearsA11yCorner && !fieldFirst ? 'clears-a11y-corner' : ''
+          }`}>
           <input
             ref={fileRef}
             type="file"
@@ -559,13 +587,15 @@ export default function ChatPanel({
             disabled={busy || reading || offline}
             aria-label="צירוף תמונה (אישור הזמנה, כרטיס)"
             title={offline ? OFFLINE_HINT : 'צירוף תמונה: אישור הזמנה, כרטיס טיסה, צילום מסך'}
-            className="shrink-0 rounded-xl bg-cream px-3 py-3 text-base text-night/70 ring-1 ring-night/10 transition enabled:hover:bg-sunset/10 enabled:hover:text-night disabled:cursor-not-allowed disabled:opacity-40"
+            className={`shrink-0 rounded-xl bg-cream px-3 py-3 text-base text-night/70 ring-1 ring-night/10 transition enabled:hover:bg-sunset/10 enabled:hover:text-night disabled:cursor-not-allowed disabled:opacity-40 ${
+              fieldFirst && !opening ? 'ms-[var(--a11y-corner)] lg:ms-0' : ''
+            }`}
           >
             {reading ? '…' : <ClipIcon className="h-5 w-5" />}
           </button>
           <textarea
             ref={inputRef}
-            rows={1}
+            rows={opening ? 2 : 1}
             value={input}
             autoFocus={autoFocus}
             onChange={(e) => setInput(e.target.value)}
@@ -578,13 +608,15 @@ export default function ChatPanel({
             disabled={offline}
             placeholder={offline ? 'אין חיבור, השליחה מושבתת' : placeholder}
             aria-label="בקשה לסוכן"
-            className="min-w-0 flex-1 resize-none rounded-xl bg-cream px-3 py-3 text-base sm:text-sm text-night outline-none ring-1 ring-night/10 transition placeholder:truncate placeholder:text-night/65 focus:ring-2 focus:ring-sunset disabled:cursor-not-allowed disabled:opacity-55"
+            className={`resize-none rounded-xl px-3 py-3 text-night outline-none transition placeholder:truncate placeholder:text-night/65 disabled:cursor-not-allowed disabled:opacity-55 ${
+              fieldFirst ? 'order-first w-full text-base' : 'min-w-0 flex-1 text-base sm:text-sm'
+            } ${opening ? 'field-in-ring bg-transparent' : 'bg-cream ring-1 ring-night/10 focus:ring-2 focus:ring-sunset'}`}
           />
           <button
             type="submit"
             disabled={busy || reading || offline || (!input.trim() && !pending)}
             title={offline ? OFFLINE_HINT : undefined}
-            className="shrink-0 rounded-xl bg-sunset px-4 py-3 text-sm font-bold text-cream transition enabled:hover:bg-sunset-deep disabled:cursor-not-allowed disabled:opacity-40"
+            className={`shrink-0 rounded-xl bg-sunset px-4 py-3 text-sm font-bold text-cream transition enabled:hover:bg-sunset-deep disabled:cursor-not-allowed disabled:opacity-40 ${fieldFirst ? 'ms-auto px-7' : ''}`}
           >
             שליחה
           </button>

@@ -56,7 +56,7 @@ export default async function CollectionPage({
   const members = hubMembers(hub, promotedMembers());
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <JsonLd
         data={[
           breadcrumbLd([
@@ -82,30 +82,35 @@ export default async function CollectionPage({
         / {hub.title}
       </nav>
 
-      <h1 className="display mt-4 text-3xl text-night sm:text-4xl">
-        <span aria-hidden="true">{hub.emoji}</span> {hub.title}
+      <h1 className="display mt-4 text-4xl text-night sm:text-5xl">
+        {hub.title}
       </h1>
       <p className="mt-3 max-w-2xl leading-relaxed text-night/75">{hub.intro}</p>
       <p className="mt-2 text-sm text-night/70">{members.length} יעדים באוסף הזה.</p>
 
       {hub.slug === 'pesach' && PESACH && <PesachDates />}
 
-      <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-8 grid gap-x-5 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
         {members.map(({ card, dest }) => (
           <li key={card.slug}>
             <Link
               href={`/destinations/${card.slug}`}
-              className="group block overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10 transition hover:ring-night/25"
+              className="group block"
             >
-              <CardPhoto photo={card.photo} className="photo-bg relative h-32" />
-              <div className="p-4">
-                <h2 className="font-bold text-night">
+              <CardPhoto
+                photo={card.photo}
+                overlay={null}
+                className="photo-bg relative aspect-[3/2] overflow-hidden rounded-lg"
+                sizes="(min-width: 1024px) 380px, (min-width: 640px) 48vw, 94vw"
+              />
+              <div className="mt-3">
+                <h2 className="display text-2xl leading-tight text-night transition group-hover:text-sunset-deep">
                   {card.flag && <Flag flag={card.flag} label={card.country} className="me-2" />}
                   {card.name}
                 </h2>
                 <p className="mt-1 text-xs text-night/70">
                   {card.country} · {daysHe(card.days)} · {card.places} מקומות
-                  {card.kosher > 0 && ` · ${card.kosher} כשרים`}
+                  {card.kosher > 0 && ` · ${card.kosher === 1 ? 'מקום כשר אחד' : `${card.kosher} כשרים`}`}
                 </p>
                 <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-night/75">
                   {dest.tagline}
@@ -153,9 +158,9 @@ export default async function CollectionPage({
             <li key={h.slug}>
               <Link
                 href={`/collections/${h.slug}`}
-                className="inline-block rounded-full bg-shell px-4 py-2 text-sm text-night/80 ring-1 ring-night/10 transition hover:ring-night/30"
+                className="inline-flex min-h-11 items-center rounded-full px-4 text-sm text-night/80 ring-1 ring-night/15 transition hover:text-night hover:ring-night/40"
               >
-                <span aria-hidden="true">{h.emoji}</span> {h.title}
+                {h.title}
               </Link>
             </li>
           ))}

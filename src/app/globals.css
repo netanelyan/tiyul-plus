@@ -308,6 +308,11 @@ body {
   outline: none;
 }
 
+/* A field whose surrounding box draws the ring for it (the opening question on /ask). */
+.field-in-ring:focus-visible {
+  outline: none;
+}
+
 /* ===== The accent inverts on the dark bands =====
    Scoped to the TEXT utility on purpose. A coral BUTTON inside a night band
    still wants the darkened fill, because what has to be readable there is the

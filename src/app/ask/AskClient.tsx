@@ -34,25 +34,23 @@ export default function AskClient() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="display text-3xl text-night sm:text-4xl">שאל את הסוכן</h1>
-      <p className="mt-3 max-w-xl leading-relaxed text-night/70">
-        שאלות על יעדים, בעברית, בלי לפתוח טיול ובלי להתחבר. אם מתוך השיחה יתגבש טיול, הסוכן יציע לבנות
-        אותו במפה בלחיצה אחת, לא לפני.
+      <h1 className="display text-4xl text-night sm:text-5xl">שאל את הסוכן</h1>
+      <p className="mt-2 max-w-xl leading-relaxed text-night/75">
+        שואלים על יעד, על תקציב או על כשרות. אם יוצא מזה טיול, הסוכן יציע לבנות אותו.
       </p>
 
-      <div className="mt-5 h-[70vh] min-h-[480px]">
-        <ChatPanel
-          chat={chat}
-          autoFocus
-          className="flex h-full"
-          starters={ASK_STARTERS}
-          emptyHint="שאלו אותי כל דבר על יעד. אם ירקם מזה טיול, אציע לבנות אותו."
-          clearConfirmMessage="לנקות את השיחה?"
-          headerLabel="שאל את הסוכן"
-          headerHint="בלי טיול ובלי לחץ, רק שאלות"
-          placeholder="שאלו על יעד, ימים, תקציב, כשרות…"
-        />
-      </div>
+      <ChatPanel
+        chat={chat}
+        autoFocus
+        fieldFirst
+        className="mt-6 flex"
+        starters={ASK_STARTERS}
+        emptyHint="למשל"
+        clearConfirmMessage="לנקות את השיחה?"
+        headerLabel="שאל את הסוכן"
+        headerHint=""
+        placeholder="מה תרצו לדעת?"
+      />
     </div>
   );
 }

@@ -18,6 +18,9 @@ const icon = (paths: React.ReactNode) =>
   };
 
 export const ChevronIcon = icon(<path d="m6 9 6 6 6-6" />);
+export const SearchIcon = icon(<path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM16.2 16.2 21 21" />);
+export const CheckIcon = icon(<path d="m5 12.500 4.500 4.500L19 7.500" />);
+export const PhoneIcon = icon(<path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2" />);
 export const MoreIcon = icon(
   <>
     <circle cx="5" cy="12" r="1" fill="currentColor" />

@@ -16,7 +16,8 @@ import {
 } from '@/lib/plans';
 import { OFFER_WINDOW_DAYS, PRICE_ILS, priceLabel } from '@/lib/predeparture';
 import { PASS_CHECK_REACH_DAYS, TRIP_PASS_DAYS, TRIP_PASS_PRICE_ILS, passRefund } from '@/lib/tripPass';
-import InView from '@/components/InView';
+import Fold from '@/components/Fold';
+import { CheckIcon } from '@/components/trip/icons';
 import PassKept from '@/components/PassKept';
 import AgentEnquiryForm from './AgentEnquiryForm';
 
@@ -29,41 +30,27 @@ const ilsBig = (n: number) =>
   n.toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * The pricing page. **Four options**, and the layout is the argument.
+ * The pricing page: four options side by side, in the order their prices rise, and
+ * everything that explains them folded underneath.
  *
- * ## Why four is a layout problem before it is a copy problem
+ * Until 2026-12-30 it was three cards, a separate card for the check, a written-out
+ * calculation, a tall section for travel agents and six questions, all open. Netanel asked
+ * for a page that is easier to read before choosing. Now:
  *
- * Three consumer plans plus a business card plus a one-off product is five
- * things to buy, and at 390px five full-width slabs is a page nobody reaches
- * the bottom of. So:
- *
- * 1. **A "which one is you" strip, on the phone only** - four one-line rows,
- *    each an anchor into its own section, so somebody can skip the two plans
- *    they were never going to buy. **`sm:hidden` is the point**: at desktop
- *    width the three cards are already side by side, so the strip stopped being
- *    a shortcut and became the same four names and prices read twice before
- *    reaching a plan. That duplication was most of what made the page feel
- *    over-detailed.
- * 2. **The three consumer plans in one grid**, and on a phone the recommended
- *    one is ordered FIRST (`order-first sm:order-none`). On desktop the middle
- *    column is the privileged position; on a phone "middle" means nothing and
- *    first means everything. Nothing is hidden - free is immediately below.
- * 3. **The agent card is its own section below them**, because it is not a
- *    fourth column: it has no price, no button that charges anything, and it
- *    is aimed at a different reader entirely.
- * 4. **The full row-by-row comparison is a `<details>`.** Each plan card
- *    already carries what distinguishes it; ten rows times three columns is
- *    supplementary, and on a phone it is roughly a thousand pixels of it.
+ * 1. **One comparison of four columns** (free, one check, pass, pro): a name, a price, one
+ *    sentence, what is in it, a button. On a phone the same four stacked, in the same order,
+ *    so the reading order and the tab order agree and no shortcut strip is needed.
+ * 2. **What a buyer has to know stays open, next to the button**: how long, whether it
+ *    renews, which trips the included check covers.
+ * 3. **The calculation, the line-by-line table and the questions are `Fold`s.**
+ * 4. **Travel agents** have a short section of their own: no price and a different reader.
  *
  * ## The check is not buried, and that is a deliberate refusal
  *
- * Netanel: "for someone travelling once or twice a year it is genuinely the
- * best value, and the page should not bury it to push subscriptions." So it
- * keeps a full-width card of its own with the same visual weight as a plan,
- * and the open arithmetic below it states plainly which option wins at which
- * travel frequency - including the case where the answer costs us money (below
- * a couple of trips a month, buying passes per trip beats subscribing to pro,
- * and the page says so).
+ * Netanel: "for someone travelling once or twice a year it is genuinely the best value, and
+ * the page should not bury it to push subscriptions." So it is one of the four, and its
+ * sentence says who it is for. The calculation says plainly which option wins at which
+ * frequency, including where the answer costs us money.
  *
  * ## The middle option is a trip PASS, not a monthly subscription
  *
@@ -76,9 +63,8 @@ const ilsBig = (n: number) =>
  * ladder rises: check ₪29.90 -> pass ₪49 -> pro ₪89.90/month. See
  * `lib/tripPass.ts` for the full argument and the margin arithmetic.
  *
- * **The card links to a trip rather than to a checkout**, because a pass is bought
- * FOR a trip and this page has no trip in hand - the same shape the check card
- * already had.
+ * **The check and the pass link to a trip rather than to a checkout**, because both are
+ * bought on the trip screen and this page has no trip in hand.
  *
  * Every figure on this page is computed from `TRIP_PASS_PRICE_ILS`,
  * `PRO_PRICE_ILS` and `PRICE_ILS`. None is typed, so a price change cannot leave
@@ -181,259 +167,108 @@ export default function PremiumClient() {
         <button
           onClick={() => void upgrade(wanted)}
           disabled={busy !== null}
-          className={`w-full rounded-xl px-5 py-3.5 font-bold text-cream transition disabled:opacity-60 ${
+          className={`min-h-12 w-full rounded-full px-4 text-sm font-bold text-cream transition disabled:opacity-60 ${
             dark ? 'bg-night hover:bg-night/85' : 'bg-sunset hover:bg-sunset-deep'
           }`}
         >
           {busy === wanted
             ? 'רגע…'
             : plan === 'free'
-              ? `התחלת מנוי · ${ils(price)} ₪ לחודש`
-              : `מעבר לפרו · ${ils(price)} ₪ לחודש`}
+              ? 'התחלת מנוי'
+              : 'מעבר לפרו'}
         </button>
-        <p className="mt-2 text-center text-[11px] font-medium text-night/65">
-          ביטול בלחיצה, בכל רגע · בלי התחייבות · התשלום דרך PayPal
+        <p className="mt-2 text-center text-xs text-night/70">
+          {ils(price)} ₪ בכל חודש עד שמבטלים, דרך PayPal
         </p>
         {dark && <PassKept />}
       </div>
     );
   };
 
+  const tripButton =
+    'flex min-h-12 w-full items-center justify-center rounded-full px-4 text-center text-sm font-bold transition';
+
   return (
-    <div className="rise-in mx-auto max-w-5xl">
-      <div className="text-center">
-        <p className="text-xs font-bold text-sunset-deep">מחירים</p>
-        <h1 className="display mt-1 text-3xl text-night sm:text-4xl">
-          התכנון חינם. משלמים רק על מה שבאמת צריך.
-        </h1>
-        <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-night/70">
-          כל התכנון חינם, גם ביחד עם מי שנוסע איתכם. משלמים רק אם רוצים בדיקה לפני הנסיעה,
-          מכסות גבוהות או סוכן שזמין גם כשהאתר עמוס.
-        </p>
-        {/*
-          Stated once, here, where every price on the page is still ahead of
-          the reader - rather than repeated on each card.
+    <div className="rise-in">
+      <h1 className="display text-balance text-4xl text-night sm:text-5xl">
+        התכנון חינם. משלמים רק על מה שבאמת צריך.
+      </h1>
+      {/*
+        VAT is stated once, where every price is still ahead of the reader. The margin model in
+        plans.ts treats these as gross amounts; the rate is not printed because it changes by law.
+      */}
+      <p className="mt-3 text-night/75">כל המחירים באתר כוללים מע״מ.</p>
 
-          It is not a guess: the margin model in plans.ts already treats these
-          as gross amounts and deducts VAT from them before computing what a
-          subscriber is worth, so an exclusive price would make every figure in
-          that file wrong. The rate itself is deliberately not printed - it
-          changes by legislation, and the sentence stays true when it does.
-        */}
-        <p className="mt-2 text-xs font-semibold text-night/65">כל המחירים באתר כוללים מע״מ.</p>
-      </div>
-
-      {/* ---------- Which one is you: four rows, four anchors ----------
-          The whole point of this block is the phone. Four options is a lot of
-          scrolling before you know which one is yours, and every row here
-          carries its own price so the strip also answers "what does it cost"
-          without anybody scrolling at all. */}
-      <nav aria-label="בחירה מהירה" className="mt-7 grid gap-2 sm:hidden">
-        {[
-          {
-            href: '#plan-premium',
-            emoji: '🛫',
-            title: 'כל הטיולים, עם הבדיקה',
-            price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ ל-${TRIP_PASS_DAYS} יום`,
-            who: 'כרטיס טיול, למי שרוצה בדיקה לפני הנסיעה',
-            highlight: true,
-          },
-          {
-            href: '#plan-free',
-            emoji: '🧭',
-            title: 'מתכננים לבד או עם חברים',
-            price: 'חינם',
-            who: 'הסוכן, המפה, המסלול והטיול המשותף',
-          },
-          {
-            href: '#plan-pro',
-            emoji: '⚡',
-            title: 'מתכננים כל הזמן',
-            price: `${ils(PRO_PRICE_ILS)} ₪ לחודש`,
-            who: `פרו, עד ${PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש`,
-          },
-          {
-            href: '#agents',
-            emoji: '🧳',
-            title: 'מתכננים לאחרים',
-            price: 'לפי העסק',
-            who: 'סוכני נסיעות ומארגני טיולים',
-          },
-        ].map((r) => (
-          <a
-            key={r.href}
-            href={r.href}
-            className={`flex items-center gap-3 rounded-xl px-4 py-2.5 ring-1 transition ${
-              r.highlight
-                ? 'bg-sunset/10 ring-sunset/40 hover:bg-sunset/15'
-                : 'bg-shell ring-night/10 hover:bg-cream'
-            }`}
-          >
-            <span aria-hidden>{r.emoji}</span>
-            <span className="min-w-0 flex-1 truncate text-sm font-bold text-night">{r.title}</span>
-            <span className="shrink-0 text-xs font-black text-sunset-deep">{r.price}</span>
-          </a>
-        ))}
-      </nav>
-
-      {/* ---------- The three consumer plans ----------
-          Wrapped as one block rather than three: the cards carry `order-*` so the
-          recommended one comes first on a phone, and a wrapper per card would
-          become the grid item and take that ordering with it. */}
-      <InView>
-      <div className="mt-8 grid items-start gap-4 sm:grid-cols-3">
-        {/*
-          Premium first in the DOM, because on a phone it is first on the
-          screen - and tab order follows the DOM, so the two used to disagree:
-          the reader saw Premium, Free, Pro and tabbed Free, Premium, Pro. No
-          order classes on the phone now; sm:order-* restores the desktop
-          arrangement, where the middle column is the privileged one.
-        */}
-        <section
-          id="plan-premium"
-          className="relative h-full scroll-mt-24 rounded-3xl bg-night p-5 ring-2 ring-sunset sm:order-2 sm:-mt-3 sm:pb-7"
-        >
-          <span className="absolute -top-3 end-5 rounded-full bg-zest px-3 py-1 text-xs font-black text-night">
-            למי שרוצה בדיקה לפני הנסיעה
-          </span>
-          <h2 className="mt-1 text-sm font-bold text-cream/70">כרטיס טיול</h2>
-          <p className="mt-1 text-3xl font-black text-cream">
-            {ils(TRIP_PASS_PRICE_ILS)} ₪
-            <span className="text-sm font-semibold text-cream/60"> / ל-{TRIP_PASS_DAYS} יום</span>
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-cream/75">
-            כל מה שבחינם, ועוד הבדיקה לפני הנסיעה וסוכן שזמין לכם גם כשהאתר עמוס.
-            תשלום <b className="text-cream">חד-פעמי</b> שמכסה את{' '}
-            <b className="text-cream">כל הטיולים שלכם במשך {TRIP_PASS_DAYS} יום</b> מאישור התשלום,
-            בלי מנוי ובלי חיוב חוזר.
-          </p>
-          {/*
-            Plain check-lines, not boxes inside a box. All three plan cards now
-            have the identical shape - name, price, one line, a list - which is
-            what lets a reader compare them by scanning across instead of
-            reading each one. The nested cards here were the single busiest
-            thing on the page and said nothing the list does not.
-          */}
-          <ul className="mt-4 space-y-2.5 text-sm text-cream/80">
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 text-zest">✓</span>
-              <span>
-                <b className="text-cream">מכסות יומיות גבוהות בהרבה</b> לשיחות ולבניית מסלולים, עם
-                תקרת שימוש חודשית אישית בסוכן.
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 text-zest">✓</span>
-              <span>
-                <b className="text-cream">הבדיקה לפני הנסיעה כלולה</b>, פעם אחת לכל טיול שיוצא
-                עד {PASS_CHECK_REACH_DAYS} יום מהקנייה. היא נפתחת רק {OFFER_WINDOW_DAYS} יום לפני היציאה,
-                ולכן לטיול רחוק יותר כדאי לחכות עם הקנייה ({priceLabel()} לטיול בלי כרטיס).
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 text-zest">✓</span>
-              <span>
-                <b className="text-cream">מסלול אישי מובטח לסוכן</b>, בלי תלות בעומס באתר.
-              </span>
-            </li>
-          </ul>
-          {/*
-            A link to the trip, not a checkout button - and that is the product's
-            shape rather than a limitation. A pass is bought FOR a trip: the order
-            carries the trip id, the receipt names the trip, and `/premium` has no
-            trip in hand. The same reasoning the pre-departure check card already
-            follows, which is why the two now read alike.
-          */}
-          <div className="mt-5">
-            <Link
-              href="/chat"
-              className="block w-full rounded-xl bg-sunset px-5 py-3 text-center text-sm font-bold text-cream transition hover:bg-sunset-deep"
-            >
-              לפתוח טיול ולקנות כרטיס
-            </Link>
-            <p className="mt-1.5 text-center text-[11px] font-medium text-cream/60">
-              נקנה מתוך מסך הטיול · תשלום דרך PayPal · בלי חיוב חוזר, הכרטיס נגמר מעצמו
-            </p>
-          </div>
-        </section>
-
-        {/* Free */}
-        <section
+      <div className="mt-8 grid overflow-hidden rounded-2xl bg-shell ring-1 ring-night/15 max-lg:divide-y max-lg:divide-night/15 lg:grid-cols-4 lg:divide-x lg:divide-x-reverse lg:divide-night/15">
+        <Option
           id="plan-free"
-          className="h-full scroll-mt-24 rounded-3xl bg-shell p-5 ring-1 ring-night/10 sm:order-1"
+          name="חינם"
+          price="0 ₪"
+          line="כל התכנון עצמו, גם ביחד עם חברים."
+          points={['שיחה עם הסוכן ומסלול מלא', 'מפה, ניווט ושכבת כשרות', 'טיול משותף עם הצבעות ותאריכים', 'קישור לשליחה, הדפסה ו-PDF']}
         >
-          <h2 className="text-sm font-bold text-night/70">חינם</h2>
-          <p className="mt-1 text-3xl font-black text-night">
-            0 ₪<span className="text-sm font-semibold text-night/65"> / לתמיד</span>
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-night/65">
-            כל התכנון עצמו. בלי כרטיס אשראי ובלי הגבלת זמן.
-          </p>
-          <ul className="mt-4 space-y-2 text-sm text-night/70">
-            {[
-              'שיחה עם הסוכן ובניית מסלול מלא',
-              'המפה, קטלוג היעדים ושכבת הכשרות',
-              'קישור שיתוף לצפייה, הדפסה ו-PDF',
-              'ניווט לכל יום, וייבוא מפה מ-Google My Maps',
-              'טיול משותף: קישור לחברים, הצבעות, תגובות ותאריכים',
-            ].map((t) => (
-              <li key={t} className="flex items-start gap-2">
-                <span className="mt-0.5 text-night/65">•</span>
-                <span>{t}</span>
-              </li>
-            ))}
-          </ul>
+          <Link href="/planner" className={`${tripButton} text-night ring-1 ring-night/25 hover:ring-night/60`}>
+            לתכנן טיול
+          </Link>
           {plan === 'free' && (
-            <p className="mt-5 rounded-xl bg-night/5 px-3 py-2.5 text-center text-xs font-bold text-night/70">
-              התוכנית הנוכחית שלכם
-            </p>
+            <p className="mt-2 text-center text-xs text-night/70">זו התוכנית שלכם היום</p>
           )}
-        </section>
+        </Option>
 
-        {/* Pro */}
-        <section
-          id="plan-pro"
-          className="h-full scroll-mt-24 rounded-3xl bg-shell p-5 ring-1 ring-night/15 sm:order-3"
+        <Option
+          id="check"
+          name="בדיקה לפני הנסיעה"
+          price={priceLabel()}
+          per="לטיול אחד"
+          line="למי שטס פעם או פעמיים בשנה, זו כנראה האפשרות הנכונה."
+          points={['כל עצירה נבדקת שוב מול הקטלוג', 'כשרות, סגירות, חגים ואירועים בתאריכים שלכם', 'סדר הימים והמסלול', 'מסמך אחד לשמור או להדפיס']}
         >
-          <h2 className="text-sm font-bold text-night/70">פרו</h2>
-          <p className="mt-1 text-3xl font-black text-night">
-            {ils(PRO_PRICE_ILS)} ₪<span className="text-sm font-semibold text-night/65"> / לחודש</span>
+          <Link href="/chat" className={`${tripButton} text-night ring-1 ring-night/25 hover:ring-night/60`}>
+            למסך הטיול שלי
+          </Link>
+          <p className="mt-2 text-center text-xs text-night/70">
+            תשלום אחד. נפתחת {OFFER_WINDOW_DAYS} יום לפני היציאה
           </p>
-          <p className="mt-2 text-sm leading-relaxed text-night/65">
-            <b className="text-night">הכול פתוח, בלי לספור.</b> זה לא פיצ׳ר נוסף. זה מקום לתכנן
-            כמה שבא לכם.
+        </Option>
+
+        <Option
+          id="plan-premium"
+          name="כרטיס טיול"
+          price={`${ils(TRIP_PASS_PRICE_ILS)} ₪`}
+          per={`ל-${TRIP_PASS_DAYS} יום`}
+          line={`תשלום אחד שמכסה את כל הטיולים שלכם במשך ${TRIP_PASS_DAYS} יום.`}
+          points={[
+            <>
+              בדיקה אחת לכל טיול שיוצא עד {PASS_CHECK_REACH_DAYS} יום מהקנייה
+            </>,
+            'מכסות יומיות גבוהות בהרבה, עם תקרה חודשית אישית',
+            'סוכן שזמין גם כשהאתר עמוס',
+          ]}
+          dark
+        >
+          <Link href="/chat" className={`${tripButton} bg-sunset text-cream hover:bg-sunset-deep`}>
+            לפתוח טיול ולקנות כרטיס
+          </Link>
+          <p className="mt-2 text-center text-xs text-cream/75">
+            תשלום אחד דרך PayPal. הכרטיס נגמר מעצמו
           </p>
-          <ul className="mt-4 space-y-2 text-sm text-night/70">
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 text-sunset-deep">✓</span>
-              <span>
-                <b className="text-night">
-                  עד {PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש
-                </b>
-                , עם כל השיחות והעריכות סביב כל אחד
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 text-sunset-deep">✓</span>
-              <span>
-                המכסות היומיות הגבוהות ביותר שיש: שיחות, בניות מהירות, תמונות ובדיקות חיות
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="mt-0.5 text-sunset-deep">✓</span>
-              <span>הבדיקה לפני הנסיעה כלולה בכל טיול</span>
-            </li>
-          </ul>
-          {/* A quiet line, not a box - the last nested card in this grid, and the
-              three columns only read as one system while none of them has one. */}
-          <p className="mt-3 border-t border-night/10 pt-3 text-xs leading-relaxed text-night/70">
-            למי שמארגן טיולים למשפחה ולחברים כל הזמן, או מתכנן מסע ארוך על פני כמה חודשים.{' '}
-            <b className="text-night/75">מסתדרים בלי זה? אל תשדרגו.</b>
-          </p>
-          {cta('pro', 'mt-4')}
-        </section>
+        </Option>
+
+        <Option
+          id="plan-pro"
+          name="פרו"
+          price={`${ils(PRO_PRICE_ILS)} ₪`}
+          per="לחודש"
+          line="למי שמתכנן טיולים כל הזמן. מסתדרים בלי זה? אל תשדרגו."
+          points={[
+            `עד ${PRO_TRIPS_PER_MONTH} טיולים מלאים בחודש`,
+            'המכסות היומיות הגבוהות ביותר, עם תקרה חודשית אישית',
+            'הבדיקה כלולה בכל טיול',
+          ]}
+        >
+          {cta('pro')}
+        </Option>
       </div>
-      </InView>
 
       {notice && (
         /*
@@ -466,252 +301,96 @@ export default function PremiumClient() {
         </div>
       )}
 
-      {/* The check and the arithmetic that follows it read as one argument, so
-          they arrive together rather than as two separate reveals. */}
-      <InView>
-      {/* ---------- The one-off check, kept prominent ---------- */}
-      <section id="check" className="mt-10 scroll-mt-24 rounded-3xl bg-shell p-5 ring-2 ring-night/20 sm:p-6">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="display text-2xl text-night">🛫 בדיקה לפני הנסיעה</h2>
-          <p className="text-2xl font-black text-night">
-            {priceLabel()}
-            <span className="text-sm font-semibold text-night/65"> / לטיול אחד</span>
-          </p>
-          <span className="rounded-full bg-lagoon/20 px-3 py-1 text-xs font-bold text-night">
-            בלי מנוי, בלי התחייבות
-          </span>
-        </div>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-night/70">
-          תכננתם לפני חודשיים, והטיול בעוד שבועיים. מה השתנה מאז? הבדיקה עונה על זה בבת אחת, על כל
-          הטיול. <b className="text-night">אם אתם טסים פעם-פעמיים בשנה, זו כנראה האפשרות הנכונה
-          לכם</b>, וזה בסדר גמור מבחינתנו.
-        </p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <ul className="space-y-1.5 text-sm text-night/70">
-            {[
-              'כל עצירה נבדקת מחדש מול הקטלוג',
-              'רשומות הכשרות נקראות שוב',
-              'סגירות, חגים ואירועים מול התאריכים שלכם',
-            ].map((t) => (
-              <li key={t} className="flex items-start gap-2">
-                <span className="mt-0.5 text-sunset-deep">✓</span>
-                <span>{t}</span>
-              </li>
-            ))}
-          </ul>
-          <ul className="space-y-1.5 text-sm text-night/70">
-            {['בדיקת סדר הימים והמסלול', 'מסמך אחד נקי לשמור, להדפיס או לשלוח'].map((t) => (
-              <li key={t} className="flex items-start gap-2">
-                <span className="mt-0.5 text-sunset-deep">✓</span>
-                <span>{t}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Link
-            href="/chat"
-            className="rounded-xl bg-night px-6 py-3 text-center font-bold text-cream transition hover:bg-night/85"
-          >
-            למסך הטיול שלי
-          </Link>
-          <p className="text-[11px] font-medium leading-relaxed text-night/65">
-            נקנית מתוך מסך הטיול, החל מ-21 יום לפני היציאה
-          </p>
-        </div>
-      </section>
-
-      {/* ---------- The arithmetic, in the open ---------- */}
-      <div className="mt-4 rounded-2xl bg-cream p-4 ring-1 ring-night/10">
-        <p className="text-sm font-bold text-night">החשבון בגלוי: מה משתלם למי</p>
-        <ul className="mt-2 space-y-2 text-sm leading-relaxed text-night/70">
-          <li className="flex items-start gap-2">
-            <span className="mt-0.5 text-night/65">•</span>
-            <span>
+      {/* ---------- Everything that explains the four, one line each ---------- */}
+      <section className="mt-14">
+        <h2 className="display text-3xl text-night">לפני שמשלמים</h2>
+        <div className="mt-4 border-t border-night/15">
+          <Fold title="מה משתלם לי?">
+        <ul className="max-w-3xl space-y-3">
+          <li>
               <b className="text-night">רוצים רק את הבדיקה:</b> לטיול אחד קנו בדיקה, {priceLabel()},
               וזה הכול. הכרטיס משתלם אם תעשו בדיקה לשני טיולים בתוך {TRIP_PASS_DAYS} הימים (
               {ils(TRIP_PASS_PRICE_ILS)} ₪ במקום {ils(PRICE_ILS * 2)} ₪), או אם אתם צריכים גם מכסות
               גבוהות וסוכן שלא תלוי בעומס.
-            </span>
           </li>
-          <li className="flex items-start gap-2">
-            <span className="mt-0.5 text-night/65">•</span>
-            <span>
+          <li>
               <b className="text-night">מתכננים עם עוד אנשים:</b> על זה לא משלמים. הטיול המשותף
               חינמי, <b className="text-night">גם למי שפותח את הקישור וגם לחברים שמצטרפים</b>.
-            </span>
           </li>
-          <li className="flex items-start gap-2">
-            <span className="mt-0.5 text-night/65">•</span>
-            <span>
+          <li>
               <b className="text-night">טסים פעם-פעמיים בשנה:</b> כרטיס אחד מכסה את כל הטיולים
               ב-{TRIP_PASS_DAYS} הימים שלו. גם אם תקנו שניים, זה {ils(TRIP_PASS_PRICE_ILS * 2)} ₪ בשנה,
               ואתם משלמים רק כשאתם באמת מתכננים. אין מנוי שממשיך לרוץ כשאתם לא נוסעים.
-            </span>
           </li>
           {/*
             The honest comparison in the direction that costs us money: both cover
             every trip, so pro is worth it only to somebody who needs its quotas.
           */}
-          <li className="flex items-start gap-2">
-            <span className="mt-0.5 text-night/65">•</span>
-            <span>
+          <li>
               <b className="text-night">מתכננים כל הזמן:</b> פרו עולה {ils(PRO_PRICE_ILS)} ₪ לחודש (
               {ilsBig(yearOfPro)} ₪ בשנה), ומה שהוא מוסיף על הכרטיס הוא מכסות גבוהות יותר.{' '}
               <b className="text-night">
                 אם המכסות של הכרטיס מספיקות לכם, הכרטיס זול יותר, ואנחנו אומרים את זה למרות שזה
                 פחות כסף בשבילנו.
               </b>
-            </span>
           </li>
         </ul>
-      </div>
-      </InView>
-
-      {/* ---------- Travel agents: no price, a form ---------- */}
-      <InView>
-      <section
-        id="agents"
-        className="mt-10 scroll-mt-24 overflow-hidden rounded-3xl bg-night p-5 ring-1 ring-night sm:p-7"
-      >
-        <p className="text-xs font-bold text-zest">לעסקים</p>
-        <h2 className="display mt-1 text-2xl text-cream sm:text-3xl">
-          🧳 סוכני נסיעות ומארגני טיולים
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-cream/75">
-          אתם מתכננים לאנשים אחרים: קבוצות, משפחות, לקוחות. זו עבודה אחרת מלתכנן טיול אחד לעצמכם,
-          והתמחור אצלנו הוא <b className="text-cream">מותאם ומתומחר לפי העסק</b>: לפי כמה טיולים
-          אתם מתכננים, כמה אנשים אצלכם עובדים על זה, ומה בדיוק אתם צריכים לקבל בסוף.
-        </p>
-
-        <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl bg-cream/10 p-4 ring-1 ring-cream/15">
-            <p className="text-sm font-black text-cream">🕯️ כשרות ושבת לקבוצות</p>
-            <p className="mt-1 text-xs leading-relaxed text-cream/65">
-              שכבת הכשרות בקטלוג מציינת את ההשגחה כפי שדווחה, לכל מקום. זמני כניסת שבת וצאתה
-              מחושבים לכל יום ולכל עיר בטיול לפי השעון המקומי, ונכנסים גם לייצוא המודפס כנספח נפרד.
-              קצב שומר-שבת הוא העדפה שהסוכן מכבד בתכנון.
-            </p>
-          </div>
-          <div className="rounded-2xl bg-cream/10 p-4 ring-1 ring-cream/15">
-            <p className="text-sm font-black text-cream">🗂️ כמה טיולי לקוחות במקביל</p>
-            <p className="mt-1 text-xs leading-relaxed text-cream/65">
-              כל טיול הוא עולם משלו: מסלול, מפה, תאריכים והשיחה עם הסוכן נשמרים בנפרד לכל אחד,
-              ועוברים בין הטיולים בלחיצה. אפשר גם לשכפל טיול קיים כבסיס ללקוח הבא.
-            </p>
-          </div>
-          <div className="rounded-2xl bg-cream/10 p-4 ring-1 ring-cream/15">
-            <p className="text-sm font-black text-cream">📄 משהו לשלוח ללקוח</p>
-            <p className="mt-1 text-xs leading-relaxed text-cream/65">
-              ספר טיול מודפס או PDF עם תיאור לכל עצירה ונספחי שבת וכשרות, קישור צפייה שנשלח
-              בוואטסאפ ונשאר מעודכן, וניווט מוכן לכל יום. ואם צריך לאסוף העדפות מהמשתתפים, קישור
-              הזמנה עם הצבעות, תגובות וסקר תאריכים.
-            </p>
-          </div>
-        </div>
-
-        <p className="mt-4 rounded-xl bg-cream/5 px-4 py-3 text-xs leading-relaxed text-cream/70">
-          <b className="text-cream">מה שכתוב כאן זה מה שקיים היום</b>, ואפשר להתחיל להשתמש בו
-          מיד. מה שאין עדיין, כמו מיתוג משלכם על הייצוא, חשבון עם כמה משתמשים או חיבור למערכות
-          שלכם, זה בדיוק מה שנבנה לפי מה שתגידו לנו שאתם צריכים. בלי הבטחות למסכים שעוד לא קיימים.
-        </p>
-
-        {agentFormOpen ? (
-          <div className="mt-1 rounded-2xl bg-shell p-1">
-            <AgentEnquiryForm onClose={() => setAgentFormOpen(false)} />
-          </div>
-        ) : (
-          <button
-            onClick={() => setAgentFormOpen(true)}
-            className="mt-5 w-full rounded-xl bg-zest px-6 py-3.5 font-black text-night transition hover:bg-zest/85 sm:w-auto sm:px-10"
-          >
-            דברו איתנו · נחזור אליכם עם הצעה
-          </button>
-        )}
-      </section>
-      </InView>
-
-      {/* ---------- The full comparison, one tap away ----------
-          A `details` and not an open grid: each plan card above already carries
-          what distinguishes it, and ten rows across three columns is about a
-          thousand pixels on a phone for information that is supplementary. */}
-      <details className="mt-10 rounded-2xl bg-shell ring-1 ring-night/10">
-        {/* No caret glyph: the shared PanelSection owns that mark, and a guard
-            test enforces it. The native summary marker is what the FAQ items
-            below already use. */}
-        <summary className="cursor-pointer px-5 py-4 text-sm font-bold text-night">
-          השוואה מלאה בין התוכניות, שורה מול שורה
-        </summary>
-        <div className="grid gap-4 px-5 pb-5 sm:grid-cols-3">
-          {(
-            [
-              { key: 'free', title: 'חינם', price: '0 ₪' },
-              /*
-                The key stays 'premium' because that is the column in
-                PLAN_FEATURE_ROWS and the plan a pass actually grants - only the
-                label and the price the reader sees changed. Renaming the key would
-                have meant touching every row in that array for a presentation
-                change.
-              */
-              { key: 'premium', title: 'כרטיס טיול', price: `${ils(TRIP_PASS_PRICE_ILS)} ₪ ל-${TRIP_PASS_DAYS} יום` },
-              { key: 'pro', title: 'פרו', price: `${ils(PRO_PRICE_ILS)} ₪ לחודש` },
-            ] as const
-          ).map((col) => (
-            <div
-              key={col.key}
-              className={`rounded-2xl p-4 ring-1 ${
-                col.key === 'premium' ? 'bg-cream ring-sunset/40' : 'bg-cream ring-night/10'
-              }`}
-            >
-              <h3 className="font-bold text-night">{col.title}</h3>
-              <p className="text-xs font-semibold text-night/65">{col.price}</p>
-              <ul className="mt-3 space-y-2 text-xs text-night/70">
-                {PLAN_FEATURE_ROWS.map((row) => (
-                  <li key={row.label} className="flex items-start gap-1.5">
-                    {/* Decorative: the <li> already is the bullet */}
-                    <span aria-hidden="true" className="mt-0.5 text-night/30">•</span>
-                    <span>
-                      {row.label}: <b className="text-night/85">{row[col.key]}</b>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+          </Fold>
+          <Fold title="השוואה מלאה, שורה מול שורה">
+            {/* On a phone each row stacks, with the plan's name beside its value: nothing is cut off */}
+            <div>
+              <table className="w-full border-collapse text-start max-sm:block">
+                <thead className="max-sm:sr-only">
+                  <tr className="border-b border-night/15 text-night">
+                    <th scope="col" className="py-2 pe-4 text-start font-bold">
+                      <span className="sr-only">מה מקבלים</span>
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-start font-bold">חינם</th>
+                    <th scope="col" className="px-3 py-2 text-start font-bold">כרטיס טיול</th>
+                    <th scope="col" className="px-3 py-2 text-start font-bold">פרו</th>
+                  </tr>
+                </thead>
+                <tbody className="max-sm:block">
+                  {/* The key stays 'premium': it is the plan a pass grants */}
+                  {PLAN_FEATURE_ROWS.map((row) => (
+                    <tr key={row.label} className="border-b border-night/10 align-top last:border-0 max-sm:block max-sm:py-3">
+                      <th scope="row" className="py-2.5 pe-4 text-start font-bold text-night max-sm:block max-sm:py-1">{row.label}</th>
+                      <td className="px-3 py-2.5 max-sm:flex max-sm:gap-3 max-sm:px-0 max-sm:py-1">
+                        <span aria-hidden className="w-20 shrink-0 text-night/70 sm:hidden">חינם</span>
+                        {row.free}
+                      </td>
+                      <td className="px-3 py-2.5 max-sm:flex max-sm:gap-3 max-sm:px-0 max-sm:py-1">
+                        <span aria-hidden className="w-20 shrink-0 text-night/70 sm:hidden">כרטיס טיול</span>
+                        {row.premium}
+                      </td>
+                      <td className="px-3 py-2.5 max-sm:flex max-sm:gap-3 max-sm:px-0 max-sm:py-1">
+                        <span aria-hidden className="w-20 shrink-0 text-night/70 sm:hidden">פרו</span>
+                        {row.pro}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
-        </div>
-      </details>
-
-      {/* ---------- The questions people actually ask before paying ---------- */}
-      <div className="mt-10">
-        <h2 className="display text-center text-xl text-night">שאלות שנשאלות לפני שמשלמים</h2>
-        <div className="mt-4 space-y-3">
-          <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-            <summary className="cursor-pointer text-sm font-bold text-night">
-              מה בעצם נשאר חינם?
-            </summary>
-            <p className="mt-2 text-sm leading-relaxed text-night/65">
+          </Fold>
+          <Fold title="מה בעצם נשאר חינם?">
+            <p className="max-w-3xl">
               כמעט הכול: שיחה עם הסוכן, בניית מסלול, עריכה, המפה, קטלוג היעדים ושכבת הכשרות, קישור
               שיתוף לצפייה, הדפסה ו-PDF, ניווט לכל יום, וטיול משותף עם חברים: לפתוח קישור, להצביע,
               להגיב ולהציע מקומות. בתשלום רק הבדיקה לפני הנסיעה, ומכסות גבוהות עם סוכן שלא תלוי
               בעומס למי שצריך אותן.
             </p>
-          </details>
-          <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-            <summary className="cursor-pointer text-sm font-bold text-night">
-              מה ההבדל האמיתי בין כרטיס טיול לפרו?
-            </summary>
-            <p className="mt-2 text-sm leading-relaxed text-night/65">
+          </Fold>
+          <Fold title="מה ההבדל האמיתי בין כרטיס טיול לפרו?">
+            <p className="max-w-3xl">
               כרטיס טיול הוא תשלום חד-פעמי שמכסה את כל הטיולים שלכם במשך {TRIP_PASS_DAYS} יום, וכולל
               את הבדיקה לפני הנסיעה, מכסות גבוהות וסוכן שלא תלוי בעומס. פרו הוא מנוי חודשי, ובתוכו מקום לתכנן עד {PRO_TRIPS_PER_MONTH} טיולים
               מלאים בחודש ומכסות יומיות גבוהות יותר. אם אתם מתכננים טיול או שניים בשנה, כרטיס
               יוצא לכם זול יותר. אנחנו מעדיפים לומר את זה כאן מאשר שתגלו אחרי חודש.
             </p>
-          </details>
-          <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-            <summary className="cursor-pointer text-sm font-bold text-night">
-              קניתי כרטיס ואני רוצה לבטל. כמה כסף יחזור אליי?
-            </summary>
-            <p className="mt-2 text-sm leading-relaxed text-night/65">
+          </Fold>
+          <Fold title="קניתי כרטיס ואני רוצה לבטל. כמה כסף יחזור אליי?">
+            <p className="max-w-3xl">
               {ils(TRIP_PASS_PRICE_ILS)} ₪, פחות {priceLabel()} על כל בדיקה לפני הנסיעה שלקחתם עם הכרטיס. אם
               לא לקחתם בדיקה מוחזרים {ils(passRefund(0))} ₪, ואם לקחתם אחת מוחזרים {ils(passRefund(1))} ₪. אם
               לקחתם שתיים או יותר אין החזר, כי הן עולות יותר מהכרטיס, וגם לא תצטרכו להוסיף תשלום. זכויות
@@ -721,30 +400,21 @@ export default function PremiumClient() {
               </Link>
               .
             </p>
-          </details>
-          <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-            <summary className="cursor-pointer text-sm font-bold text-night">
-              החברים שלי צריכים לשלם או להירשם?
-            </summary>
-            <p className="mt-2 text-sm leading-relaxed text-night/65">
+          </Fold>
+          <Fold title="החברים שלי צריכים לשלם או להירשם?">
+            <p className="max-w-3xl">
               לא לשלם, וגם אתם לא. הם כן מתחברים עם המייל שלהם (קוד חד-פעמי, בלי סיסמה), רק כדי שנדע מי הצביע
               מה, ושכל אחד יצביע פעם אחת.
             </p>
-          </details>
-          <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-            <summary className="cursor-pointer text-sm font-bold text-night">
-              מה קורה לטיולים שלי אם אבטל?
-            </summary>
-            <p className="mt-2 text-sm leading-relaxed text-night/65">
+          </Fold>
+          <Fold title="מה קורה לטיולים שלי אם אבטל?">
+            <p className="max-w-3xl">
               כלום. הטיולים נשארים, ממשיכים להיערך ולהישלח כרגיל, והחשבון חוזר לתוכנית החינמית. מה
               שנסגר הוא הבדיקה הכלולה והמכסות הגבוהות.
             </p>
-          </details>
-          <details className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-            <summary className="cursor-pointer text-sm font-bold text-night">
-              המכסות יספיקו לי?
-            </summary>
-            <p className="mt-2 text-sm leading-relaxed text-night/65">
+          </Fold>
+          <Fold title="המכסות יספיקו לי?">
+            <p className="max-w-3xl">
               המכסות של הכרטיס ושל פרו הן יומיות, כמו בחינם, פשוט גדולות בהרבה ומובטחות לכם בלי
               תלות בעומס באתר. בנוסף יש תקרת שימוש חודשית אישית בסוכן, שמתאפסת בתחילת כל חודש. הן קיימות כדי למנוע שימוש לרעה, לא כדי לעצור מישהו באמצע תכנון, ואם
               נתקלתם בקיר בתכנון אמיתי,{' '}
@@ -753,9 +423,47 @@ export default function PremiumClient() {
               </Link>{' '}
               וזה ייפתר.
             </p>
-          </details>
+          </Fold>
         </div>
-      </div>
+      </section>
+
+      {/* ---------- Travel agents: no price, a form. Lists only what the product does today ---------- */}
+      <section id="agents" className="mt-14 scroll-mt-24 rounded-2xl bg-night p-6 sm:p-10">
+        <h2 className="display text-3xl text-cream">סוכני נסיעות ומארגני טיולים</h2>
+        <p className="mt-3 max-w-2xl leading-relaxed text-cream/80">
+          מתכננים לקבוצות וללקוחות? המחיר נקבע לפי העסק: כמה טיולים, כמה אנשים עובדים על זה ומה צריך
+          לצאת בסוף.
+        </p>
+        <ul className="mt-5 max-w-2xl space-y-2 text-sm leading-relaxed text-cream/80">
+          {[
+            'זמני שבת לכל יום ולכל עיר, וההשגחה של כל מקום כפי שדווחה, גם בגרסה המודפסת.',
+            'כל לקוח הוא טיול נפרד עם מסלול, מפה ושיחה משלו, ואפשר לשכפל טיול ללקוח הבא.',
+            'ספר טיול מודפס או PDF, וקישור לוואטסאפ שנשאר מעודכן.',
+          ].map((t) => (
+            <li key={t} className="flex gap-2.5">
+              <CheckIcon className="mt-0.5 h-4 w-4 text-zest" />
+              {t}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-5 max-w-2xl text-sm leading-relaxed text-cream/70">
+          כל זה קיים היום. מיתוג שלכם, כמה משתמשים בחשבון או חיבור למערכות אחרות עוד לא קיימים, ואותם
+          בונים לפי מה שתצטרכו.
+        </p>
+        {agentFormOpen ? (
+          <div className="mt-5 rounded-2xl bg-shell p-1">
+            <AgentEnquiryForm onClose={() => setAgentFormOpen(false)} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAgentFormOpen(true)}
+            className="mt-6 min-h-12 rounded-full bg-cream px-8 text-sm font-bold text-night transition hover:bg-zest"
+          >
+            לקבל הצעה
+          </button>
+        )}
+      </section>
 
       <p className="mt-6 text-center text-xs leading-relaxed text-night/65">
         התשלום מאובטח דרך PayPal. אנחנו לא רואים ולא שומרים פרטי אשראי, ואת המנוי אפשר לבטל בכל רגע
@@ -766,5 +474,51 @@ export default function PremiumClient() {
         .
       </p>
     </div>
+  );
+}
+
+/** One column of the comparison: all four have the same shape, so they compare by eye. */
+function Option({
+  id,
+  name,
+  price,
+  per,
+  line,
+  points,
+  dark = false,
+  children,
+}: {
+  id: string;
+  name: string;
+  price: string;
+  per?: string;
+  line: string;
+  points: React.ReactNode[];
+  dark?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section id={id} className={`flex scroll-mt-24 flex-col p-6 ${dark ? 'bg-night' : ''}`}>
+      <h2 className={`font-bold ${dark ? 'text-cream' : 'text-night'}`}>{name}</h2>
+      <p className={`mt-2 text-4xl font-black ${dark ? 'text-cream' : 'text-night'}`}>
+        {price}
+        {per && (
+          <span className={`ms-1.5 text-sm font-semibold ${dark ? 'text-cream/75' : 'text-night/70'}`}>{per}</span>
+        )}
+      </p>
+      <p className={`mt-3 text-sm leading-relaxed lg:min-h-[4.5rem] ${dark ? 'text-cream/80' : 'text-night/75'}`}>
+        {line}
+      </p>
+      <ul className={`mb-6 mt-4 space-y-2 text-sm leading-snug ${dark ? 'text-cream/85' : 'text-night/80'}`}>
+        {points.map((p, i) => (
+          <li key={i} className="flex gap-2">
+            <CheckIcon className={`mt-px h-4 w-4 ${dark ? 'text-zest' : 'text-sunset-deep'}`} />
+            <span>{p}</span>
+          </li>
+        ))}
+      </ul>
+      {/* The same height in all four, so the buttons line up whatever is written under them */}
+      <div className="mt-auto lg:min-h-36">{children}</div>
+    </section>
   );
 }

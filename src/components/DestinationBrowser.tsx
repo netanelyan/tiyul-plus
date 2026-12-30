@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import Flag from '@/components/Flag';
 import CardPhoto from '@/components/CardPhoto';
+import { SearchIcon, SlidersIcon } from '@/components/trip/icons';
+import { daysHe } from '@/lib/duration';
 import type { PlaceTag } from '@/lib/types';
-import type { Continent } from '@/data/worldCountries';
 import {
   CONTINENTS,
   EMPTY_FACETS,
@@ -21,20 +21,27 @@ import {
 } from '@/lib/destinationFacets';
 
 /**
- * The destination browser: continent tabs with counts, chips for character and for
- * attraction prices, and a free-text search - all client-side over an array the
- * server has already computed, so the full catalog never enters the bundle.
+ * The destination browser: a search field first, continents with counts, and the finer
+ * filters (character, attraction prices, season) behind one button - all client-side over an
+ * array the server has already computed, so the full catalog never enters the bundle.
  *
- * The count on each tab is computed **given the other filters**, so clicking a
+ * Until 2026-12-30 every filter was open above the first photo and all 175 destinations were
+ * one column on a phone: 56 screens of scrolling. Now the photos are two to a row and come a
+ * page at a time.
+ *
+ * The count on each continent is computed **given the other filters**, so clicking a
  * number never leads to an empty screen.
  */
-const CONTINENT_EMOJI: Record<Continent, string> = {
-  אירופה: '🏰',
-  אסיה: '⛩️',
-  'אפריקה והמזרח התיכון': '🐘',
-  אמריקה: '🗽',
-  אוקיאניה: '🏄',
-};
+
+/** How many destinations are on screen before "more", and how many each press adds. */
+const PAGE = 24;
+
+/**
+ * Where the visitor was in the list. Opening a city and coming back would otherwise land on
+ * an unfiltered first page. Written only in the browser, so it is always null on the server
+ * and on a fresh load, and the first render matches the served HTML.
+ */
+let left: { f: Facets; shown: number } | null = null;
 
 /** Just enough of a country to render its chip - the catalog stays on the server. */
 export interface BrowserCountry {
@@ -50,7 +57,18 @@ export default function DestinationBrowser({
   cards: DestinationCard[];
   countries: BrowserCountry[];
 }) {
-  const [f, setF] = useState<Facets>(EMPTY_FACETS);
+  const [f, setFacets] = useState<Facets>(() => left?.f ?? EMPTY_FACETS);
+  const [shown, setShown] = useState(() => left?.shown ?? PAGE);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    left = { f, shown };
+  }, [f, shown]);
+
+  /** A different filter is a different list, so it starts from its first page. */
+  const setF = (next: Facets | ((p: Facets) => Facets)) => {
+    setFacets(next);
+    setShown(PAGE);
+  };
 
   const results = useMemo(() => filterDestinations(cards, f), [cards, f]);
   const counts = useMemo(() => continentCounts(cards, f), [cards, f]);
@@ -74,6 +92,17 @@ export default function DestinationBrowser({
 
   const active =
     f.continent !== 'all' || f.vibes.length > 0 || f.price !== null || f.season !== null || f.query.trim() !== '';
+
+  const folded = f.vibes.length + (f.price ? 1 : 0) + (f.season ? 1 : 0);
+
+  /** The first card a press reveals takes the focus: the button may be about to go. */
+  const showMore = () => {
+    const next = results[shown]?.slug;
+    setShown((n) => n + PAGE);
+    requestAnimationFrame(() => {
+      if (next) document.getElementById(`dest-${next}`)?.focus({ preventScroll: true });
+    });
+  };
 
   /**
    * The countries to show below the grid.
@@ -104,17 +133,74 @@ export default function DestinationBrowser({
 
   return (
     <div>
-      {/* ---------- Continent tabs ---------- */}
-      {/*
-        Wrap, do not scroll. The first version was `overflow-x-auto` at every width,
-        and below 640px that **sliced cards mid-word** - a long continent name showed
-        as a half, which reads like a fault rather than a hint to scroll. Now the
-        tabs share the row and drop to the next one, and nothing is cut.
-      */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2">
+        <label className="relative block min-w-0 flex-1 sm:max-w-xl">
+          <span className="sr-only">חיפוש יעד או מדינה</span>
+          <SearchIcon className="pointer-events-none absolute inset-y-0 start-4 my-auto h-5 w-5 text-night/65" />
+          <input
+            type="search"
+            value={f.query}
+            onChange={(e) => setF((p) => ({ ...p, query: e.target.value }))}
+            placeholder="עיר או מדינה"
+            className="min-h-14 w-full rounded-full border border-night/15 bg-shell pe-5 ps-12 text-base text-night outline-none transition placeholder:text-night/65 focus:border-sunset/50 focus:ring-4 focus:ring-sunset/15"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls="destination-filters"
+          className="flex min-h-14 shrink-0 items-center gap-2 rounded-full bg-shell px-5 text-sm font-bold text-night ring-1 ring-night/15 transition hover:ring-night/40"
+        >
+          <SlidersIcon className="h-5 w-5" />
+          סינון
+          {folded > 0 && (
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-night px-1 text-xs text-cream">
+              {folded}
+            </span>
+          )}
+        </button>
+      </div>
+
+      <div id="destination-filters" hidden={!open} className="mt-4 border-y border-night/15 py-2">
+        <FilterRow label="אופי">
+          {vibes.map((v) => (
+            <Chip key={v.key} label={v.label} active={f.vibes.includes(v.key)} onClick={() => toggleVibe(v.key)} />
+          ))}
+        </FilterRow>
+        {seasonAvailable && (
+          <FilterRow label="עונה">
+            {SEASONS.map((s) => (
+              <Chip
+                key={s.key}
+                label={s.label}
+                active={f.season === s.key}
+                onClick={() => setF((p) => ({ ...p, season: p.season === s.key ? null : s.key }))}
+              />
+            ))}
+          </FilterRow>
+        )}
+        {/*
+          The note is not decoration: the measure is derived from the priceLevel of the
+          attractions in the catalog. Flights and lodging are most of a trip's cost and there
+          is no data on them, so nothing here may read as "a cheap destination".
+        */}
+        <FilterRow label="מחירי אטרקציות" note="לפי מחירי הכניסה בקטלוג. טיסות ולינה לא נכללות.">
+          {PRICE_BANDS.map((b) => (
+            <Chip
+              key={b.key}
+              label={b.label}
+              active={f.price === b.key}
+              onClick={() => setF((p) => ({ ...p, price: p.price === b.key ? null : (b.key as PriceBand) }))}
+            />
+          ))}
+        </FilterRow>
+      </div>
+
+      {/* Wrapped, not scrolled sideways: a name cut at the screen's edge reads as a fault */}
+      <div className="mt-4 -mx-1 flex flex-wrap sm:mx-0 sm:gap-1" role="group" aria-label="יבשת">
         <ContinentTab
-          label="העולם כולו"
-          emoji="🌍"
+          label="כל העולם"
           count={counts.all}
           active={f.continent === 'all'}
           onClick={() => setF((p) => ({ ...p, continent: 'all' }))}
@@ -123,7 +209,6 @@ export default function DestinationBrowser({
           <ContinentTab
             key={c}
             label={c}
-            emoji={CONTINENT_EMOJI[c]}
             count={counts[c] ?? 0}
             active={f.continent === c}
             onClick={() => setF((p) => ({ ...p, continent: p.continent === c ? 'all' : c }))}
@@ -131,242 +216,140 @@ export default function DestinationBrowser({
         ))}
       </div>
 
-      {/* ---------- Character ---------- */}
-      <div className="mt-4 flex flex-wrap items-center gap-1.5">
-        <span className="text-xs font-bold text-night/65">אופי ·</span>
-        {vibes.map((v) => (
-          <Chip
-            key={v.key}
-            label={v.label}
-            emoji={v.emoji}
-            active={f.vibes.includes(v.key)}
-            onClick={() => toggleVibe(v.key)}
-          />
-        ))}
-      </div>
-
-      {/* ---------- Attraction prices ---------- */}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className="text-xs font-bold text-night/65">מחירי אטרקציות ·</span>
-        {PRICE_BANDS.map((b) => (
-          <Chip
-            key={b.key}
-            label={b.label}
-            emoji={b.emoji}
-            active={f.price === b.key}
-            onClick={() => setF((p) => ({ ...p, price: p.price === b.key ? null : (b.key as PriceBand) }))}
-          />
-        ))}
-      </div>
-      {/*
-        A disclosure that is not decoration: the measure is derived from the
-        priceLevel of the attractions in the catalog. Flights and lodging are most of
-        a trip's cost and there is no data on them, so the chips talk about
-        attractions and do not pretend to rank destinations as cheap.
-      */}
-      <p className="mt-1.5 text-xs font-medium text-night/65">
-        לפי מחירי הכניסה לאטרקציות בקטלוג בלבד. לא כולל טיסות ולינה, שהן רוב עלות הטיול.
-      </p>
-
-      {/* ---------- Season: only when there is data ---------- */}
-      {seasonAvailable && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-bold text-night/65">עונה ·</span>
-          {SEASONS.map((s) => (
-            <Chip
-              key={s.key}
-              label={s.label}
-              emoji={s.emoji}
-              active={f.season === s.key}
-              onClick={() => setF((p) => ({ ...p, season: p.season === s.key ? null : s.key }))}
-            />
-          ))}
-        </div>
+      {active && (
+        <p className="mt-4 flex items-center gap-3 text-sm text-night/75" role="status">
+          {results.length === 0 ? 'אין יעד שמתאים לסינון הזה.' : results.length === 1 ? 'יעד אחד' : `${results.length} יעדים`}
+          <button
+            type="button"
+            onClick={() => setF(EMPTY_FACETS)}
+            className="min-h-11 font-bold text-sunset-deep underline underline-offset-2"
+          >
+            ניקוי הסינון
+          </button>
+        </p>
       )}
 
-      {/* ---------- Search ---------- */}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <input
-          value={f.query}
-          onChange={(e) => setF((p) => ({ ...p, query: e.target.value }))}
-          placeholder="חיפוש יעד או מדינה…"
-          aria-label="חיפוש יעד או מדינה"
-          className="min-w-0 flex-1 rounded-2xl border border-night/15 bg-shell px-4 py-3 text-base sm:text-sm text-night shadow-inner outline-none transition placeholder:text-night/65 focus:border-sunset/40 focus:ring-4 focus:ring-sunset/15"
-        />
-        {active && (
-          <button
-            onClick={() => setF(EMPTY_FACETS)}
-            className="rounded-2xl bg-shell px-4 py-3 text-sm font-bold text-night/70 ring-1 ring-night/15 transition hover:text-night"
-          >
-            ניקוי סינון
-          </button>
-        )}
-      </div>
-
-      <p className="mt-3 text-sm font-semibold text-night/65">
-        {results.length === 0
-          ? 'אין יעד שעונה על הסינון הזה.'
-          : `${results.length} ${results.length === 1 ? 'יעד' : 'יעדים'}`}
-      </p>
-
-      {/* ---------- The results ---------- */}
       {results.length === 0 ? (
-        <div className="mt-4 rounded-2xl bg-shell p-6 text-center ring-1 ring-night/10">
-          <p className="text-sm font-medium leading-relaxed text-night/70">
-            אפשר להסיר חלק מהסינון, או לשאול את הסוכן. הוא יודע לחקור יעד שעדיין לא בקטלוג ולומר
-            בכנות מה ידוע עליו.
+        <div className="mt-6 border-y border-night/15 py-8">
+          <p className="max-w-lg leading-relaxed text-night/75">
+            אפשר להסיר חלק מהסינון, או לשאול את הסוכן. הוא יכול לחפש מידע גם על יעד שעוד לא בקטלוג.
           </p>
           <Link
             href="/chat"
-            className="mt-3 inline-block rounded-xl bg-sunset px-4 py-2 text-sm font-bold text-cream transition hover:bg-sunset-deep"
+            className="mt-4 inline-flex min-h-12 items-center rounded-full bg-sunset px-6 text-sm font-bold text-cream transition hover:bg-sunset-deep"
           >
-            לשאול את הסוכן ←
+            לשאול את הסוכן
           </Link>
         </div>
       ) : (
-        <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {results.map((c) => (
-            <Link
-              key={c.slug}
-              href={`/destinations/${c.slug}`}
-              className="card-pop group overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10"
-            >
-              {/* A lazy image element and not a background-image: 166 cards sent
-                  166 image requests on open. See CardPhoto. */}
-              <CardPhoto photo={c.photo}>
-                <span className="badge absolute end-3 top-3 rounded-full bg-cream/95 px-2 py-0.5">
-                  <Flag flag={c.flag} label={c.country} size="sm" />
-                </span>
-                {c.rating !== undefined && (
-                  <span className="absolute start-3 top-3 rounded-full bg-night/70 px-2 py-0.5 text-xs font-bold text-cream">
-                    {c.rating.toFixed(1)}
-                  </span>
-                )}
-                <div className="absolute bottom-2.5 start-4 end-4">
-                  <h3 className="display truncate text-xl text-cream drop-shadow">{c.name}</h3>
-                  <div className="truncate text-xs font-medium text-cream/80">{c.country}</div>
-                </div>
-              </CardPhoto>
-              <div className="p-4">
-                <div className="flex flex-wrap gap-1.5">
-                  {c.vibes.slice(0, 3).map((v) => {
-                    const meta = VIBES.find((x) => x.key === v);
-                    return (
-                      <span
-                        key={v}
-                        className="rounded-full bg-night/5 px-2 py-0.5 text-xs font-semibold text-night/70"
-                      >
-                        {meta?.emoji} {meta?.label}
-                      </span>
-                    );
-                  })}
-                </div>
-                <div className="mt-2 text-xs font-medium text-night/65">
-                  {c.days > 0 && <>מסלול ל-{c.days} ימים · </>}
-                  {c.places} מקומות
-                  {c.kosher > 0 && <> · {c.kosher} כשר</>}
-                </div>
-              </div>
-            </Link>
+        /*
+          Every result is in the page and the later ones are hidden with CSS: the served HTML
+          keeps the link to each destination (the list in the page's structured data names
+          them all), and a hidden photo is not downloaded.
+        */
+        <ul className="mt-6 grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4">
+          {results.map((c, i) => (
+            <li key={c.slug} className={i >= shown ? 'hidden' : undefined}>
+              <Link prefetch={false} id={`dest-${c.slug}`} href={`/destinations/${c.slug}`} className="group block">
+                <CardPhoto
+                  photo={c.photo}
+                  overlay={null}
+                  className="photo-bg relative aspect-[4/3] overflow-hidden rounded-lg"
+                  sizes="(min-width: 1024px) 300px, (min-width: 640px) 36vw, 54vw"
+                />
+                <h2 className="display mt-2.5 text-xl leading-tight text-night transition group-hover:text-sunset-deep">
+                  {c.name}
+                </h2>
+                <p className="mt-0.5 text-xs font-medium text-night/70 sm:text-sm">
+                  {c.country}
+                  {c.days > 0 && ` · ${daysHe(c.days)}`}
+                </p>
+              </Link>
+            </li>
           ))}
+        </ul>
+      )}
+
+      {results.length > shown && (
+        <div className="mt-8 text-center">
+          <button
+            type="button"
+            onClick={showMore}
+            className="min-h-12 rounded-full bg-shell px-8 text-sm font-bold text-night ring-1 ring-night/20 transition hover:ring-night/50"
+          >
+            עוד יעדים
+          </button>
+          <p className="mt-2 text-xs text-night/70">
+            מוצגים {shown} מתוך {results.length}
+          </p>
         </div>
       )}
 
-      {/*
-        ---------- Browse by country ----------
-        Moved in here from the page so that it filters with everything else.
-        Hidden entirely when nothing matches, rather than sitting under an
-        empty grid contradicting it.
-      */}
+      {/* The country index filters with everything else, and goes when nothing matches */}
       {visibleCountries.length > 0 && (
-        <div className="mt-10 rounded-2xl bg-night/[0.03] p-5">
-          <h2 className="text-sm font-bold text-night/70">
-            לגלוש לפי מדינה
-            {active && visibleCountries.length < countries.length && (
-              <span className="ms-1.5 font-semibold text-night/65">
-                ({visibleCountries.length} מתוך {countries.length})
-              </span>
-            )}
-          </h2>
-          <p className="mt-1 text-xs font-medium text-night/65">
-            ויזה, מטבע, סים ותשלומים הם מידע ברמת המדינה, ושם הוא נמצא.
+        <section className="mt-14 border-t border-night/15 pt-8">
+          <h2 className="display text-2xl text-night sm:text-3xl">לפי מדינה</h2>
+          <p className="mt-1.5 text-sm text-night/70">
+            בעמוד של כל מדינה יש ויזה, מטבע, סים ותשלומים.
           </p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <ul className="mt-4 columns-2 gap-x-6 sm:columns-4 lg:columns-6">
             {visibleCountries.map((c) => (
-              <Link
-                key={c.slug}
-                href={`/countries/${c.slug}`}
-                className="rounded-full bg-shell px-3 py-1.5 text-xs font-semibold text-night/70 ring-1 ring-night/10 transition hover:text-night hover:ring-night/25"
-              >
-                {c.name}
-              </Link>
+              <li key={c.slug} className="break-inside-avoid">
+                <Link
+                  prefetch={false}
+                  href={`/countries/${c.slug}`}
+                  className="block py-1.5 text-sm text-night/80 underline-offset-2 transition hover:text-night hover:underline"
+                >
+                  {c.name}
+                </Link>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
       )}
     </div>
   );
 }
 
-function ContinentTab({
-  label,
-  emoji,
-  count,
-  active,
-  onClick,
-}: {
-  label: string;
-  emoji: string;
-  count: number;
-  active: boolean;
-  onClick: () => void;
-}) {
+function FilterRow({ label, note, children }: { label: string; note?: string; children: React.ReactNode }) {
+  return (
+    <div className="py-3 sm:flex sm:items-baseline sm:gap-6" role="group" aria-label={label}>
+      <p className="text-sm font-bold text-night sm:w-32 sm:shrink-0">{label}</p>
+      <div className="mt-2 sm:mt-0">
+        <div className="flex flex-wrap gap-2">{children}</div>
+        {note && <p className="mt-2 text-xs text-night/70">{note}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** A count of 0 stays clickable: it is information, and switching lets another filter go. */
+function ContinentTab({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-pressed={active}
-      // A count of 0 is deliberately not disabled: it is information ("there is
-      // nothing here with this filter") and clicking it still switches continent,
-      // which lets another filter be released. flex-1 with a minimum width: the tabs
-      // share the row instead of being cut, and a long name wraps to two lines
-      // inside the card.
-      className={`flex min-w-[6.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-3 text-center text-sm font-bold transition ${
-        active
-          ? 'bg-shell text-night ring-2 ring-sunset'
-          : 'bg-shell/70 text-night/70 ring-1 ring-night/10 hover:ring-night/25'
+      className={`min-h-11 rounded-full px-2.5 text-sm sm:px-3.5 font-semibold transition ${
+        active ? 'bg-night text-cream' : 'text-night/75 hover:bg-night/5 hover:text-night'
       }`}
     >
-      <span aria-hidden className="text-lg">
-        {emoji}
-      </span>
-      <span className="leading-tight">{label}</span>
-      <span className={`text-xs font-semibold ${active ? 'text-sunset-deep' : 'text-night/65'}`}>
-        {count}
-      </span>
+      {label} <span className={`text-xs ${active ? 'text-cream/80' : 'text-night/65'}`}>{count}</span>
     </button>
   );
 }
 
-function Chip({
-  label,
-  emoji,
-  active,
-  onClick,
-}: {
-  label: string;
-  emoji: string;
-  active: boolean;
-  onClick: () => void;
-}) {
+function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-        active ? 'bg-sunset text-cream' : 'bg-night/5 text-night/70 hover:bg-night/10 hover:text-night'
+      className={`min-h-11 rounded-full px-4 text-sm font-semibold ring-1 transition ${
+        active ? 'bg-night text-cream ring-night' : 'text-night/75 ring-night/15 hover:text-night hover:ring-night/40'
       }`}
     >
-      <span aria-hidden>{emoji}</span> {label}
+      {label}
     </button>
   );
 }

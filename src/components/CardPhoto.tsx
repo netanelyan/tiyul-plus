@@ -35,15 +35,6 @@ import CatalogImage from '@/components/CatalogImage';
 /** The default is exactly the gradient that was on the destination cards */
 const DEFAULT_OVERLAY = 'linear-gradient(180deg, rgba(15,14,26,0) 40%, rgba(15,14,26,0.72) 100%)';
 
-/**
- * The darkening a page hero uses - stronger and angled, because a hero carries a
- * whole paragraph over the photograph rather than one line. Exported so the
- * destination and country heroes cannot drift apart; they were two copies of the
- * same value written as inline background layers before.
- */
-export const HERO_OVERLAY =
-  'linear-gradient(200deg, rgba(18,16,32,0.4) 0%, rgba(18,16,32,0.8) 85%)';
-
 export default function CardPhoto({
   photo,
   className = 'photo-bg relative h-40',

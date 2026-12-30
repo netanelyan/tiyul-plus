@@ -1042,7 +1042,7 @@ export default function TripWorkspace({
               onClick={shareWhatsApp}
               disabled={offline}
               title={offline ? OFFLINE_HINT : undefined}
-              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-whatsapp px-6 text-[15px] font-bold text-whatsapp-ink transition hover:bg-whatsapp-deep disabled:opacity-60 sm:flex-none"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-whatsapp px-5 text-sm font-bold text-whatsapp-ink transition hover:bg-whatsapp-deep disabled:opacity-60 sm:min-h-12 sm:px-6 sm:text-[15px]"
             >
               <ChatIcon className="h-5 w-5" />
               שלחו לקבוצת הטיול
@@ -1109,9 +1109,6 @@ export default function TripWorkspace({
           )}
         </div>
       </div>
-
-      {/* Not signed in: the trip lives in this browser only - say so, once, with the way out */}
-      {totalStops > 0 && <SaveToAccountNote />}
 
       {/*
         Share feedback, outside the menu on purpose: the menu closes on click,
@@ -1445,6 +1442,9 @@ export default function TripWorkspace({
                 />
               </div>
             )}
+
+            {/* Not signed in: the trip lives in this browser only. After the plan, not above it. */}
+            {totalStops > 0 && <SaveToAccountNote />}
 
             {totalStops > 0 && (
               <button
