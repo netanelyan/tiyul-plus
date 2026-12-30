@@ -5,6 +5,8 @@ import { tripNotices } from '@/lib/server/travelNotice';
 import type { SharedTrip } from '@/lib/trip/share';
 import { decodeTripShare } from '@/lib/server/shareDecode';
 import { getSharedPayload } from '@/lib/trip/shareStore';
+import PhotoCredits from '@/components/PhotoCredits';
+import { creditsFor, widestThumb } from '@/lib/server/photoCredit';
 import SharedTripView from './SharedTripView';
 import { sharePreview } from '@/lib/trip/sharePreview';
 /**
@@ -92,8 +94,8 @@ export default async function SharedTripPage({
 
   if (!shared) {
     return (
-      <div className="mx-auto max-w-xl rounded-3xl bg-shell p-10 text-center ring-1 ring-night/10">
-        <h1 className="display text-2xl text-night">הקישור הזה לא תקין</h1>
+      <div className="mx-auto max-w-lg py-20 text-center">
+        <h1 className="display text-3xl text-night">הקישור הזה לא תקין</h1>
         <p className="mt-2 leading-relaxed text-night/70">
           לא הצלחנו לפתוח את הטיול המשותף. ייתכן שהקישור נחתך בהעתקה או שפג תוקפו.
           בקשו מהשולח לשתף אותו שוב.
@@ -106,5 +108,25 @@ export default async function SharedTripPage({
   const citySlugs = [...new Set(shared.days.map((d) => d.citySlug))];
   const cityData = destinations.filter((d) => citySlugs.includes(d.slug));
 
-  return <SharedTripView shared={shared} cityData={cityData} notices={tripNotices(citySlugs)} />;
+  const first = cityData.find((d) => d.slug === citySlugs[0]);
+  return (
+    <>
+      <SharedTripView
+        shared={shared}
+        cityData={cityData}
+        heroPhoto={widestThumb(first?.photo)}
+        notices={tripNotices(citySlugs)}
+      />
+      <PhotoCredits
+        credits={creditsFor([
+          first?.photo,
+          ...shared.days.flatMap((d) =>
+            d.placeIds.map(
+              (id) => cityData.find((c) => c.slug === d.citySlug)?.places.find((p) => p.id === id)?.photo,
+            ),
+          ),
+        ])}
+      />
+    </>
+  );
 }

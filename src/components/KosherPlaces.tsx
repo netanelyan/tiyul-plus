@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import KosherBadge from '@/components/KosherBadge';
 import KosherNote from '@/components/KosherNote';
+import MoreText from '@/components/MoreText';
 import PlaceThumb from '@/components/PlaceThumb';
 import { groupByKashrut } from '@/lib/kashrutGroups';
 import type { Place } from '@/lib/types';
@@ -43,7 +44,7 @@ export default function KosherPlaces({
                 <div className="min-w-0 flex-1">
                   <h3 className="font-bold text-night">{p.name}</h3>
                   <p className="text-xs font-medium text-night/65">{p.nameLocal}</p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-night/75">{p.description}</p>
+                  <MoreText text={p.description} about={p.name} className="mt-1.5 text-sm leading-relaxed text-night/75" />
                   <KosherNote note={p.kosherNote} className="mt-2" />
                   {actions(p)}
                 </div>

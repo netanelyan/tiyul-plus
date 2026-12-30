@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Country, Destination } from '@/lib/types';
+import Fold from '@/components/Fold';
+import MoreText from '@/components/MoreText';
 import { adapterLink, powerSentence } from '@/data/gear';
 import { categoryMeta } from '@/lib/categories';
 import { daysHe } from '@/lib/duration';
@@ -129,14 +131,12 @@ export default function DestinationGuide({
       {days.length > 0 && (
         <div className="mt-8">
           <SectionHeading>מסלול {toCity} - יום אחרי יום</SectionHeading>
-          <ol className="mt-4 space-y-4">
+          <ol className="mt-2">
             {days.map((d) => (
-              <li key={d.day} className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-                <h4 className="font-bold text-night">
-                  יום {d.day} · {d.title}
-                </h4>
+              <li key={d.day}>
+                <Fold title={`יום ${d.day} · ${d.title}`}>
                 {d.options ? (
-                  <ul className="mt-2 space-y-3 text-sm leading-relaxed text-night/75">
+                  <ul className="space-y-3 text-sm leading-relaxed text-night/75">
                     {d.options.map((o, i) => (
                       <li key={o.label}>
                         <strong className="text-night">אפשרות {i + 1}:</strong>{' '}
@@ -147,12 +147,13 @@ export default function DestinationGuide({
                   </ul>
                 ) : (
                   d.places.length > 0 && (
-                    <p className="mt-2 text-sm leading-relaxed text-night/75">
+                    <p className="text-sm leading-relaxed text-night/75">
                       {d.places.map((p) => p.name).join(' · ')}
                     </p>
                   )
                 )}
                 {d.notes && <p className="mt-2 text-sm text-night/70">{d.notes}</p>}
+                </Fold>
               </li>
             ))}
           </ol>
@@ -183,7 +184,7 @@ export default function DestinationGuide({
             </h4>
             <ul className="mt-3 space-y-3">
               {events.map((e) => (
-                <li key={e.id} className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
+                <li key={e.id} className="border-t border-night/10 pt-3">
                   <h5 className="font-bold text-night">{e.name}</h5>
                   <p className="mt-1 text-sm leading-relaxed text-night/75">{e.note}</p>
                   {/*
@@ -240,7 +241,7 @@ export default function DestinationGuide({
       {/* ---- Getting there: city facts plus the country's own practical block ---- */}
       <div className="mt-10">
         <SectionHeading>איך מגיעים {toCity} ואיך מסתובבים</SectionHeading>
-        <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+        <dl className="mt-2">
           <Fact title={travelFactTitle(dest, 'טיסות מתל אביב')} text={dest.practical.flights} />
           <Fact title="תחבורה בעיר" text={dest.practical.gettingAround} />
           <Fact title={`ויזה ${hePrefix('ל', country.name)}`} text={country.practical.visa} />
@@ -260,14 +261,13 @@ export default function DestinationGuide({
       {faq.length >= 2 && (
         <div className="mt-10">
           <SectionHeading>שאלות נפוצות על {dest.name}</SectionHeading>
-          <dl className="mt-4 space-y-4">
+          <div className="mt-2">
             {faq.map((qa) => (
-              <div key={qa.question} className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-                <dt className="font-bold text-night">{qa.question}</dt>
-                <dd className="mt-2 text-sm leading-relaxed text-night/75">{qa.answer}</dd>
-              </div>
+              <Fold key={qa.question} title={qa.question}>
+                {qa.answer}
+              </Fold>
             ))}
-          </dl>
+          </div>
         </div>
       )}
 
@@ -335,13 +335,13 @@ function SectionHeading({ children }: { children: ReactNode }) {
 
 function Fact({ title, text, link }: { title: string; text: string; link?: { href: string; label: string } | null }) {
   return (
-    <div className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-      <dt className="text-sm font-bold text-night">{title}</dt>
-      <dd className="mt-1 text-sm leading-relaxed text-night/75">
-        {text}
+    <div className="border-b border-night/15 py-4 sm:grid sm:grid-cols-[14rem_1fr] sm:gap-6">
+      <dt className="font-bold text-night">{title}</dt>
+      <dd className="mt-1 text-sm leading-relaxed text-night/75 sm:mt-0">
+        <MoreText text={text} about={title} lines={3} />
         {link && (
-          <Link href={link.href} prefetch={false} className="ms-1 font-bold text-sunset-deep hover:underline">
-            {link.label} ←
+          <Link href={link.href} prefetch={false} className="mt-1 inline-block font-bold text-sunset-deep hover:underline">
+            {link.label}
           </Link>
         )}
       </dd>

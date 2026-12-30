@@ -80,7 +80,7 @@ export default function ImportMapModal({
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-night">📍 ייבוא מפה מ-Google My Maps</h2>
+            <h2 className="text-lg font-bold text-night">ייבוא מפה מ-Google My Maps</h2>
             <p className="mt-1 text-sm leading-relaxed text-night/70">
               הדביקו קישור למפה שלכם, וכל הנקודות שסימנתם יהפכו לטיול חדש עם ימים ומפה.
             </p>
@@ -116,7 +116,7 @@ export default function ImportMapModal({
         <button
           onClick={() => void doImport()}
           disabled={busy || !url.trim()}
-          className="mt-4 w-full rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-50"
+          className="mt-4 min-h-12 w-full rounded-full bg-sunset px-6 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-50"
         >
           {busy ? 'מושך את המפה…' : 'ייבוא לטיול חדש'}
         </button>

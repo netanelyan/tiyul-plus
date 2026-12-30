@@ -50,8 +50,8 @@ export default function HomeHero({ preview }: { preview: SamplePreview | null })
         // not in the text.
         extraChips={
           <Link
-            href="/start"
-            title="מילוי שאלון במקום התכתבות עם ה-AI - עונים על כמה שאלות והטיול נבנה לבד"
+            href="/planner"
+            title="עונים על כמה שאלות והטיול נבנה לבד"
             className="badge whitespace-nowrap rounded-full bg-shell px-4 py-2.5 text-sm font-semibold text-night/70 ring-1 ring-night/10 transition hover:bg-sunset/5 hover:text-night hover:ring-sunset/30"
           >
             שאלון במקום צ׳אט

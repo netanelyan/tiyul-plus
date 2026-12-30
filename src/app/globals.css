@@ -91,7 +91,7 @@
     RIGHT-hand corner. Nothing reserved that space, so it won the hit test over
     whatever happened to be underneath, on every page checked at 375px: the
     attach button on /ask, destination cards on / and /countries, filter chips
-    on a destination page, city buttons on /start.
+    on a destination page, city buttons on the trip form.
 
     --a11y-corner is what a bottom-anchored bar must keep clear on the inline
     start; --a11y-safe-bottom is the same plus the device's own bottom inset,
@@ -595,53 +595,6 @@ html.a11y-no-motion *::after {
   opacity: 1;
   transform: none;
   filter: none;
-}
-
-/*
-  A stepped panel - TransitionPanel.tsx. The offset is physical (a transform is
-  never mirrored by `dir`), so the sign is chosen by the component: moving
-  forward in an RTL flow, the next step arrives from the left and the previous
-  one leaves to the right.
-*/
-.panel-box {
-  position: relative;
-  overflow: hidden;
-  transition: height 0.3s cubic-bezier(0.2, 0.7, 0.3, 1);
-}
-
-.panel-enter {
-  animation: panel-enter 0.32s cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
-
-@keyframes panel-enter {
-  from {
-    opacity: 0;
-    transform: translateX(var(--panel-from, 0));
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-/*
-  Faster than the enter on purpose. The two panels overlap while both are on
-  screen, and text over text is unreadable - so the outgoing one gets out of the
-  way quickly and the incoming one takes its time arriving.
-*/
-.panel-leave {
-  animation: panel-leave 0.16s ease-in both;
-}
-
-@keyframes panel-leave {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(var(--panel-to, 0));
-  }
 }
 
 /* Skeleton block while loading: the shape of the content, with a quiet shimmer - TripSkeleton and friends */

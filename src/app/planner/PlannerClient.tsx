@@ -1,10 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clientIdHeader } from '@/lib/clientId';
 import { trackStep } from '@/lib/events';
 import type { DestinationSummary } from '@/lib/types';
-import type { Trip, WizardPrefs } from '@/lib/trip/types';
+import type { Trip, TripPreferences, WizardPrefs } from '@/lib/trip/types';
 import { useTrip } from '@/lib/trip/TripContext';
 import { openTemplate } from '@/lib/trip/generate';
 // The template is based on one city's curated itinerary - loaded on click, so the
@@ -13,7 +14,9 @@ import { fetchCities } from '@/lib/trip/cityData';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import ResumeTrips from '@/components/ResumeTrips';
 import CatalogImage from '@/components/CatalogImage';
-import { ChevronIcon } from '@/components/trip/icons';
+import { ChatIcon, ChevronIcon, PinIcon } from '@/components/trip/icons';
+import ImportMapModal from '@/components/ImportMapModal';
+import { saveExplored } from '@/lib/explore/storage';
 import TravelNotices from '@/components/TravelNotices';
 import TripWorkspace from '@/components/TripWorkspace';
 import CityCombobox from '@/components/CityCombobox';
@@ -180,6 +183,10 @@ function Onboarding({
   });
   const [party, setParty] = useState<Party | null>(null);
   const [notes, setNotes] = useState('');
+  /** Asked in the folded part only, and stored on the trip for the agent. Unset means nobody said. */
+  const [budget, setBudget] = useState<TripPreferences['budget']>();
+  const [shabbat, setShabbat] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -240,7 +247,14 @@ function Onboarding({
         setError(data.error ?? 'משהו השתבש בדרך. נסו שוב עוד רגע');
         return;
       }
-      trip.createTripFrom(data.trip);
+      trip.createTripFrom({
+        ...data.trip,
+        preferences: {
+          ...data.trip.preferences,
+          ...(budget ? { budget } : {}),
+          ...(shabbat ? { shabbatAware: true } : {}),
+        },
+      });
       // `notice` arrives when the daily quota ran out and the free text was not read -
       // stated in the same banner, because a trip silently built only in part looks
       // like a bug
@@ -270,6 +284,24 @@ function Onboarding({
         <p className="mt-2 leading-relaxed text-night/70">
           עונים על כמה שאלות ומקבלים מסלול יום אחרי יום. אפשר לשנות הכול אחר כך.
         </p>
+        {/* The other two ways in. They had a page of their own, with a second copy of this form. */}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link href="/chat" className={OTHER_WAY}>
+            <ChatIcon className="h-4 w-4" /> לכתוב לסוכן
+          </Link>
+          <button type="button" onClick={() => setImporting(true)} className={OTHER_WAY}>
+            <PinIcon className="h-4 w-4" /> לייבא מ-My Maps
+          </button>
+        </div>
+        <ImportMapModal
+          open={importing}
+          onClose={() => setImporting(false)}
+          onImported={(dest, imported) => {
+            saveExplored(dest);
+            trip.createTripFrom(imported);
+            onDone();
+          }}
+        />
 
         <div className="mt-8">
           <p className={QUESTION}>
@@ -350,13 +382,15 @@ function Onboarding({
               className="flex min-h-16 w-full items-center gap-4 text-start"
             >
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-night">קצב, סגנון וקניות</span>
+                <span className="block font-semibold text-night">קצב, סגנון, תקציב ושבת</span>
                 <span className="mt-0.5 block text-sm text-night/65">
                   {[PACE, STYLE, SHOPPING]
                     .map((list, k) => {
                       const value = [prefs.pace, prefs.tripType, prefs.shopping][k];
                       return list.find((o) => o.v === value)?.summary;
                     })
+                    .concat(BUDGET.find((o) => o.v === budget)?.summary, shabbat ? 'שומרי שבת' : undefined)
+                    .filter(Boolean)
                     .join(' · ')}
                 </span>
               </span>
@@ -387,6 +421,25 @@ function Onboarding({
                   options={SHOPPING}
                   value={prefs.shopping}
                   onChange={(v) => setPrefs((p) => ({ ...p, shopping: v as WizardPrefs['shopping'] }))}
+                />
+              </Row>
+              <Row label="תקציב">
+                <Seg
+                  label="תקציב"
+                  options={BUDGET}
+                  value={budget ?? ''}
+                  onChange={(v) => setBudget((cur) => (cur === v ? undefined : (v as TripPreferences['budget'])))}
+                />
+              </Row>
+              <Row label="שמירת שבת">
+                <Seg
+                  label="שמירת שבת"
+                  options={[
+                    { v: 'no', l: 'לא' },
+                    { v: 'yes', l: 'כן' },
+                  ]}
+                  value={shabbat ? 'yes' : 'no'}
+                  onChange={(v) => setShabbat(v === 'yes')}
                 />
               </Row>
             </div>
@@ -518,6 +571,13 @@ const SHOPPING = [
   { v: 'normal', l: 'רגיל', summary: 'קניות במידה רגילה' },
   { v: 'less', l: 'פחות', summary: 'מעט קניות' },
 ];
+const BUDGET = [
+  { v: 'low', l: 'חסכוני', summary: 'תקציב חסכוני' },
+  { v: 'medium', l: 'רגיל', summary: 'תקציב רגיל' },
+  { v: 'high', l: 'מפנק', summary: 'תקציב מפנק' },
+];
+const OTHER_WAY =
+  'inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-night/75 ring-1 ring-night/15 transition hover:text-night hover:ring-night/40';
 
 /** One question and its answers on a line; on a phone the answers drop under it */
 function Row({ label, children }: { label: string; children: ReactNode }) {

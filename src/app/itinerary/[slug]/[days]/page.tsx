@@ -22,10 +22,9 @@ import ItineraryLinks from '@/components/seo/ItineraryLinks';
 import { breadcrumbLd } from '@/lib/seo/jsonLd';
 import JsonLd from '@/components/seo/JsonLd';
 import PhotoCredits from '@/components/PhotoCredits';
-import { creditsFor, shareImage } from '@/lib/server/photoCredit';
-import CatalogImage from '@/components/CatalogImage';
-import { categoryMeta } from '@/lib/categories';
-import type { Place } from '@/lib/types';
+import { creditsFor, shareImage, widestThumb } from '@/lib/server/photoCredit';
+import PlanHero from '@/components/trip/PlanHero';
+import ReadStops from '@/components/trip/ReadStops';
 import ItineraryMap from './ItineraryMap';
 import OpenInPlanner from './OpenInPlanner';
 import { seasonFactTitle, travelFactTitle } from '@/lib/domestic';
@@ -127,15 +126,13 @@ export default async function ItineraryPage({
    * unasked, so London's fifth day (all of it kosher) is on this page and not in the trip.
    */
   const opened = fullRouteTrip(dest, days).days.length;
-  const openedTitle = pageTitle(dest.name, opened);
   /** The stops on this itinerary only - the map must match the page, not the city. */
   const mapPlaces = shown.flatMap((d) => d.places);
   /** Every stop the page names, including the options that are not on the map. */
   const listed = shown.flatMap((d) => d.options?.flatMap((o) => o.places) ?? d.places);
 
   return (
-    <>
-    <main className="mx-auto w-full max-w-4xl px-4 py-8" dir="rtl">
+    <div>
       <JsonLd
         data={breadcrumbLd([
           { name: 'טיול+', path: '/' },
@@ -146,110 +143,108 @@ export default async function ItineraryPage({
         ])}
       />
 
-      {/* ---------- Breadcrumb ---------- */}
-      <nav aria-label="מסלול ניווט" className="text-xs font-semibold text-night/65">
-        <Link href="/countries" className="hover:text-sunset-deep">
-          יעדים
-        </Link>
-        {' / '}
-        <Link href={`/countries/${country.slug}`} className="hover:text-sunset-deep">
-          {country.name}
-        </Link>
-        {' / '}
-        <Link href={`/destinations/${dest.slug}`} className="hover:text-sunset-deep">
-          {dest.name}
-        </Link>
-      </nav>
-
-      {/* ---------- Hero ---------- */}
-      <header className="mt-3">
-        <h1 className="display text-3xl font-black text-night sm:text-4xl">
-          {itinerarySnippet(dest, country, days).h1}
-        </h1>
-        <p className="mt-2 text-sm font-semibold text-night/70">
-          {stops} עצירות · {daysHe(days)} · {dest.nameLocal}
-          {dest.editorialRating ? ` · המלצת הצוות ${dest.editorialRating.score}/5` : ''}
-        </p>
-        <p className="mt-3 text-base leading-relaxed text-night/80">{dest.summary}</p>
-      </header>
+      <PlanHero
+        photo={widestThumb(dest.photo)}
+        above={
+          <nav aria-label="מסלול ניווט">
+            <Link href="/countries" className="transition hover:text-cream">
+              יעדים
+            </Link>
+            {' / '}
+            <Link href={`/countries/${country.slug}`} className="transition hover:text-cream">
+              {country.name}
+            </Link>
+            {' / '}
+            <Link href={`/destinations/${dest.slug}`} className="transition hover:text-cream">
+              {dest.name}
+            </Link>
+          </nav>
+        }
+        title={itinerarySnippet(dest, country, days).h1}
+        facts={`${daysHe(days)} · ${stops} עצירות`}
+      />
 
       {/*
-        ---------- The CTA, above the itinerary ----------
-        A reader who already knows they want this should not have to scroll the whole
-        route to act. The same button repeats at the bottom for one who read it all.
+        The button comes before the route: somebody who already knows they want this should not
+        have to scroll all of it. It repeats at the end for whoever read to there.
       */}
-      <div className="mt-5">
-        <OpenInPlanner slug={dest.slug} days={days} label={`בנו את ${openedTitle} לתאריכים שלכם`} />
-        {opened < days && (
-          <p className="mt-2 text-center text-sm font-medium text-night/70">
-            במתכנן נפתחים {daysHe(opened)} מתוך {days}. ביום שנשאר בחוץ יש רק מקומות כשרים,
-            ואנחנו לא מוסיפים אותם לטיול בלי שביקשתם. אפשר להוסיף אותם{' '}
-            <Link href={`/destinations/${dest.slug}`} className="font-bold text-sunset-deep underline">
-              מדף היעד
-            </Link>
-            .
-          </p>
-        )}
+      <div className="mt-6 max-w-3xl sm:mt-8">
+        <p className="text-lg leading-relaxed text-night/85">{dest.summary}</p>
+        <div className="mt-5">
+          <OpenInPlanner slug={dest.slug} days={days} label={`פתיחת המסלול לעריכה (${daysHe(opened)})`} />
+          {opened < days && (
+            <p className="mt-3 text-sm leading-relaxed text-night/70">
+              במתכנן נפתחים {daysHe(opened)} מתוך {days}. ביום שנשאר בחוץ יש רק מקומות כשרים,
+              ואנחנו לא מוסיפים אותם לטיול בלי שביקשתם. אפשר להוסיף אותם{' '}
+              <Link href={`/destinations/${dest.slug}`} className="font-bold text-sunset-deep underline">
+                מדף היעד
+              </Link>
+              .
+            </p>
+          )}
+        </div>
       </div>
 
-      {/* ---------- The map of exactly these stops ---------- */}
-      {mapPlaces.length > 0 && (
-        <section className="mt-7">
-          <h2 className="text-lg font-bold text-night">המסלול על המפה</h2>
-          <div className="mt-2 h-72 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-96">
-            <ItineraryMap places={mapPlaces} center={dest.center} zoom={dest.zoom} />
-          </div>
-          {shown.some((d) => d.options) && (
-            <p className="mt-2 text-xs font-medium text-night/65">
-              ביום שיש בו כמה אפשרויות, המפה מציגה את הראשונה. במתכנן אפשר להחליף.
+      {/*
+        The plan and its map, laid out like the trip page this opens into: beside each other on a
+        desktop with the map staying in view, the map first on a phone.
+      */}
+      <div className="mt-10 grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:gap-12">
+        {mapPlaces.length > 0 && (
+          <section aria-label="המסלול על המפה" className="lg:sticky lg:top-20 lg:order-last lg:self-start">
+            <div className="h-72 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-96 lg:h-[36rem]">
+              <ItineraryMap places={mapPlaces} center={dest.center} zoom={dest.zoom} />
+            </div>
+            {shown.some((d) => d.options) && (
+              <p className="mt-2 text-sm text-night/65">
+                ביום שיש בו כמה אפשרויות, המפה מציגה את הראשונה. במתכנן אפשר להחליף.
+              </p>
+            )}
+          </section>
+        )}
+
+        <section>
+          <h2 className="sr-only">{title}, יום אחרי יום</h2>
+          <ol className="space-y-10">
+            {shown.map((d) => (
+              <li key={d.day}>
+                <h3 className="display text-2xl leading-tight text-night">
+                  יום {d.day} · {d.title}
+                </h3>
+                {d.notes && <p className="mt-1.5 leading-relaxed text-night/75">{d.notes}</p>}
+                {d.options ? (
+                  d.options.map((o, i) => (
+                    <div key={o.label} className="mt-5">
+                      <h4 className="font-bold text-night">
+                        אפשרות {i + 1}: {o.label}
+                      </h4>
+                      <p className="mt-1 text-sm leading-relaxed text-night/70">{o.notes}</p>
+                      <ReadStops places={o.places} />
+                    </div>
+                  ))
+                ) : (
+                  <ReadStops places={d.places} />
+                )}
+              </li>
+            ))}
+          </ol>
+          {allDays.length > days && (
+            /*
+              Honesty, and it is also the internal link that makes the longer page
+              worth crawling: this city has more curated days than this page shows.
+            */
+            <p className="mt-6 border-t border-night/15 pt-4 text-sm text-night/70">
+              {inHe(dest.name)} יש אצלנו מסלול מלא של {daysHe(allDays.length)}, והדף הזה מציג את{' '}
+              {daysHe(days)} הראשונים שלו.
             </p>
           )}
         </section>
-      )}
-
-      {/* ---------- Day by day ---------- */}
-      <section className="mt-8">
-        <h2 className="text-lg font-bold text-night">{title} · יום אחרי יום</h2>
-        <ol className="mt-3 space-y-4">
-          {shown.map((d) => (
-            <li
-              key={d.day}
-              className="rounded-2xl bg-shell p-4 ring-1 ring-night/10"
-            >
-              <h3 className="border-e-4 border-sunset pe-3 text-base font-black text-night">
-                יום {d.day}: {d.title}
-              </h3>
-              {d.notes && <p className="mt-1.5 text-sm text-night/70">{d.notes}</p>}
-              {d.options ? (
-                d.options.map((o, i) => (
-                  <div key={o.label} className="mt-4">
-                    <h4 className="text-sm font-black text-night">
-                      אפשרות {i + 1}: {o.label}
-                    </h4>
-                    <p className="mt-1 text-sm text-night/70">{o.notes}</p>
-                    <Stops places={o.places} />
-                  </div>
-                ))
-              ) : (
-                <Stops places={d.places} />
-              )}
-            </li>
-          ))}
-        </ol>
-        {allDays.length > days && (
-          /*
-            Honesty, and it is also the internal link that makes the longer page
-            worth crawling: this city has more curated days than this page shows.
-          */
-          <p className="mt-3 text-xs font-semibold text-night/65">
-            {inHe(dest.name)} יש אצלנו מסלול מלא של {daysHe(allDays.length)}, והדף הזה מציג את{' '}
-            {daysHe(days)} הראשונים שלו.
-          </p>
-        )}
-      </section>
+      </div>
 
       {/* ---------- The facts that are unique to this city ---------- */}
-      <section className="mt-8 grid gap-3 sm:grid-cols-2">
+      <section className="mt-14">
+        <h2 className="display text-3xl text-night">כדאי לדעת לפני הנסיעה</h2>
+        <div className="mt-5 border-t border-night/15">
         {dest.bestSeason && (
           <Fact
             title={seasonFactTitle(dest, `מתי כדאי לטוס ${inHe(dest.name)}`, `מתי כדאי לנסוע ${inHe(dest.name)}`)}
@@ -268,34 +263,30 @@ export default async function ItineraryPage({
           traveller who keeps kosher needs the negative answer more than the positive
           one, and hiding it would make every page look equally good.
         */}
-        <div className="sm:col-span-2">
-          <Fact title={`אוכל כשר ${inHe(dest.name)}`} text={dest.practical.kosherOverview} />
-        </div>
+        <Fact title={`אוכל כשר ${inHe(dest.name)}`} text={dest.practical.kosherOverview} />
         {dest.editorialRating && (
-          <div className="sm:col-span-2">
-            <Fact
-              title={`מה דעתנו על ${dest.name}`}
-              text={dest.editorialRating.verdict}
-            />
-          </div>
+          <Fact
+            title={`מה דעתנו על ${dest.name} (${dest.editorialRating.score}/5)`}
+            text={dest.editorialRating.verdict}
+          />
         )}
+        </div>
       </section>
 
-      {/* ---------- The CTA again, for the reader who got this far ---------- */}
-      <div className="mt-8">
-        <OpenInPlanner slug={dest.slug} days={days} label={`פתחו את ${openedTitle} במתכנן`} />
-        <p className="mt-2 text-center text-xs font-medium text-night/65">
-          נפתח במתכנן וניתן לעריכה: להוסיף ימים, להזיז עצירות ולשתף עם מי שנוסע איתכם.
+      {/* ---------- The button again, for the reader who got this far ---------- */}
+      <div className="mt-10">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <OpenInPlanner slug={dest.slug} days={days} label={`פתיחת המסלול לעריכה (${daysHe(opened)})`} />
+          <Link
+            href={`/destinations/${dest.slug}`}
+            className="inline-flex min-h-11 items-center font-semibold text-sunset-deep underline-offset-4 hover:underline"
+          >
+            כל מה שיש לנו {inHe(dest.name)}
+          </Link>
+        </div>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-night/70">
+          אחרי שפותחים אפשר להוסיף ימים, להזיז עצירות ולשתף עם מי שנוסע איתכם.
         </p>
-      </div>
-
-      <div className="mt-8">
-        <Link
-          href={`/destinations/${dest.slug}`}
-          className="text-sm font-bold text-sunset-deep underline hover:text-sunset"
-        >
-          כל מה שיש לנו {inHe(dest.name)} ←
-        </Link>
       </div>
 
       {/*
@@ -308,61 +299,16 @@ export default async function ItineraryPage({
       />
 
       {/* Attribution is a licence requirement, not a nicety - most catalog photos are CC BY / CC BY-SA. */}
-    </main>
       <PhotoCredits credits={creditsFor([dest.photo, ...listed.map((p) => p.photo)])} />
-    </>
-  );
-}
-
-function Stops({ places }: { places: Place[] }) {
-  return (
-    <ul className="mt-3 space-y-3">
-      {places.map((p) => (
-        <li key={p.id} className="flex gap-3">
-          <Thumb place={p} />
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-night">
-              {p.name}
-              {p.mustSee && <span className="ms-1 text-zest">★</span>}
-            </p>
-            <p className="mt-0.5 line-clamp-3 text-xs leading-relaxed text-night/70">
-              {p.description}
-            </p>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * The category tile is the BACKGROUND and the photo sits on top - copied from
- * GuideThumb deliberately. A place with no photo, or one whose URL 404s, reveals the
- * tile instead of an empty box, and it needs no client state to do it (the itinerary
- * page is the crawlable surface and must stay a server component).
- */
-function Thumb({ place }: { place: Place }) {
-  const meta = categoryMeta[place.category];
-  return (
-    <div
-      className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl ring-1 ring-night/10"
-      style={{ backgroundColor: `${meta.color}1a` }}
-      role="img"
-      aria-label={meta.label}
-    >
-      <span aria-hidden className="absolute inset-0 flex items-center justify-center text-xl opacity-80">
-        {meta.emoji}
-      </span>
-      {place.photo && <CatalogImage src={place.photo} alt="" sizes="64px" />}
     </div>
   );
 }
 
 function Fact({ title, text }: { title: string; text: string }) {
   return (
-    <div className="rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-      <h3 className="text-sm font-black text-night">{title}</h3>
-      <p className="mt-1.5 text-sm leading-relaxed text-night/75">{text}</p>
+    <div className="border-b border-night/15 py-4 sm:grid sm:grid-cols-[14rem_1fr] sm:gap-6">
+      <h3 className="font-bold text-night">{title}</h3>
+      <p className="mt-1 leading-relaxed text-night/80 sm:mt-0">{text}</p>
     </div>
   );
 }

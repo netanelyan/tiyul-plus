@@ -11,6 +11,7 @@ import { categoryMeta, isKosher } from '@/lib/categories';
 import { formatDurationHe } from '@/lib/duration';
 import PlacesMap from '@/components/PlacesMap';
 import AddToTripButton from '@/components/AddToTripButton';
+import MoreText from '@/components/MoreText';
 import PlaceThumb from '@/components/PlaceThumb';
 import CardPhoto from '@/components/CardPhoto';
 import Flag from '@/components/Flag';
@@ -224,7 +225,7 @@ export default function DestinationClient({
                   sizes="(min-width: 1024px) 1300px, 100vw"
                 />
                 <h3 className="display mt-3 text-2xl text-night sm:text-3xl">{p.name}</h3>
-                <p className="mt-1.5 leading-relaxed text-night/75">{p.description}</p>
+                <MoreText text={p.description} about={p.name} lines={3} className="mt-1.5 leading-relaxed text-night/75" />
                 <PlaceActions place={p} citySlug={dest.slug} />
               </article>
             ))}
@@ -243,7 +244,7 @@ export default function DestinationClient({
                     sizes="(min-width: 1024px) 265px, (min-width: 640px) 46vw, 94vw"
                   />
                   <h3 className="display mt-2.5 text-xl leading-tight text-night">{p.name}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-night/75">{p.description}</p>
+                  <MoreText text={p.description} about={p.name} className="mt-1 text-sm leading-relaxed text-night/75" />
                   <PlaceActions place={p} citySlug={dest.slug} />
                 </article>
               ))}
@@ -364,7 +365,7 @@ export default function DestinationClient({
                         {meta.label}
                       </span>
                     </div>
-                    <p className="mt-2 text-sm leading-relaxed text-night/70">{place.description}</p>
+                    <MoreText text={place.description} about={place.name} className="mt-2 text-sm leading-relaxed text-night/70" />
                   </div>
                 </div>
                 <KosherNote note={place.kosherNote} className="mt-2" />
@@ -505,9 +506,9 @@ function OpenRouteButton({ dest }: { dest: Destination }) {
       type="button"
       onClick={() => void open()}
       disabled={opening}
-      className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
+      className="min-h-12 rounded-full bg-sunset px-7 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
     >
-      {opening ? 'פותח את המסלול…' : `למסלול המלא (${daysHe(days)}) ←`}
+      {opening ? 'פותח את המסלול…' : `פתיחת המסלול המלא (${daysHe(days)})`}
     </button>
   );
 }

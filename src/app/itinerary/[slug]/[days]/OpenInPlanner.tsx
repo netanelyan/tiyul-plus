@@ -90,12 +90,12 @@ export default function OpenInPlanner({
         type="button"
         onClick={() => void open()}
         disabled={busy}
-        className="w-full rounded-2xl bg-sunset px-6 py-4 text-base font-black text-cream transition hover:bg-sunset-deep disabled:opacity-60"
+        className="min-h-12 rounded-full bg-sunset px-7 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
       >
         {busy ? 'פותח את המסלול…' : label}
       </button>
       {error && (
-        <p role="alert" className="mt-2 text-center text-xs font-bold text-night">
+        <p role="alert" className="mt-2 text-sm font-semibold text-sunset-deep">
           {error}
         </p>
       )}

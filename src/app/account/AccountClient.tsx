@@ -17,6 +17,7 @@ import {
 } from '@/data/worldCountries';
 import { countries as catalogCountries } from '@/data/countries';
 import Flag from '@/components/Flag';
+import { requestLogin } from '@/components/LoginGate';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import AccountSkeleton from './AccountSkeleton';
 import { daysHe } from '@/lib/duration';
@@ -69,15 +70,18 @@ export default function AccountClient({ cityNames }: { cityNames: CityNames }) {
   if (!auth.user) {
     return (
       <Shell>
-        <div className="rounded-3xl bg-shell p-10 text-center ring-1 ring-night/10">
-          <h2 className="display text-2xl text-night">האזור האישי מחכה לך</h2>
-          <p className="mx-auto mt-2 max-w-md leading-relaxed text-night/70">
-            מתחברים בקוד חד-פעמי למייל, בלי סיסמאות, והטיולים, הפרופיל ודרכון
-            המדינות שלך נשמרים ועוברים איתך לכל מכשיר.
+        <div className="max-w-xl">
+          <p className="text-lg leading-relaxed text-night/85">
+            מתחברים עם המייל, והטיולים והמדינות שכבר ביקרתם בהן נשמרים ומופיעים בכל מכשיר.
           </p>
-          <p className="mt-5 text-sm font-semibold text-night/65">
-            לחצו על כפתור <span className="font-bold text-night">התחברות</span> למעלה כדי להתחיל
-          </p>
+          <button
+            type="button"
+            onClick={() => requestLogin('save-trips')}
+            className="mt-5 min-h-12 rounded-full bg-sunset px-7 font-bold text-cream transition hover:bg-sunset-deep"
+          >
+            התחברות
+          </button>
+          <p className="mt-3 text-sm text-night/70">שולחים לכם קוד למייל, ואין סיסמה לזכור.</p>
         </div>
       </Shell>
     );

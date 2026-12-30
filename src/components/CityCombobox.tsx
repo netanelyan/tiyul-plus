@@ -12,7 +12,7 @@ import { filterCities, type CityOption } from '@/lib/citySearch';
  *
  * The component is presentational only: it holds no trip state, but receives citySlugs and
  * reports changes through onToggle - exactly the same logic the grid had.
- * Shared by the planner (/planner) and the structured questionnaire (/start).
+ * Used by the new-trip form (/planner).
  */
 
 /**
@@ -222,13 +222,13 @@ export default function CityCombobox({
       {/*
         Portalled to the body, and that is the whole fix for the clipping.
 
-        The step this sits in is a TransitionPanel, whose .panel-box carries
-        `overflow: hidden` so the outgoing step does not show while it slides.
+        The form it was first built for (gone since 2026-12) slid between steps, in a
+        box with `overflow: hidden`.
         An absolutely-positioned list inside it was therefore cut off at the
         panel's edge - measured at 375px: a 288px list with 134px of it hidden,
         about two of 166 options visible, inside a scroll container whose
-        scrollbar is invisible. Removing that overflow was not an option; it is
-        what makes the transition work.
+        scrollbar is invisible. The portal keeps
+        it whole inside any parent that clips.
 
         Fixed rather than absolute, positioned by placeList against the input.
         The body has no transformed ancestor, so `fixed` means the viewport

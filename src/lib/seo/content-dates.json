@@ -1,6 +1,6 @@
 {
  "/": {
-  "hash": "3b212d57d60820f3",
+  "hash": "69f2a0963bc27bb9",
   "date": "2026-12-30"
  },
  "/about": {
@@ -8,7 +8,7 @@
   "date": "2026-10-03"
  },
  "/collections": {
-  "hash": "6def717b8edefdac",
+  "hash": "b97f2d77993cd0f0",
   "date": "2026-12-30"
  },
  "/collections/americas": {
@@ -72,7 +72,7 @@
   "date": "2026-10-03"
  },
  "/countries": {
-  "hash": "7cce460a8e44337e",
+  "hash": "dbd1280d6b9a1bef",
   "date": "2026-12-30"
  },
  "/countries/albania": {
@@ -1432,11 +1432,11 @@
   "date": "2026-10-11"
  },
  "/kosher": {
-  "hash": "c8b98e0df5e4b905",
+  "hash": "83eaf399bc8e302d",
   "date": "2026-12-30"
  },
  "/premium": {
-  "hash": "f1011cd262f8c423",
+  "hash": "2c7dff8e7af59b3d",
   "date": "2026-12-30"
  }
 }

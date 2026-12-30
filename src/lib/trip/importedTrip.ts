@@ -4,8 +4,8 @@ import { newId } from './types';
 
 /**
  * A trip from an imported destination (Google My Maps): all the points in the order of the original
- * map, up to 4 stops per day. Shared by the import modal in the trip workspace and the link tab in
- * /start.
+ * map, up to 4 stops per day. Shared by the import modal in the trip workspace and the
+ * new-trip form.
  */
 export const IMPORT_STOPS_PER_DAY = 4;
 

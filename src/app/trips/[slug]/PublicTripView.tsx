@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import PlacesMap from '@/components/PlacesMap';
-import Flag from '@/components/Flag';
-import { ZoomablePhoto } from '@/components/PhotoLightbox';
-import { categoryMeta } from '@/lib/categories';
+import PlanHero from '@/components/trip/PlanHero';
+import ReadStops from '@/components/trip/ReadStops';
+import TravelNotices from '@/components/TravelNotices';
 import { daysHe } from '@/lib/duration';
 import { track } from '@/lib/analytics';
 import { useTrip } from '@/lib/trip/TripContext';
@@ -39,6 +39,8 @@ export default function PublicTripView({
   title,
   description,
   stopCount,
+  heroPhoto,
+  notices,
 }: {
   slug: string;
   days: PublicDay[];
@@ -47,6 +49,9 @@ export default function PublicTripView({
   title: string;
   description: string;
   stopCount: number;
+  /** The first city's photo at its widest, which only the server knows */
+  heroPhoto?: string;
+  notices: string[];
 }) {
   const trip = useTrip();
   const router = useRouter();
@@ -127,94 +132,54 @@ export default function PublicTripView({
 
   return (
     <div className="rise-in">
-      <header className="rounded-3xl bg-shell p-6 ring-1 ring-night/10 sm:p-8">
-        <p className="text-xs font-bold text-sunset-deep">מסלול של מטייל · פורסם באתר</p>
-        <h1 className="display mt-1 text-3xl text-night sm:text-4xl">{title}</h1>
-        <p className="mt-2 text-sm font-semibold text-night/70">
-          {daysHe(days.length)} · {stopCount} עצירות
-          {month ? ` · נסיעה בחודש ${month}` : ''} ·{' '}
-          {cities.map((c, i) => (
-            <span key={c.slug}>
-              {i > 0 && ' + '}
-              <Flag flag={c.flag} label={c.name} size="sm" className="mx-1" />
-              <Link href={`/destinations/${c.slug}`} className="underline hover:text-night">
-                {c.name}
-              </Link>
-            </span>
-          ))}
-        </p>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-night/70">{description}</p>
+      <PlanHero
+        photo={heroPhoto}
+        above="מסלול של מטייל"
+        title={title}
+        facts={[daysHe(days.length), `${stopCount} עצירות`, month && `נסיעה בחודש ${month}`]
+          .filter(Boolean)
+          .join(' · ')}
+      />
+      <TravelNotices notices={notices} className="mt-6" />
 
-        <div className="mt-4 flex flex-wrap items-center gap-3">
+      <div className="mt-6 max-w-3xl sm:mt-8">
+        <p className="text-lg leading-relaxed text-night/85">{description}</p>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             onClick={() => void duplicate()}
             disabled={copied}
-            className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-70"
+            className="min-h-12 rounded-full bg-sunset px-7 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-70"
           >
-            {copied ? '✓ נשמר אצלכם, רגע…' : 'שכפלו את הטיול הזה ושנו אותו'}
+            {copied ? 'נשמר אצלכם, רגע…' : 'שמירה אצלי ועריכה'}
           </button>
           <a
             href={whatsAppHref}
             target="_blank"
             rel="noopener"
             onClick={() => track('share_whatsapp', { surface: 'public_trip' })}
-            className="rounded-xl bg-night/5 px-5 py-3 font-bold text-night ring-1 ring-night/15 transition hover:bg-night/10"
+            className="inline-flex min-h-12 items-center rounded-full px-6 font-bold text-night ring-1 ring-night/20 transition hover:ring-night/50"
           >
-            שלחו בוואטסאפ
+            שליחה בוואטסאפ
           </a>
-          <span className="text-xs font-medium text-night/65">
-            נפתח אצלכם כטיול חדש שאפשר לערוך. המסלול המקורי לא משתנה.
-          </span>
         </div>
-
         {/*
           Said plainly, near the top, because a reader who does not know what this
           page is will assume it is an editorial recommendation from us.
         */}
-        <p className="mt-4 rounded-xl bg-night/5 px-3 py-2 text-xs leading-relaxed text-night/70">
-          מסלול שבנה מטייל בטיול+ ובחר לפרסם. העצירות הן מקומות מהקטלוג שלנו, בלי שמות,
-          תגובות או תאריכים מדויקים. כדאי לוודא שעות פתיחה ומחירים מול המקומות עצמם.
+        <p className="mt-4 text-sm leading-relaxed text-night/70">
+          מטייל בנה את המסלול בטיול+ ובחר לפרסם אותו. כל העצירות מהקטלוג שלנו, והשם והתאריכים
+          המדויקים לא מופיעים. כדאי לבדוק שעות פתיחה ומחירים מול המקומות עצמם.
         </p>
-      </header>
-
-      <div className="mt-5 h-[320px] overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-[400px]">
-        <PlacesMap center={center} zoom={12} places={allPlaces} />
       </div>
 
-      {/* ---------- The daily spend ---------- */}
-      {cost.lines.length > 0 && (
-        <section className="mt-5 rounded-2xl bg-shell p-5 ring-1 ring-night/10">
-          <h2 className="text-sm font-bold text-night">כמה עולה יום כזה</h2>
-          <p className="mt-1 text-xs leading-relaxed text-night/65">
-            הוצאה יומית לאדם בסגנון בינוני - תחבורה, אוכל וכניסות. בלי טיסות ובלי לינה.
-          </p>
-          <ul className="mt-3 space-y-1.5 text-sm text-night/75">
-            {cost.lines.map((l) => (
-              <li key={l.citySlug} className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-semibold text-night">{l.cityName}</span>
-                {/*
-                  The source's own currency, not shekels. Converting would need an
-                  exchange rate, and this codebase does not hold one - a made-up
-                  rate on an indexable page is exactly the kind of invented number
-                  hard rule 2 forbids. Israeli destinations publish in ILS and
-                  therefore already read as shekels here.
-                */}
-                <span dir="ltr" className="font-mono text-xs text-night/70">
-                  {formatRange(l.perDayLow, l.perDayHigh, l.currency)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!cost.complete && (
-            <p className="mt-2 text-xs text-night/65">
-              לחלק מהערים במסלול אין אצלנו נתוני הוצאה, אז זה לא הסכום המלא.
-            </p>
-          )}
+      <div className="mt-10 grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:gap-12">
+        <section aria-label="המסלול על המפה" className="lg:sticky lg:top-20 lg:order-last lg:self-start">
+          <div className="h-72 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-96 lg:h-[36rem]">
+            <PlacesMap center={center} zoom={12} places={allPlaces} />
+          </div>
         </section>
-      )}
 
-      {/* ---------- Day by day ---------- */}
-      <div className="mt-5 space-y-4">
+        <div className="space-y-10">
         {days.map((d, i) => {
           const dst = destOf(d.citySlug);
           const prev = i > 0 ? days[i - 1] : null;
@@ -226,89 +191,87 @@ export default function PublicTripView({
                 })
               : null;
           return (
-            <div key={i}>
-              {leg && prev && (
-                <p className="mb-4 rounded-full border-[1.5px] border-dashed border-sunset/55 px-4 py-2 text-center text-sm font-bold text-night">
-                  {leg.emoji} מעבר: {destOf(prev.citySlug)?.name} ← {dst?.name} · {leg.label}
+            <section key={i}>
+              {prev && leg && (
+                <p className="mb-6 border-y border-night/15 py-3 text-sm font-semibold text-night/75">
+                  מעבר מ{destOf(prev.citySlug)?.name} אל {dst?.name} · {leg.label}
                 </p>
               )}
-              <section className="rounded-2xl bg-shell p-5 ring-1 ring-night/10">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sunset font-black text-cream">
-                    {i + 1}
-                  </span>
-                  <div>
-                    <h2 className="font-bold text-night">
-                      יום {i + 1} · {dst?.name}
-                    </h2>
-                    {/*
-                      Generated from the day's real stops, never a theme somebody
-                      wrote - the publisher's notes are not in the snapshot at all.
-                    */}
-                    <p className="text-xs text-night/70">
-                      {dayDescription({ id: String(i), citySlug: d.citySlug, placeIds: d.placeIds }, dst)}
-                    </p>
-                  </div>
-                </div>
-                <ol className="mt-3 space-y-3">
-                  {d.placeIds.map((pid, j) => {
-                    const p = placeOf(d.citySlug, pid);
-                    if (!p) return null;
-                    return (
-                      <li key={pid} className="flex items-start gap-3">
-                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-night/5 text-xs font-bold text-night/70">
-                          {j + 1}
-                        </span>
-                        <ZoomablePhoto place={p} className="h-16 w-16 shrink-0 sm:h-20 sm:w-20" />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-night">
-                            {p.name}
-                            {p.mustSee && (
-                              <span className="ms-1.5 text-sm text-zest" title="חובה לראות">
-                                ★
-                              </span>
-                            )}
-                            <span className="ms-2 whitespace-nowrap text-xs font-medium text-night/65">
-                              {categoryMeta[p.category].label}
-                            </span>
-                          </p>
-                          <p className="line-clamp-3 text-sm leading-relaxed text-night/70">
-                            {p.description}
-                          </p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                  {d.placeIds.length === 0 && (
-                    <li className="text-sm text-night/65">יום חופשי - בלי עצירות מתוכננות</li>
-                  )}
-                </ol>
-              </section>
-            </div>
+              <h2 className="display text-2xl leading-tight text-night">
+                יום {i + 1} · {dst?.name}
+              </h2>
+              {/*
+                Generated from the day's real stops, never a theme somebody
+                wrote - the publisher's notes are not in the snapshot at all.
+              */}
+              <p className="mt-1.5 leading-relaxed text-night/75">
+                {dayDescription({ id: String(i), citySlug: d.citySlug, placeIds: d.placeIds }, dst)}
+              </p>
+              {d.placeIds.length > 0 && (
+                <ReadStops
+                  places={d.placeIds
+                    .map((id) => placeOf(d.citySlug, id))
+                    .filter((p): p is Place => Boolean(p))}
+                />
+              )}
+            </section>
           );
         })}
+        </div>
       </div>
 
+      {/* ---------- The daily spend ---------- */}
+      {cost.lines.length > 0 && (
+        <section className="mt-14">
+          <h2 className="display text-3xl text-night">כמה עולה יום כזה</h2>
+          <p className="mt-2 leading-relaxed text-night/75">
+            הוצאה יומית לאדם בסגנון בינוני על תחבורה, אוכל וכניסות. הטיסות והלינה לא כלולות.
+          </p>
+          <ul className="mt-4 max-w-xl border-t border-night/15 text-night/80">
+            {cost.lines.map((l) => (
+              <li key={l.citySlug} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-night/15 py-3">
+                <span className="font-semibold text-night">{l.cityName}</span>
+                {/*
+                  The source's own currency, not shekels. Converting would need an
+                  exchange rate, and this codebase does not hold one - a made-up
+                  rate on an indexable page is exactly the kind of invented number
+                  hard rule 2 forbids. Israeli destinations publish in ILS and
+                  therefore already read as shekels here.
+                */}
+                <span dir="ltr" className="font-semibold text-night">
+                  {formatRange(l.perDayLow, l.perDayHigh, l.currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!cost.complete && (
+            <p className="mt-3 text-sm text-night/65">
+              לחלק מהערים במסלול אין אצלנו נתוני הוצאה, אז זה לא הסכום המלא.
+            </p>
+          )}
+        </section>
+      )}
+
       {/* ---------- For bloggers ---------- */}
-      <EmbedSnippet slug={slug} title={title} className="mt-6" />
+      <EmbedSnippet slug={slug} title={title} className="mt-12" />
 
       {/* ---------- The invitation ---------- */}
-      <div className="mt-6 rounded-2xl bg-night px-6 py-6 text-center">
-        <p className="font-bold text-cream">רוצים מסלול כזה, לפי מה שמעניין אתכם?</p>
-        <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-cream/70">
-          ספרו לאן ומתי, והסוכן בונה מסלול אמיתי עם מפה. בלי להירשם ובלי לשלם.
+      <div className="mt-12 rounded-2xl bg-night px-6 py-8 text-center sm:py-10">
+        <p className="display text-2xl text-cream">רוצים מסלול כזה משלכם?</p>
+        <p className="mx-auto mt-2 max-w-md leading-relaxed text-cream/75">
+          בוחרים לאן ולכמה ימים, ומקבלים מסלול כזה עם מפה. בחינם ובלי הרשמה.
         </p>
         <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row">
           <Link
             href="/planner"
             onClick={() => track('share_cta_click', { surface: 'public_trip', element: 'inline' })}
-            className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep"
+            className="inline-flex min-h-12 items-center rounded-full bg-sunset px-7 font-bold text-cream transition hover:bg-sunset-deep"
           >
             תכננו טיול משלכם, בחינם
           </Link>
           <Link
             href={`/destinations/${cities[0]?.slug ?? ''}`}
-            className="rounded-xl bg-cream/10 px-6 py-3 font-bold text-cream ring-1 ring-cream/25 transition hover:bg-cream/15"
+            className="inline-flex min-h-12 items-center rounded-full bg-cream/10 px-7 font-bold text-cream ring-1 ring-cream/25 transition hover:bg-cream/15"
           >
             עוד על {cities[0]?.name}
           </Link>

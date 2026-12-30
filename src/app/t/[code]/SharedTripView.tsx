@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Destination, Place } from '@/lib/types';
-import { categoryMeta } from '@/lib/categories';
 import { isOwnShare, markSharedVisit, trackEvent } from '@/lib/events';
 import { track } from '@/lib/analytics';
 import { rememberShareArrival } from '@/lib/shareAttribution';
@@ -17,8 +16,8 @@ import type { SharedTrip } from '@/lib/trip/share';
 import { tripFromShared } from '@/lib/trip/share';
 import PlacesMap from '@/components/PlacesMap';
 import TravelNotices from '@/components/TravelNotices';
-import { ZoomablePhoto } from '@/components/PhotoLightbox';
-import Flag from '@/components/Flag';
+import PlanHero from '@/components/trip/PlanHero';
+import ReadStops from '@/components/trip/ReadStops';
 import { daysHe } from '@/lib/duration';
 import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
 
@@ -66,10 +65,13 @@ function useIsOwnShare(): boolean {
 export default function SharedTripView({
   shared,
   cityData,
+  heroPhoto,
   notices,
 }: {
   shared: SharedTrip;
   cityData: Destination[];
+  /** The first city's photo at its widest, which only the server knows */
+  heroPhoto?: string;
   /** Travel warnings for the cities of the trip, from the server */
   notices: string[];
 }) {
@@ -154,8 +156,8 @@ export default function SharedTripView({
       onClick={() => track('share_cta_click', { surface: 'shared_trip', element: placement })}
       className={
         placement === 'bar'
-          ? 'flex-1 rounded-xl bg-sunset px-4 py-2.5 text-center text-sm font-extrabold text-cream transition hover:bg-sunset-deep'
-          : 'rounded-xl bg-sunset px-6 py-3 text-center font-bold text-cream transition hover:bg-sunset-deep'
+          ? 'flex min-h-11 flex-1 items-center justify-center rounded-full bg-sunset px-4 text-center text-sm font-bold text-cream transition hover:bg-sunset-deep'
+          : 'inline-flex min-h-12 items-center rounded-full bg-sunset px-7 font-bold text-cream transition hover:bg-sunset-deep'
       }
     >
       תכננו טיול משלכם, בחינם
@@ -174,49 +176,43 @@ export default function SharedTripView({
     */
     <>
     <div className="rise-in clears-chat-bar">
-      <TravelNotices notices={notices} />
-      {/* Header */}
-      <div className="rounded-3xl bg-shell p-6 ring-1 ring-night/10 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold text-sunset-deep">טיול ששותף איתכם · צפייה חופשית</p>
-          <BuiltWithTiyul surface="shared_trip" />
-        </div>
-        <h1 className="display mt-1 text-3xl text-night">{shared.name}</h1>
-        <p className="mt-2 text-sm font-semibold text-night/70">
-          {daysHe(shared.days.length)} · {totalStops} עצירות
-          {formatHebrewRange(shared.startDate, shared.endDate)
-            ? ` · ${formatHebrewRange(shared.startDate, shared.endDate)}`
-            : ''}{' '}
-          ·{' '}
-          {cities.map((c, i) => (
-            <span key={c!.slug}>
-              {i > 0 && ' + '}
-              <Flag flag={c!.flag} label={c!.name} size="sm" className="mx-1" />
-              {c!.name}
-            </span>
-          ))}
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => void saveToMyTrips()}
-            disabled={saved}
-            className="rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-70"
-          >
-            {saved ? '✓ נשמר, עוברים לטיול...' : 'שמירה אצלי ועריכה חופשית'}
-          </button>
-          <span className="text-xs font-medium text-night/65">
-            נשמר עותק ל&quot;הטיולים שלי&quot;. המקור של השולח לא משתנה
-          </span>
-        </div>
+      <PlanHero
+        photo={heroPhoto}
+        above="טיול ששותף איתכם"
+        title={shared.name}
+        facts={[
+          daysHe(shared.days.length),
+          `${totalStops} עצירות`,
+          formatHebrewRange(shared.startDate, shared.endDate),
+          cities.map((c) => c!.name).join(' + '),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      />
+      <TravelNotices notices={notices} className="mt-6" />
+
+      <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <button
+          onClick={() => void saveToMyTrips()}
+          disabled={saved}
+          className="min-h-12 rounded-full bg-sunset px-7 font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-70"
+        >
+          {saved ? 'נשמר, עוברים לטיול…' : 'שמירה אצלי ועריכה'}
+        </button>
+        <span className="text-sm text-night/70">
+          נפתח עותק משלכם. הטיול של מי ששלח לא משתנה.
+        </span>
+        <BuiltWithTiyul surface="shared_trip" className="sm:ms-auto" />
       </div>
 
-      {/* Map */}
-      <div className="mt-5 h-[320px] overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-[400px]">
-        <PlacesMap center={mapCenter} zoom={12} places={allPlaces} />
-      </div>
+      <div className="mt-10 grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:gap-12">
+        <section aria-label="המסלול על המפה" className="lg:sticky lg:top-20 lg:order-last lg:self-start">
+          <div className="h-72 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-96 lg:h-[36rem]">
+            <PlacesMap center={mapCenter} zoom={12} places={allPlaces} />
+          </div>
+        </section>
 
-      {/* The days */}
-      <div className="mt-5 space-y-4">
+        <div className="space-y-10">
         {shared.days.map((d, i) => {
           const dst = destOf(d.citySlug);
           const prev = i > 0 ? shared.days[i - 1] : null;
@@ -232,65 +228,30 @@ export default function SharedTripView({
                 })
               : null;
           return (
-            <div key={i}>
+            <section key={i}>
               {prev && leg && (
-                <p className="mb-4 rounded-full border-[1.5px] border-dashed border-sunset/55 px-4 py-2 text-center text-sm font-bold text-night">
-                  {leg.emoji} מעבר: {destOf(prev.citySlug)?.name} ←{' '}
-                  {dst?.name} · {leg.label}
+                <p className="mb-6 border-y border-night/15 py-3 text-sm font-semibold text-night/75">
+                  מעבר מ{destOf(prev.citySlug)?.name} אל {dst?.name} · {leg.label}
                 </p>
               )}
-              <section className="rounded-2xl bg-shell p-5 ring-1 ring-night/10">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sunset font-black text-cream">
-                    {i + 1}
-                  </span>
-                  <div>
-                    <h2 className="font-bold text-night">
-                      יום {i + 1} · {dst?.name}
-                    </h2>
-                    <p className="text-xs text-night/70">{dayDescription(dayObj, dst)}</p>
-                  </div>
-                </div>
-                {d.notes && (
-                  <p className="mt-3 rounded-lg bg-zest/15 px-3 py-2 text-sm text-night">💡 {d.notes}</p>
-                )}
-                <ol className="mt-3 space-y-3">
-                  {d.placeIds.map((pid, j) => {
-                    const p = placeOf(d.citySlug, pid);
-                    if (!p) return null;
-                    return (
-                      <li key={pid} className="flex items-start gap-3">
-                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-night/5 text-xs font-bold text-night/70">
-                          {j + 1}
-                        </span>
-                        {/* The cities already arrive as full Destination props, so the
-                            photo costs nothing extra here - and PlaceThumb falls back to
-                            the category tile for the places that have none. */}
-                        <ZoomablePhoto place={p} className="h-16 w-16 shrink-0 sm:h-20 sm:w-20" />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-night">
-                            {p.name}
-                            {p.mustSee && (
-                              <span className="ms-1.5 text-sm text-zest" title="חובה לראות">
-                                ★
-                              </span>
-                            )}
-                            <span className="ms-2 whitespace-nowrap text-xs font-medium text-night/65">
-                              {categoryMeta[p.category].label}
-                            </span>
-                          </p>
-                          <p className="line-clamp-3 text-sm leading-relaxed text-night/70">
-                            {p.description}
-                          </p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </section>
-            </div>
+              <h2 className="display text-2xl leading-tight text-night">
+                יום {i + 1} · {dst?.name}
+              </h2>
+              <p className="mt-1.5 leading-relaxed text-night/75">{dayDescription(dayObj, dst)}</p>
+              {d.notes && (
+                <p className="mt-3 border-s-2 border-sunset ps-3 text-sm leading-relaxed text-night/80">
+                  {d.notes}
+                </p>
+              )}
+              <ReadStops
+                places={d.placeIds
+                  .map((id) => placeOf(d.citySlug, id))
+                  .filter((p): p is Place => Boolean(p))}
+              />
+            </section>
           );
         })}
+        </div>
       </div>
 
       {/*
@@ -299,19 +260,19 @@ export default function SharedTripView({
         page ends with the plan, which is what they came to check.
       */}
       {!isOwner && (
-        <div className="mt-6 rounded-2xl bg-night px-6 py-5 text-center">
-          <p className="font-bold text-cream">אהבתם? ככה זה נראה כשבונים טיול כאן.</p>
-          <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-cream/70">
-            אותו מסלול, אותה מפה, לפי מה שמעניין אתכם. בלי להירשם ובלי לשלם.
+        <div className="mt-14 rounded-2xl bg-night px-6 py-8 text-center sm:py-10">
+          <p className="display text-2xl text-cream">רוצים טיול כזה משלכם?</p>
+          <p className="mx-auto mt-2 max-w-md leading-relaxed text-cream/75">
+            בוחרים לאן ולכמה ימים, ומקבלים מסלול כזה עם מפה. בחינם ובלי הרשמה.
           </p>
           <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row">
             {planCta('inline')}
             <button
               onClick={() => void saveToMyTrips()}
               disabled={saved}
-              className="rounded-xl bg-cream/10 px-6 py-3 font-bold text-cream ring-1 ring-cream/25 transition hover:bg-cream/15 disabled:opacity-70"
+              className="min-h-12 rounded-full bg-cream/10 px-7 font-bold text-cream ring-1 ring-cream/25 transition hover:bg-cream/15 disabled:opacity-70"
             >
-              {saved ? '✓ נשמר' : 'שכפלו את הטיול הזה'}
+              {saved ? 'נשמר' : 'שמירה של הטיול הזה'}
             </button>
           </div>
         </div>
@@ -325,14 +286,14 @@ export default function SharedTripView({
         stays below that button's z-[60] so even an overlap could not swallow
         it. */}
     {!isOwner && (
-      <div className="chat-bar-bottom fixed end-3 start-20 z-40 flex items-center gap-2 rounded-2xl bg-shell p-2 shadow-[0_10px_30px_-12px_rgba(36,27,77,0.5)] ring-1 ring-night/15 lg:hidden print:hidden">
+      <div className="chat-bar-bottom fixed end-3 start-20 z-40 flex items-center gap-2 rounded-full bg-shell p-1.5 shadow-[0_10px_30px_-12px_rgba(36,27,77,0.5)] ring-1 ring-night/15 lg:hidden print:hidden">
         {planCta('bar')}
         <button
           onClick={() => void saveToMyTrips()}
           disabled={saved}
-          className="shrink-0 rounded-xl bg-night/5 px-3 py-2.5 text-sm font-bold text-night transition hover:bg-night/10 disabled:opacity-70"
+          className="min-h-11 shrink-0 rounded-full bg-night/5 px-4 text-sm font-bold text-night transition hover:bg-night/10 disabled:opacity-70"
         >
-          {saved ? '✓' : 'שכפול'}
+          {saved ? 'נשמר' : 'שמירה'}
         </button>
       </div>
     )}
