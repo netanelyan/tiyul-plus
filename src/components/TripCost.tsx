@@ -100,7 +100,7 @@ export default function TripCost({
   return (
     <PanelSection
       panelKey="cost"
-      icon="💰"
+      icon="cost"
       title="כמה מוציאים ביום"
       open={open}
       onToggle={() => setOpen((v) => !v)}

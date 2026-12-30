@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import TripPassButton from '@/components/TripPassButton';
 import { planAtLeast } from '@/lib/plans';
+import { openTripTab, returnsFromPayment } from '@/lib/trip/tripTabs';
 
 /**
  * Asks this section to expand. A panel inside it that sent the user off to log
@@ -17,6 +18,8 @@ import { planAtLeast } from '@/lib/plans';
 export const PAID_TOOLS_OPEN_EVENT = 'tiyul:paid-tools-open';
 
 export function openPaidTools() {
+  // The part of the screen this section sits in, and then the section itself
+  openTripTab('prep');
   window.dispatchEvent(new Event(PAID_TOOLS_OPEN_EVENT));
 }
 
@@ -85,7 +88,10 @@ export default function PaidTools({
   const auth = useAuth();
   // Ordinal: every paid plan gets the paid tools, not only the one named 'premium'
   const isPremium = planAtLeast(auth.profile?.plan ?? 'free', 'premium');
-  const [open, setOpen] = useState(false);
+  // Back from PayPal the outcome is written in here, so it must not be behind a closed bar
+  const [open, setOpen] = useState(
+    () => typeof window !== 'undefined' && returnsFromPayment(window.location.search),
+  );
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -191,7 +197,10 @@ export default function PaidTools({
           would have hidden "your pass is active until X" from the person who
           bought one, which is the one fact a time-limited product must always show.
         */}
-        <TripPassButton tripId={tripId} startDate={startDate} endDate={endDate} onResume={() => setOpen(true)} />
+        <TripPassButton tripId={tripId} startDate={startDate} endDate={endDate} onResume={() => {
+            setOpen(true);
+            openTripTab('prep');
+          }} />
         {children}
       </div>
     </section>

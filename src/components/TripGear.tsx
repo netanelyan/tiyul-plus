@@ -75,8 +75,9 @@ export default function TripGear({ trip, destinations }: { trip: Trip; destinati
   return (
     <PanelSection
       panelKey="gear"
-      icon="🔌"
+      icon="gear"
       title="לפני שטסים"
+      meta="שקעים, מתאמים וציוד"
       className="print:hidden"
       open={open}
       onToggle={() => setOpen((v) => !v)}

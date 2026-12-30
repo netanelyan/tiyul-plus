@@ -1,7 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { hePrefix, inHe } from '@/lib/hebrew';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
+import { inHe } from '@/lib/hebrew';
 import type { Place } from '@/lib/types';
 import type { TripDay, TripPin, TripPreferences } from '@/lib/trip/types';
 import { categoryMeta } from '@/lib/categories';
@@ -36,16 +44,32 @@ import PaidTools from '@/components/PaidTools';
 import ChatPanel from '@/components/ChatPanel';
 import { NewTripStatus, newTripBadge } from '@/components/ChatStatus';
 import { turnPhase } from '@/lib/trip/chatTurn';
-import Flag from '@/components/Flag';
 import Logo from '@/components/Logo';
 import AddDayPicker from '@/components/AddDayPicker';
 import ImportMapModal from '@/components/ImportMapModal';
 import DayOptionPicker from '@/components/DayOptionPicker';
 import DayNavExport from '@/components/DayNavExport';
-import { ZoomablePhoto } from '@/components/PhotoLightbox';
+import DayStrip from '@/components/trip/DayStrip';
+import Menu from '@/components/trip/Menu';
+import StopRow from '@/components/trip/StopRow';
+import TripTabs from '@/components/trip/TripTabs';
+import {
+  ChatIcon,
+  CopyIcon,
+  LinkIcon,
+  MoreIcon,
+  NoteIcon,
+  PinIcon,
+  PlusIcon,
+  PrinterIcon,
+  SlidersIcon,
+  TrashIcon,
+} from '@/components/trip/icons';
+import { TRIP_TAB_EVENT, returnsFromPayment, type TripTab } from '@/lib/trip/tripTabs';
+import { openBookingCount } from '@/lib/trip/bookingStatus';
 import { exploredNotice, isExploredSlug } from '@/lib/explore/adapter';
 import SaveToAccountNote from '@/components/SaveToAccountNote';
-import { OFFLINE_HINT, isoDay, useOnline } from '@/lib/offline/online';
+import { OFFLINE_HINT, useOnline } from '@/lib/offline/online';
 import { readOnlyIfOffline } from '@/lib/trip/readOnly';
 import { cachedAt, pruneCities } from '@/lib/trip/cityStore';
 import { daysHe } from '@/lib/duration';
@@ -62,10 +86,11 @@ import { confirmSevere, severeAmong } from '@/lib/severeWarnings';
  * the very trip drawn here, with no copy.
  *
  * Layout:
- * - xl: three columns - itinerary (right), map (middle), conversation (left).
- * - lg: itinerary + map side by side, the conversation a full-width panel below.
- * - mobile (~390px): everything stacks - map, day card, stops, all-days overview -
- *   with the conversation in a sticky bottom bar that opens into a full drawer.
+ * - Three parts behind tabs: the plan, what is left to arrange, friends and sharing.
+ * - lg and up: the open part (right, the wide column), and beside it the map with the
+ *   conversation under it, both always in view.
+ * - mobile (~390px): the map on top of the plan, with the conversation in a sticky bottom
+ *   bar that opens into a full drawer.
  */
 
 /**
@@ -114,38 +139,17 @@ export default function TripWorkspace({
   const [prefsOpen, setPrefsOpen] = useState(false);
   /** Id of the day whose notes field is open (a day with no note shows only a button) */
   const [noteOpenFor, setNoteOpenFor] = useState<string | null>(null);
-  /**
-   * A one-off hint pointing at the composer line for the agent.
-   *
-   * This is all that remains of the "tutorial" idea: a walkthrough screen was
-   * rejected because it removes no control and in fact adds some, and teaches
-   * people to tolerate a crowded screen instead of uncrowding it. One line
-   * explaining where the main thing is done is worth the space.
-   *
-   * Initialised to false and read from localStorage only after mount, so the
-   * server and the client agree on the first paint (the same hydration trap
-   * solved this way in PromptChips). Shown once per browser and never again.
-   */
-  const [coach, setCoach] = useState(false);
-  useEffect(() => {
-    try {
-      // localStorage does not exist on the server, so the read must happen after
-      // mount: initialising directly from it would create a hydration mismatch.
-      // Exactly the same pattern as PromptChips and AccessibilityWidget here.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (!window.localStorage.getItem(COACH_KEY)) setCoach(true);
-    } catch {
-      /* storage blocked - simply do not show it */
-    }
-  }, []);
-  const dismissCoach = () => {
-    setCoach(false);
-    try {
-      window.localStorage.setItem(COACH_KEY, '1');
-    } catch {
-      /* storage blocked - the hint just disappears for this session, and that is fine */
-    }
-  };
+  /** The stop whose text and actions are open. One at a time, so the list stays a list. */
+  const [openStop, setOpenStop] = useState<string | null>(null);
+  /** The day being read, for the day line. On phones it does not drive the map (see below). */
+  const [readingDayId, setReadingDayId] = useState<string | null>(null);
+  /** The open part of the screen, and the trip it was opened for: another trip starts at its plan */
+  const [part, setPart] = useState<{ tripId: string | null; tab: TripTab }>(() => ({
+    tripId: null,
+    tab:
+      typeof window !== 'undefined' && returnsFromPayment(window.location.search) ? 'prep' : 'plan',
+  }));
+  const sideRef = useRef<HTMLDivElement>(null);
   /**
    * What to tell the user about the last copy attempt. It replaced a plain
    * `linkCopied` flag whose only rendering was the label of the menu item that
@@ -211,6 +215,7 @@ export default function TripWorkspace({
   const viewingTripRef = useRef(false);
   const viewTrip = () => {
     viewingTripRef.current = true;
+    setPart({ tripId, tab: 'plan' });
     setChatOpen(false);
   };
   /*
@@ -240,6 +245,13 @@ export default function TripWorkspace({
   const [placingPinId, setPlacingPinId] = useState<string | null>(null);
 
   const t = trip.currentTrip;
+  const tripId = t?.id ?? null;
+  const tab: TripTab = part.tripId === null || part.tripId === tripId ? part.tab : 'plan';
+  useEffect(() => {
+    const onTab = (e: Event) => setPart({ tripId, tab: (e as CustomEvent<TripTab>).detail });
+    window.addEventListener(TRIP_TAB_EVENT, onTab);
+    return () => window.removeEventListener(TRIP_TAB_EVENT, onTab);
+  }, [tripId]);
   // **Only this trip's cities are loaded**, from `/api/cities`, instead of
   // importing the whole catalog into this screen's bundle (492kB compressed for
   // a one-city trip). They are cached at module level, so switching between
@@ -381,8 +393,8 @@ export default function TripWorkspace({
     while the public copy of the same trip showed all of them in one readable
     list - the owner's own view was the worse of the two. On wide screens the
     map is sticky beside the list, so the day whose heading has passed 40% of
-    the window becomes the map's day. Phones skip this: their map sits above
-    the list and scrolls away, so redrawing it while reading buys nothing.
+    the window becomes the map's day. On phones it only marks the day line: their
+    map sits above the list and scrolls away, so redrawing it buys nothing.
     A tap on a day tab scrolls there and holds the listener off for a moment,
     or the days it scrolls past would each take the map on the way.
   */
@@ -396,7 +408,8 @@ export default function TripWorkspace({
     // The day being read: the last one whose top has passed 40% of the window
     const pick = () => {
       frame = 0;
-      if (!wide.matches || Date.now() < scrollLockUntil) return;
+      // Hidden behind another tab there is nothing to follow
+      if (root.offsetParent === null || Date.now() < scrollLockUntil) return;
       const sections = root.querySelectorAll<HTMLElement>('[data-day-id]');
       if (sections.length < 2) return;
       const line = window.innerHeight * 0.4;
@@ -405,7 +418,9 @@ export default function TripWorkspace({
         if (el.getBoundingClientRect().top > line) break;
         id = el.dataset.dayId;
       }
-      if (id) setSelectedDayId((cur) => (cur === id ? cur : id));
+      if (!id) return;
+      setReadingDayId(id);
+      if (wide.matches) setSelectedDayId(id);
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(pick);
@@ -418,14 +433,42 @@ export default function TripWorkspace({
   }, [dayIdsKey, trip.hydrated, citiesLoading]);
 
   /** A day tab, the map legend and the "today" bar all jump to the day in the list. */
-  const goToDay = useCallback((id: string) => {
-    setSelectedDayId(id);
-    scrollLockUntil = Date.now() + 1200;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document
-      .getElementById(`day-${id}`)
-      ?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-  }, []);
+  const goToDay = useCallback(
+    (id: string) => {
+      setSelectedDayId(id);
+      setReadingDayId(id);
+      setPart({ tripId, tab: 'plan' });
+      scrollLockUntil = Date.now() + 1200;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // A frame later: the plan may have been behind another tab, with nothing to scroll to
+      requestAnimationFrame(() =>
+        document
+          .getElementById(`day-${id}`)
+          ?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }),
+      );
+    },
+    [tripId],
+  );
+
+  const showPart = (next: TripTab) => {
+    setPart({ tripId, tab: next });
+    const top = tripTopRef.current;
+    if (top && top.getBoundingClientRect().bottom < 0) window.scrollTo({ top: 0 });
+  };
+
+  /**
+   * Every change to the plan is asked for in the conversation. This opens it with the request
+   * already begun, so the way to do it is learned by doing it - and never over a draft.
+   */
+  const askAgent = (start: string) => {
+    if (!chat.input.trim()) chat.setInput(start);
+    if (!window.matchMedia('(min-width: 1024px)').matches) return setChatOpen('tap');
+    setTimeout(() => {
+      const field = sideRef.current?.querySelector('textarea');
+      field?.focus();
+      field?.setSelectionRange(field.value.length, field.value.length);
+    }, 0);
+  };
 
   const totalStops = t?.days.reduce((n, d) => n + d.placeIds.length, 0) ?? 0;
 
@@ -487,7 +530,7 @@ export default function TripWorkspace({
             offline ? 'bg-night/10 text-night/65' : 'bg-sunset text-cream'
           }`}
         >
-          <span aria-hidden>💬</span>
+          <ChatIcon />
         </span>
       </button>
 
@@ -521,8 +564,6 @@ export default function TripWorkspace({
               autoFocus={chatOpen === 'tap'}
               // The accessibility button is behind this sheet, so there is no corner to keep clear
               clearsA11yCorner={false}
-              coach={coach && online && Boolean(t)}
-              onDismissCoach={dismissCoach}
               onClose={() => setChatOpen(false)}
               onViewTrip={t && t.days.length > 0 ? viewTrip : undefined}
               tripReady={tripReady}
@@ -569,7 +610,7 @@ export default function TripWorkspace({
   };
 
 
-  /** One day of the list: the travel leg into it, its card, and its stops. */
+  /** One day of the list: the travel leg into it, its heading, and its stops. */
   const renderDay = (d: TripDay, i: number) => {
     const dDest = destOf(d.citySlug);
     if (!t || !dDest) return null;
@@ -578,221 +619,145 @@ export default function TripWorkspace({
     const leg = prev && prev.citySlug !== d.citySlug ? legOf(prev.citySlug, d.citySlug) : null;
     // Read only offline, to avoid touching localStorage on every ordinary render
     const cachedOn = offline ? cachedAt(d.citySlug) : null;
-    // The day on the map, marked in the list - only meaningful with more than one day
-    const onMap = t.days.length > 1 && d.id === day?.id;
     const iso = dayDate(t, i);
+    const hasNote = Boolean(d.notes) || noteOpenFor === d.id;
     return (
       <section
         key={d.id}
         id={`day-${d.id}`}
         data-day-id={d.id}
         aria-label={`יום ${i + 1} · ${dDest.name}`}
-        className="scroll-mt-24 space-y-3"
+        className="scroll-mt-32"
       >
         {/* Inter-city travel */}
         {leg && prev && (
-          <div className="rounded-xl bg-night/5 px-4 py-3 text-sm font-semibold text-night/80">
-            {leg.emoji} {destOf(prev.citySlug)?.name} ← {dDest.name} · {leg.label}
-          </div>
+          <p className="mb-8 border-s-2 border-lagoon ps-4 text-sm font-semibold text-night/80">
+            {destOf(prev.citySlug)?.name} ← {dDest.name} · {leg.label}
+          </p>
         )}
 
-        <div
-          className={`rounded-2xl bg-shell p-5 transition ${
-            onMap ? 'ring-2 ring-sunset/45' : 'ring-1 ring-night/10'
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-bold text-night">
-                {/* The heading is the way to put this day on the map without scrolling to it */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedDayId(d.id)}
-                  className="text-start transition hover:text-sunset-deep"
-                >
-                  <Flag flag={dDest.flag} label={dDest.name} size="md" className="me-2" />
-                  יום {i + 1} · {dDest.name}
-                </button>
-              </h2>
-              {iso && (
-                <div className="mt-0.5 text-xs font-semibold text-sunset-deep">
-                  {formatHebrewDate(iso, { weekday: true })}
-                </div>
-              )}
-            </div>
-            {t.days.length > 1 && (
-              <Menu
-                compact
-                ariaLabel={`פעולות ליום ${i + 1}`}
-                label="⋯"
-                items={[
-                  {
-                    label: 'מחיקת היום',
-                    danger: true,
-                    icon: ICONS.trash,
-                    onClick: () => {
-                      trip.removeDay(d.id);
-                      setSelectedDayId(null);
-                    },
-                  },
-                ]}
-              />
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="display text-2xl leading-tight text-night">
+              {/* The heading is the way to put this day on the map without scrolling to it */}
+              <button
+                type="button"
+                onClick={() => setSelectedDayId(d.id)}
+                className="text-start transition hover:text-sunset-deep"
+              >
+                יום {i + 1} · {dDest.name}
+              </button>
+            </h2>
+            {iso && (
+              <p className="mt-1 text-sm font-medium text-night/65">
+                {formatHebrewDate(iso, { weekday: true })}
+              </p>
             )}
           </div>
-          {/* The day description - derived only from the real stops in it */}
-          <p className="mt-1 text-sm font-medium leading-relaxed text-night/70">
-            {dayDescription(d, dDest)}
-          </p>
-          <DayOptionPicker
-            trip={t}
-            day={d}
-            dest={dDest}
-            dayNumber={i + 1}
-            disabled={offline}
-            title={offline ? OFFLINE_HINT : undefined}
-            onPick={(next) => {
-              trip.setDayPlaces(d.id, next.placeIds, next.notes);
-              setSelectedDayId(d.id);
-            }}
-          />
-          {/*
-            An empty notes field reads like a form left unfilled. It opens on
-            click - **and is always open when it has content**, otherwise a
-            traveller who wrote a note would think it had been deleted.
-            `noteOpenFor` is keyed by day.id so an open field is not dragged
-            from one day to another.
-          */}
-          {d.notes || noteOpenFor === d.id ? (
-            <NoteField
-              label={`הערות ליום ${i + 1}`}
-              value={d.notes ?? ''}
-              onChange={(v) => trip.setDayNotes(d.id, v)}
-              readOnly={offline}
-              title={offline ? OFFLINE_HINT : undefined}
-              autoFocus={noteOpenFor === d.id && !d.notes}
-            />
-          ) : (
-            <button
-              onClick={() => setNoteOpenFor(d.id)}
-              className="mt-2 text-xs font-semibold text-night/65 transition hover:text-night"
-            >
-              + הערה ליום
-            </button>
-          )}
-          {/*
-            The day's navigation. This used to be the full coral button - and
-            therefore the loudest thing on the screen; it is an action for the
-            travel day itself rather than for someone planning from the sofa,
-            so it stays where it is and at this weight. The building of it
-            moved to `lib/trip/mapsExport.ts` - see there for why concatenating
-            coordinates was not enough.
-          */}
-          <DayNavExport
-            dayNumber={i + 1}
-            stops={dPlaces.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }))}
-            start={startFor(d.citySlug)}
-            mode={travelModeFor(t.preferences?.booking?.car)}
+          <Menu
+            compact
+            ariaLabel={`פעולות ליום ${i + 1}`}
+            label={<MoreIcon className="h-5 w-5" />}
+            items={[
+              {
+                label: 'הוספת הערה',
+                icon: <NoteIcon />,
+                disabled: offline || hasNote,
+                onClick: () => setNoteOpenFor(d.id),
+              },
+              {
+                label: 'מחיקת היום',
+                danger: true,
+                icon: <TrashIcon />,
+                disabled: offline || t.days.length < 2,
+                onClick: () => {
+                  trip.removeDay(d.id);
+                  setSelectedDayId(null);
+                },
+              },
+            ]}
           />
         </div>
+        <DayOptionPicker
+          trip={t}
+          day={d}
+          dest={dDest}
+          dayNumber={i + 1}
+          disabled={offline}
+          title={offline ? OFFLINE_HINT : undefined}
+          onPick={(next) => {
+            trip.setDayPlaces(d.id, next.placeIds, next.notes);
+            setSelectedDayId(d.id);
+          }}
+        />
+        {/*
+          The note is open whenever it has content, otherwise a traveller who wrote one would think
+          it had been deleted. An empty one is a row in the day's menu: an empty field on every day
+          reads like a form left unfilled. `noteOpenFor` is keyed by day.id so an open field is not
+          dragged from one day to another.
+        */}
+        {hasNote && (
+          <NoteField
+            label={`הערות ליום ${i + 1}`}
+            value={d.notes ?? ''}
+            onChange={(v) => trip.setDayNotes(d.id, v)}
+            readOnly={offline}
+            title={offline ? OFFLINE_HINT : undefined}
+            autoFocus={noteOpenFor === d.id && !d.notes}
+          />
+        )}
 
         {/* Stops */}
         {dPlaces.length > 0 ? (
-          <ol className="space-y-2">
+          <ol className="mt-3">
             {dPlaces.map((place, j) => {
-              const meta = categoryMeta[place.category];
+              const key = `${d.id}:${place.id}`;
               return (
-                <li key={place.id} className="flex gap-3 rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-                  {/*
-                    The photo, with the stop's number on it in the colour of its pin.
-                    The public copy of a trip always had photos and this view did
-                    not, which is a large part of why it read better.
-                  */}
-                  <div className="relative shrink-0">
-                    <ZoomablePhoto place={place} className="h-12 w-12 sm:h-14 sm:w-14" />
-                    <span
-                      className="pointer-events-none absolute -top-1.5 -start-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold text-white ring-2 ring-shell"
-                      style={{ backgroundColor: meta.color }}
-                    >
-                      {j + 1}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="font-bold text-night">
-                        {place.name}
-                        <span className="badge ms-2 text-xs font-medium text-night/65">
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{ backgroundColor: meta.color }}
-                          />
-                          {meta.label}
-                        </span>
-                      </div>
-                      {/*
-                        Four controls per stop (remove, up, down, move to day)
-                        were permanently visible - on a four-stop trip that is
-                        16 tiny controls competing with the place names, which
-                        are the content people came to read. Now there is one
-                        button. Actions that are not relevant (up, on the first
-                        stop) are not shown at all rather than shown disabled.
-                      */}
-                      <Menu
-                        compact
-                        ariaLabel={`פעולות ${hePrefix('ל', place.name)}`}
-                        label="⋯"
-                        items={[
-                          {
-                            label: 'הזזה למעלה',
-                            onClick: () => trip.movePlace(d.id, j, -1),
-                            disabled: offline || j === 0,
-                          },
-                          {
-                            label: 'הזזה למטה',
-                            onClick: () => trip.movePlace(d.id, j, 1),
-                            disabled: offline || j === dPlaces.length - 1,
-                          },
-                          ...t.days
-                            .filter((x) => x.id !== d.id && x.citySlug === d.citySlug)
-                            .map((x) => ({
-                              label: `העברה ליום ${t.days.findIndex((y) => y.id === x.id) + 1}`,
-                              onClick: () => trip.movePlaceToDay(d.id, place.id, x.id),
-                              disabled: offline,
-                            })),
-                          {
-                            label: 'הסרה מהיום',
-                            danger: true,
-                            separated: true,
-                            onClick: () => trip.removePlace(d.id, place.id),
-                            disabled: offline,
-                          },
-                        ]}
-                      />
-                    </div>
-                    {place.description && <ClampedText text={place.description} />}
-                    {/*
-                      Kashrut + offline = the date must be on screen. Shown
-                      only on kosher stops, and only offline: this is not a
-                      general note but a precise warning about the one item
-                      where "stale" can be unsafe and not merely out of date.
-                    */}
-                    {offline && place.category.startsWith('kosher') && cachedOn !== null && (
-                      <p className="mt-1.5 rounded-lg bg-night/5 px-2.5 py-1.5 text-xs font-semibold text-night/70">
-                        <span aria-hidden>✡️ </span>
-                        מידע הכשרות נשמר במכשיר ב־
-                        {formatHebrewDate(isoDay(cachedOn), { year: true })}
-                        <span className="font-medium text-night/65"> · לוודא מול המקום</span>
-                      </p>
-                    )}
-                  </div>
-                </li>
+                <StopRow
+                  key={place.id}
+                  place={place}
+                  number={j + 1}
+                  open={openStop === key}
+                  onToggle={() => setOpenStop((cur) => (cur === key ? null : key))}
+                  offline={offline}
+                  kosherSavedOn={cachedOn}
+                  onUp={j > 0 ? () => trip.movePlace(d.id, j, -1) : undefined}
+                  onDown={j < dPlaces.length - 1 ? () => trip.movePlace(d.id, j, 1) : undefined}
+                  moveTargets={t.days
+                    .filter((x) => x.id !== d.id && x.citySlug === d.citySlug)
+                    .map((x) => ({
+                      label: `יום ${t.days.findIndex((y) => y.id === x.id) + 1}`,
+                      onClick: () => trip.movePlaceToDay(d.id, place.id, x.id),
+                    }))}
+                  onRemove={() => trip.removePlace(d.id, place.id)}
+                />
               );
             })}
           </ol>
         ) : (
-          <p className="rounded-xl border-2 border-dashed border-night/15 px-4 py-3 text-sm font-medium text-night/65">
+          <p className="mt-3 text-sm leading-relaxed text-night/65">
             אין עדיין עצירות ביום הזה. אפשר לבקש מהסוכן, למשל &quot;תמלא לי את יום {i + 1}&quot;.
           </p>
         )}
+
+        {/* What the day is for once it is planned: going out and walking it. How the links are
+            built is in `lib/trip/mapsExport.ts`. */}
+        <DayNavExport
+          dayNumber={i + 1}
+          stops={dPlaces.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }))}
+          start={startFor(d.citySlug)}
+          mode={travelModeFor(t.preferences?.booking?.car)}
+        >
+          {!offline && (
+            <button
+              type="button"
+              onClick={() => askAgent(`תוסיף ליום ${i + 1} `)}
+              className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-night/75 transition hover:text-sunset-deep"
+            >
+              <PlusIcon /> עוד עצירה
+            </button>
+          )}
+        </DayNavExport>
       </section>
     );
   };
@@ -948,6 +913,17 @@ export default function TripWorkspace({
   // payload carrying the places themselves)
   const hasExploredCity = Boolean(t?.days.some((d) => d.citySlug.startsWith('explored-')));
 
+  /** Runs of days in the same city: what the day line draws */
+  const dayRuns: ComponentProps<typeof DayStrip>['cities'] = [];
+  for (const [i, d] of (t?.days ?? []).entries()) {
+    const city = destOf(d.citySlug);
+    const iso = t ? dayDate(t, i) : null;
+    const label = `יום ${i + 1}${city ? ` ${inHe(city.name)}` : ''}${iso ? `, ${formatHebrewDate(iso)}` : ''}`;
+    const item = { id: d.id, number: i + 1, label };
+    if (i > 0 && t?.days[i - 1].citySlug === d.citySlug) dayRuns[dayRuns.length - 1].days.push(item);
+    else dayRuns.push({ key: d.id, name: city?.name ?? '', flag: city?.flag, days: [item] });
+  }
+
   /**
    * The preferences actually set, as text - so collapsing them hides no
    * information. The chips themselves open on click; what is already chosen stays
@@ -956,12 +932,12 @@ export default function TripWorkspace({
   const prefSummary = t
     ? [
         t.preferences?.kosher === true ? 'כשר' : null,
-        t.preferences?.pace === 'packed' ? 'דחוס' : t.preferences?.pace === 'relaxed' ? 'רגוע' : null,
+        t.preferences?.pace === 'packed' ? 'קצב דחוס' : t.preferences?.pace === 'relaxed' ? 'קצב רגוע' : null,
         t.preferences?.party
           ? PARTY_LABELS[t.preferences.party]
           : null,
         t.preferences?.shopping
-          ? { more: 'שופינג: יותר', normal: 'שופינג: רגיל', less: 'שופינג: פחות' }[
+          ? { more: 'הרבה קניות', normal: 'קניות במידה רגילה', less: 'מעט קניות' }[
               t.preferences.shopping
             ]
           : null,
@@ -988,91 +964,109 @@ export default function TripWorkspace({
         tabIndex={-1}
         role="group"
         aria-label={t ? 'הטיול' : 'הטיול החדש שלכם'}
-        className="flex flex-wrap items-center justify-between gap-3 focus-landing print:hidden"
+        className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 focus-landing print:hidden"
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="min-w-0 flex-[1_1_20rem]">
           {t ? (
-            <input
+            <GrowingField
               value={t.name}
-              onChange={(e) => trip.renameTrip(t.id, e.target.value)}
+              onChange={(v) => trip.renameTrip(t.id, v.replace(/\n/g, ' '))}
+              // A name is one line of text however many it takes on screen: Enter finishes it
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.blur();
+              }}
               readOnly={offline}
               title={offline ? OFFLINE_HINT : undefined}
-              aria-label="שם הטיול"
-              className="display w-full min-w-0 rounded-xl bg-transparent text-2xl text-night outline-none ring-sunset/50 transition focus:ring-2 sm:w-64"
+              label="שם הטיול"
+              className="display -mx-2 block w-[calc(100%+1rem)] rounded-xl bg-transparent px-2 py-1 text-3xl leading-tight text-night outline-none ring-sunset/50 transition hover:bg-night/[0.03] focus:ring-2 sm:text-4xl"
             />
           ) : (
-            <span className="display text-2xl text-night">הטיול החדש שלכם</span>
+            <span className="display text-3xl text-night sm:text-4xl">הטיול החדש שלכם</span>
           )}
-          {t ? (
-            <TripDates
-              disabled={offline}
-              trip={t}
-              summary={`${totalStops} עצירות · ${daysHe(t.days.length)}`}
-              onSet={(dates) => trip.setTripDates(t.id, dates)}
-              onAddDays={(n) => {
-                // Add in the trip's last city - the natural continuation of the route
-                const slug = t.days[t.days.length - 1]?.citySlug ?? t.citySlugs[0];
-                if (slug) for (let i = 0; i < n; i++) trip.addDay(slug);
-              }}
-            />
-          ) : (
-            <span className="badge shrink-0 rounded-full bg-night/5 px-3 py-1 text-xs font-semibold text-night/70">
-              {newTripBadge(chat)}
-            </span>
-          )}
+          {/* The facts of the trip on one line. Dates and preferences open from it. */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-night/70">
+            {t ? (
+              <>
+                <TripDates
+                  disabled={offline}
+                  trip={t}
+                  summary={`${daysHe(t.days.length)} · ${totalStops} עצירות`}
+                  onSet={(dates) => trip.setTripDates(t.id, dates)}
+                  onAddDays={(n) => {
+                    // Add in the trip's last city - the natural continuation of the route
+                    const slug = t.days[t.days.length - 1]?.citySlug ?? t.citySlugs[0];
+                    if (slug) for (let i = 0; i < n; i++) trip.addDay(slug);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setPrefsOpen((v) => !v)}
+                  id="trip-prefs-head"
+                  aria-expanded={prefsOpen}
+                  aria-controls="trip-prefs-body"
+                  className="inline-flex min-h-10 items-center gap-1.5 text-start transition hover:text-night"
+                >
+                  <SlidersIcon className="h-4 w-4" />
+                  {prefSummary ? (
+                    <span>
+                      <span className="sr-only">העדפות: </span>
+                      {prefSummary}
+                    </span>
+                  ) : (
+                    'העדפות'
+                  )}
+                </button>
+              </>
+            ) : (
+              <span className="py-2">{newTripBadge(chat)}</span>
+            )}
+          </div>
         </div>
         {/*
-          Three controls instead of seven. Everything stays within reach - sharing
-          in one menu, the rest under a "more" menu, and delete at its bottom
-          separated by a rule: a destructive action should not sit on the first
-          screen at the same visual weight as sharing.
+          One button and one menu. **The button is sending the trip to the group, on purpose**:
+          Israeli trips are planned in group chats, so a trip that reaches a WhatsApp group reaches
+          three to six more people - it is the distribution channel, not one of several equal
+          utilities, and it used to hide inside a "share" menu. It stays the one filled button here,
+          in WhatsApp's own green because it hands off to that app. What lands in the group is a card
+          with the trip's own name (`/t/[code]/opengraph-image.tsx`).
 
-          **One exception, and it is deliberate: sending the trip to the group.**
-          Israeli trips are planned in group chats, so a trip that reaches a WhatsApp
-          group reaches three to six more people - it is the distribution channel, not
-          one of five equal utilities. It used to be a row inside a "share" menu, i.e.
-          two taps behind a label that does not say what it does. It is now the primary
-          button below, and the menu keeps "copy link" for anyone who wants the URL
-          itself.
+          Not shown for a trip with an auto-explored city: the share payload validates every id
+          against the curated catalog, and a link that opens to nothing is worse than no button.
         */}
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Btn onClick={onNewTrip} disabled={offline} title={offline ? OFFLINE_HINT : undefined}>+ טיול חדש</Btn>
-          {!t && (
-            <Btn onClick={() => setImportOpen(true)} disabled={offline} title={offline ? OFFLINE_HINT : undefined}>
-              📍 ייבוא מפה
-            </Btn>
-          )}
-          {/*
-            A plain button, not a menu, and not labelled "Share".
-
-            Sending to the group moved out to the primary button below, which left this
-            menu with one row - and a menu that opens to reveal a single option is worse
-            than the option itself. It is also named for what it does now ("copy link")
-            rather than for a category, which is what made the WhatsApp row hard to find
-            when it lived in here.
-          */}
+        <div className="flex w-full items-center gap-2 sm:w-auto sm:pt-1.5">
           {t && !hasExploredCity && (
-            <Btn
-              onClick={copyShareLink}
+            <button
+              type="button"
+              onClick={shareWhatsApp}
               disabled={offline}
-              icon={ICONS.link}
               title={offline ? OFFLINE_HINT : undefined}
+              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-whatsapp px-6 text-[15px] font-bold text-whatsapp-ink transition hover:bg-whatsapp-deep disabled:opacity-60 sm:flex-none"
             >
-              העתקת קישור
-            </Btn>
+              <ChatIcon className="h-5 w-5" />
+              שלחו לקבוצת הטיול
+            </button>
           )}
-          {t && (
+          {t ? (
             <Menu
               ariaLabel="עוד פעולות"
-              label="⋯"
+              label={<MoreIcon className="h-5 w-5" />}
+              buttonClassName="flex h-12 w-12 items-center justify-center rounded-full text-night ring-1 ring-night/15 transition hover:bg-night/5 hover:ring-night/30"
               items={[
+                { label: 'טיול חדש', icon: <PlusIcon />, onClick: onNewTrip, disabled: offline },
                 {
                   label: 'שכפול הטיול',
                   onClick: () => trip.duplicateTrip(t.id),
-                  icon: ICONS.duplicate,
+                  icon: <CopyIcon />,
                   disabled: offline,
                 },
-                { label: '📍 ייבוא מפה מ-Google', onClick: () => setImportOpen(true), disabled: offline },
+                {
+                  label: 'העתקת קישור',
+                  icon: <LinkIcon />,
+                  onClick: copyShareLink,
+                  disabled: offline || hasExploredCity,
+                },
                 {
                   label: 'הדפסה / PDF',
                   onClick: () => {
@@ -1080,14 +1074,20 @@ export default function TripWorkspace({
                     trackEvent('print');
                     window.print();
                   },
-                  icon: ICONS.printer,
+                  icon: <PrinterIcon />,
+                },
+                {
+                  label: 'ייבוא מפה מ-Google',
+                  icon: <PinIcon />,
+                  onClick: () => setImportOpen(true),
+                  disabled: offline,
                 },
                 {
                   label: 'מחיקת הטיול',
                   danger: true,
                   disabled: offline,
                   separated: true,
-                  icon: ICONS.trash,
+                  icon: <TrashIcon />,
                   onClick: () => {
                     if (confirm('למחוק את הטיול הזה?')) {
                       trip.deleteTrip(t.id);
@@ -1097,73 +1097,18 @@ export default function TripWorkspace({
                 },
               ]}
             />
-          )}
-          {/*
-            Preferences sit in the actions row rather than a row of their own: a
-            whole row for one collapsed control is exactly the kind of waste that
-            pushed the map into the bottom half of the screen in the screenshot
-            Netanel sent.
-          */}
-          {t && (
-            <button
-              onClick={() => setPrefsOpen((v) => !v)}
-              id="trip-prefs-head"
-              aria-expanded={prefsOpen}
-              aria-controls="trip-prefs-body"
-              className="rounded-full bg-night/5 px-2.5 py-1.5 text-xs font-semibold text-night/70 transition hover:bg-night/10 hover:text-night"
-            >
-              העדפות{prefSummary ? `: ${prefSummary}` : ''}{' '}
-              <span aria-hidden className={`inline-block text-xs text-night/65 transition-transform ${prefsOpen ? 'rotate-180' : ''}`}>
-                ▾
-              </span>
-            </button>
+          ) : (
+            <>
+              <Btn onClick={onNewTrip} disabled={offline} title={offline ? OFFLINE_HINT : undefined} icon={<PlusIcon />}>
+                טיול חדש
+              </Btn>
+              <Btn onClick={() => setImportOpen(true)} disabled={offline} title={offline ? OFFLINE_HINT : undefined} icon={<PinIcon />}>
+                ייבוא מפה
+              </Btn>
+            </>
           )}
         </div>
       </div>
-
-      {/*
-        ---------- The growth loop: send it to the group ----------
-
-        Israeli trips are planned in group chats, so the single highest-value thing a
-        finished trip can do is arrive in one - each trip that does reaches another
-        three to six people, and some of them open it, adopt it and build their own.
-        That is the distribution channel, which is why it is a full-width primary
-        button and not the second row of a menu called "Share".
-
-        The rich preview is already real: `/t/[code]/opengraph-image.tsx` renders a
-        per-trip card with the trip's own name, so what lands in the group is the trip
-        rather than a generic site banner.
-
-        Hidden when the trip contains an auto-explored city, for the same reason the
-        share menu is: the share payload validates every id against the curated
-        catalog, so an explored trip cannot round-trip yet and a link that opens to
-        nothing is worse than no button.
-      */}
-      {t && !hasExploredCity && (
-        <div className="mt-3 print:hidden">
-          <button
-            type="button"
-            onClick={shareWhatsApp}
-            disabled={offline}
-            title={offline ? OFFLINE_HINT : undefined}
-            /*
-              WhatsApp's own green rather than the site's coral. This is the one button
-              on the screen that hands off to another app, and matching that app is what
-              makes it recognisable at a glance - the same reasoning the booking panel
-              uses for its provider buttons.
-            */
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-whatsapp px-5 py-3.5 text-base font-black text-whatsapp-ink transition hover:bg-whatsapp-deep disabled:opacity-60"
-          >
-            <span aria-hidden className="text-lg leading-none">
-              🧳
-            </span>
-            שלחו לקבוצת הטיול
-          </button>
-          <p className="mt-1.5 text-center text-xs font-medium text-night/65">
-            נשלח קישור עם תצוגה מקדימה של הטיול · כל מי שנכנס יכול לראות ולשמור אותו אצלו
-          </p>
-        </div>
-      )}
 
       {/* Not signed in: the trip lives in this browser only - say so, once, with the way out */}
       {totalStops > 0 && <SaveToAccountNote />}
@@ -1215,7 +1160,7 @@ export default function TripWorkspace({
           id="trip-prefs-body"
           role="region"
           aria-labelledby="trip-prefs-head"
-          className="mt-1.5 flex flex-wrap items-center gap-1.5 print:hidden"
+          className="mt-2 flex flex-wrap items-center gap-2 print:hidden"
         >
           <ToggleChip
             disabled={offline}
@@ -1255,7 +1200,7 @@ export default function TripWorkspace({
           />
           <PrefSelect
             disabled={offline}
-            label="שופינג"
+            label="קניות"
             current={t.preferences?.shopping}
             options={[
               { value: 'more', label: 'יותר' },
@@ -1282,10 +1227,10 @@ export default function TripWorkspace({
         const todayDay = t.days[todayIdx];
         const dst = destOf(todayDay.citySlug);
         const iso = dayDate(t, todayIdx);
-        const viewingToday = day?.id === todayDay.id;
+        // The map opens on today by itself, the list does not: this is about the list
+        const viewingToday = readingDayId === todayDay.id;
         return (
-          <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-2xl bg-sunset/10 px-4 py-3 ring-1 ring-sunset/25 print:hidden">
-            <span aria-hidden className="text-base leading-none">🧭</span>
+          <div className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-s-2 border-sunset ps-4 print:hidden">
             <span className="text-sm font-bold text-night">
               היום · יום {todayIdx + 1} מתוך {t.days.length}
               {dst ? ` ${inHe(dst.name)}` : ''}
@@ -1306,94 +1251,32 @@ export default function TripWorkspace({
         );
       })()}
 
-      {/* ---------- The day picker: a card per city, days as numbers inside it ---------- */}
-      {t && t.days.length > 0 && (() => {
-        /*
-          The third iteration of this control, and the shape was finally chosen
-          from what it represents. "Flag + day N" pills for every day were three
-          rows of the same flag eight times over; bare number chips read like a
-          calculator, and the transition emoji floated between the squares like a
-          leftover. Netanel photographed both.
-
-          A trip has real structure - runs of days in the same city - so the control
-          finally draws exactly that: a card per city carrying the name and flag
-          once, with the days as numbers inside it. The line break falls between
-          cards (or inside a card, like a small calendar) - i.e. at a meaningful
-          boundary, not mid-strip. The transition emoji is gone: the gap between
-          cards already says "the city changes here".
-        */
-        const segments: { citySlug: string; days: { id: string; index: number }[] }[] = [];
-        for (const [i, d] of t.days.entries()) {
-          const last = segments[segments.length - 1];
-          if (last && last.citySlug === d.citySlug) last.days.push({ id: d.id, index: i });
-          else segments.push({ citySlug: d.citySlug, days: [{ id: d.id, index: i }] });
-        }
-        return (
-          <div className="mt-4 flex flex-wrap items-end gap-2 print:hidden">
-            {segments.map((seg) => {
-              const dst = destOf(seg.citySlug);
-              return (
-                <div
-                  key={seg.days[0].id}
-                  role="group"
-                  aria-label={dst?.name}
-                  className="rounded-2xl bg-shell p-1.5 ring-1 ring-night/10"
-                >
-                  <div className="flex items-center gap-1 px-1 pb-1 text-[11px] font-bold text-night/65">
-                    <Flag flag={dst?.flag} label={dst?.name ?? ''} size="sm" />
-                    <span className="truncate">{dst?.name}</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {seg.days.map(({ id, index }) => {
-                      const iso = dayDate(t, index);
-                      const active = day?.id === id;
-                      return (
-                        <button
-                          key={id}
-                          onClick={() => goToDay(id)}
-                          aria-label={`יום ${index + 1}${dst ? ` ${inHe(dst.name)}` : ''}${iso ? `, ${formatHebrewDate(iso)}` : ''}`}
-                          aria-current={active ? 'true' : undefined}
-                          className={`flex h-10 min-w-10 items-center justify-center rounded-xl px-1.5 text-sm font-bold transition ${
-                            active
-                              ? 'bg-sunset text-cream'
-                              : 'bg-cream text-night/70 hover:bg-night/5'
-                          }`}
-                        >
-                          {index + 1}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-            <AddDayPicker
-              disabled={offline}
-              tripCitySlugs={t.citySlugs}
-              onAddDay={async (slug) => {
-                const severe = severeAmong([slug], t.days.map((d) => d.citySlug));
-                if (severe.length > 0 && !(await confirmSevere(severe))) return;
-                trip.addDay(slug);
-              }}
-            />
-          </div>
-        );
-      })()}
-
-      {/* ---------- The unified screen: itinerary - map - conversation ---------- */}
+      {/* ---------- The open part, and beside it the map and the conversation ---------- */}
       {/*
-        The agent is the product, and it was the narrowest and quietest column
-        (22rem against 20 for the itinerary). It now gets the wider of the two
-        columns flanking the map.
+        The plan was the narrowest of three columns, 288px of the 1,120 there are, which is what
+        turned every stop into a tall ribbon of text. It has the wide column now; the map and the
+        conversation share the other one and stay in view. The conversation is on top: under the map
+        its field was below the fold until the page was scrolled.
       */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_minmax(0,21rem)] xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,25rem)] print:hidden">
-        {/* Map - first on mobile, middle column from lg */}
-        <div className="order-first lg:order-none lg:col-start-2 lg:row-start-1">
-          <div className="lg:sticky lg:top-20">
-
+      <div className="mt-5 grid gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:grid-rows-[auto_1fr] xl:gap-x-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] print:block">
+        {t && <TripTabs tab={tab} onTab={showPart} openBookings={openBookingCount(t)} />}
+        {/* On phones the map belongs to the plan, and the conversation is the bar at the bottom */}
+        <div
+          ref={sideRef}
+          className={`lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block print:hidden ${tab === 'plan' ? '' : 'hidden'}`}
+        >
+          <div className="lg:sticky lg:top-20 lg:flex lg:h-[calc(100vh-6.5rem)] lg:max-h-[56rem] lg:min-h-[34rem] lg:flex-col lg:gap-3">
+            <ChatPanel
+              chat={chat}
+              {...chatCopy}
+              className={`hidden lg:flex ${
+                // Compact until there is a conversation, and then the larger share of the column
+                chat.messages.length === 0 && !chat.loading ? 'lg:shrink-0' : 'lg:flex-[1.7]'
+              }`}
+            />
             {mapMode === 'trip' && tripGroups.length > 0 ? (
               <>
-                <div className="relative isolate h-64 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-80 lg:h-[30rem]">
+                <div className="relative isolate h-60 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-80 lg:h-auto lg:min-h-0 lg:flex-1">
                 {/*
                   The view switch sits on the map, not in a row of its own above
                   it. It is a control of the map, and as a separate row it cost
@@ -1424,7 +1307,7 @@ export default function TripWorkspace({
                   />
                 </div>
                 {/* Day legend - clicking jumps to that day */}
-                <div className="mt-2 flex flex-wrap justify-center gap-1.5 print:hidden">
+                <div className="mt-1 flex shrink-0 flex-wrap justify-center gap-x-1.5 print:hidden">
                   {t!.days.map((d, i) => {
                     const g = tripGroups.find((gr) => gr.badge === String(i + 1));
                     if (!g) return null;
@@ -1435,28 +1318,20 @@ export default function TripWorkspace({
                           goToDay(d.id);
                           setMapMode('day');
                         }}
-                        className="flex items-center gap-1.5 rounded-full bg-shell px-2.5 py-1 text-xs font-semibold text-night/70 ring-1 ring-night/10 transition hover:ring-night/25"
+                        className="flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold text-night/70 transition hover:text-night"
                       >
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ background: g.color }}
                         />
-                        יום {i + 1} · {destOf(d.citySlug)?.name}
-                        {(() => {
-                          const iso = t ? dayDate(t, i) : null;
-                          return iso ? (
-                            <span className="ms-1.5 text-xs font-medium text-night/65">
-                              · {formatHebrewDate(iso)}
-                            </span>
-                          ) : null;
-                        })()}
+                        יום {i + 1}
                       </button>
                     );
                   })}
                 </div>
               </>
             ) : dayDest && places.length > 0 ? (
-              <div className="relative isolate h-64 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-80 lg:h-[34rem]">
+              <div className="relative isolate h-60 overflow-hidden rounded-2xl ring-1 ring-night/10 sm:h-80 lg:h-auto lg:min-h-0 lg:flex-1">
               {/*
                 The view switch sits on the map, not in a row of its own above it.
                 It is a control of the map, and as a separate row it cost ~60px of
@@ -1485,7 +1360,7 @@ export default function TripWorkspace({
                 />
               </div>
             ) : (
-              <div className="flex h-40 items-center justify-center rounded-2xl border-2 border-dashed border-night/15 px-6 text-center text-sm font-medium leading-relaxed text-night/65 lg:h-[34rem]">
+              <div className="flex h-40 items-center justify-center rounded-2xl border-2 border-dashed border-night/15 px-6 text-center text-sm font-medium leading-relaxed text-night/65 lg:h-auto lg:min-h-0 lg:flex-1">
                 {t
                   ? 'אין עדיין עצירות ביום הזה. אפשר להוסיף מהרשימה או לבקש מהסוכן'
                   : 'כאן תופיע המפה של הטיול ברגע שהסוכן יבנה אותו'}
@@ -1505,148 +1380,186 @@ export default function TripWorkspace({
           </div>
         </div>
 
-        {/* The itinerary: every day, one after the other (see `listRef` above) */}
-        <div ref={listRef} className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-1">
-          {t && day && dayDest ? (
-            <>
-              {t.days.map((d, i) => renderDay(d, i))}
-
-              {/* Adding a stop is done in the conversation with the agent (or from
-                  the destination page) - not from a raw catalog list. This is just
-                  a short reminder, not a control. */}
-              <p className="rounded-xl bg-night/[0.03] px-4 py-3 text-sm leading-relaxed text-night/70">
-                רוצים להוסיף עצירה? פשוט בקשו מהסוכן, למשל
-                <span className="font-semibold text-night/75"> &quot;תוסיף לי את השוק הישן ליום {dayIndex + 1}&quot;</span> -
-                או הוסיפו מדף היעד של {dayDest.name}.
-              </p>
-            </>
-          ) : t ? (
-            <div className="rounded-2xl border-2 border-dashed border-night/15 p-6 text-center">
-              <div className="text-2xl">🗺️</div>
-              <div className="mt-2 font-bold text-night/70">הטיול עוד ריק</div>
-              <p className="mt-1.5 text-sm leading-relaxed text-night/65">
-                מוסיפים יום למעלה, או מבקשים מהסוכן בשיחה
-              </p>
+        <div className={`min-w-0 lg:col-start-1 ${t ? 'lg:row-start-2' : 'lg:row-start-1'}`}>
+          {/* ---------- The plan ---------- */}
+          <div
+            id="trip-part-plan"
+            role={t ? 'tabpanel' : undefined}
+            aria-labelledby={t ? 'trip-tab-plan' : undefined}
+            className={`print:hidden ${tab === 'plan' ? '' : 'hidden'}`}
+          >
+            {t && t.days.length > 0 && (
+              <DayStrip
+                cities={dayRuns}
+                activeId={t.days.some((d) => d.id === readingDayId) ? readingDayId : t.days[0].id}
+                onPick={goToDay}
+                action={
+                  <AddDayPicker
+                    disabled={offline}
+                    tripCitySlugs={t.citySlugs}
+                    onAddDay={async (slug) => {
+                      const severe = severeAmong([slug], t.days.map((d) => d.citySlug));
+                      if (severe.length > 0 && !(await confirmSevere(severe))) return;
+                      trip.addDay(slug);
+                    }}
+                  />
+                }
+              />
+            )}
+            {/* Every day, one after the other (see `listRef` above) */}
+            <div ref={listRef} className="mt-6 min-w-0 space-y-12">
+              {t && day && dayDest ? (
+                t.days.map((d, i) => renderDay(d, i))
+              ) : t ? (
+                <div className="py-8 text-center">
+                  <p className="display text-xl text-night">הטיול עוד ריק</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-night/65">
+                    בוחרים עיר ליום הראשון, או מבקשים מהסוכן בשיחה.
+                  </p>
+                  <div className="mt-4 flex justify-center">
+                    <AddDayPicker
+                      disabled={offline}
+                      tripCitySlugs={t.citySlugs}
+                      onAddDay={async (slug) => {
+                        const severe = severeAmong([slug], []);
+                        if (severe.length > 0 && !(await confirmSevere(severe))) return;
+                        trip.addDay(slug);
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <NewTripStatus chat={chat} onOpenChat={() => setChatOpen('tap')} />
+              )}
             </div>
-          ) : (
-            <NewTripStatus chat={chat} onOpenChat={() => setChatOpen('tap')} />
+
+            {/* What the traveller already arranged. With the plan, because a pin is placed on the map */}
+            {t && (
+              <div className="mt-10">
+                <PinsPanel
+                  trip={t}
+                  destinations={destinations}
+                  placingPinId={placingPinId}
+                  onStartPlacing={setPlacingPinId}
+                  onRemovePin={removePin}
+                />
+              </div>
+            )}
+
+            {totalStops > 0 && (
+              <button
+                type="button"
+                onClick={() => showPart('prep')}
+                className="group mt-10 flex w-full items-center justify-between gap-4 border-y border-night/15 py-5 text-start"
+              >
+                <span>
+                  <span className="block font-bold text-night">המסלול מוכן? עוברים להכנות</span>
+                  <span className="mt-0.5 block text-sm text-night/70">
+                    טיסות, לינה, ביטוח, ציוד וכמה זה יעלה
+                  </span>
+                </span>
+                <span aria-hidden className="text-lg text-sunset-deep transition group-hover:-translate-x-1">
+                  ←
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/*
+            ---------- What is left to arrange ----------
+
+            Hidden and not removed while another part is open: the pre-departure check's printable
+            report lives in here and has to reach the PDF, and a panel resuming after a login has to
+            be there to resume.
+          */}
+          {t && (
+            <div
+              id="trip-part-prep"
+              role="tabpanel"
+              aria-labelledby="trip-tab-prep"
+              className={tab === 'prep' ? '' : 'hidden print:block'}
+            >
+              {t.days.length === 0 && (
+                <p className="py-6 text-sm leading-relaxed text-night/65">
+                  קודם מוסיפים ימים למסלול, ואז יופיע כאן מה צריך להכין.
+                </p>
+              )}
+              {/*
+                The paid section: one closed bar, first. Netanel moved it here from the bottom,
+                where it was buried, and out of the free stack, where it read as an advertisement
+                between working tools. Closed, it costs what is under it a single row.
+              */}
+              {t.days.length > 0 && (
+                <PaidTools tripId={t.id} startDate={t.startDate} endDate={t.endDate}>
+                  <PreDepartureCheck trip={t} offline={offline} />
+                </PaidTools>
+              )}
+              {t.days.length > 0 && (
+                <>
+                  {/* First of the free ones, because a closure on a chosen date changes the plan
+                      itself. Renders nothing when there is nothing to report. */}
+                  <TripDateNotes trip={t} destinations={destinations} />
+                  {/* Only when the kashrut preference is on, never assumed */}
+                  <ShabbatKosherPanel trip={t} destOf={destOf} />
+                  <BookingPanel
+                    trip={t}
+                    destinations={destinations}
+                    onSetPreferences={setPrefs}
+                    offline={offline}
+                  />
+                  {/*
+                    Partner content, which is why it never enters the trip itself: there is no path
+                    by which a Viator activity becomes a stop. It loads only on click.
+                  */}
+                  {day && dayDest && !offline && (
+                    <ActivitiesPanel citySlug={dayDest.slug} cityName={dayDest.name} />
+                  )}
+                  <TripCost
+                    trip={t}
+                    destinations={destinations}
+                    onSetPreferences={setPrefs}
+                    offline={offline}
+                  />
+                  <TripGear trip={t} destinations={destinations} />
+                </>
+              )}
+            </div>
+          )}
+
+          {/* ---------- Friends and sharing ---------- */}
+          {t && (
+            <div
+              id="trip-part-share"
+              role="tabpanel"
+              aria-labelledby="trip-tab-share"
+              className={tab === 'share' ? '' : 'hidden print:block'}
+            >
+              {!hasExploredCity && (
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5 print:hidden">
+                  <div className="min-w-0 flex-[1_1_16rem]">
+                    <p className="font-bold text-night">קישור לטיול</p>
+                    <p className="mt-0.5 text-sm leading-relaxed text-night/70">
+                      מי שמקבל אותו רואה את כל המסלול ויכול לשמור אותו אצלו.
+                    </p>
+                  </div>
+                  <Btn
+                    onClick={copyShareLink}
+                    disabled={offline}
+                    icon={<LinkIcon />}
+                    title={offline ? OFFLINE_HINT : undefined}
+                  >
+                    העתקת קישור
+                  </Btn>
+                </div>
+              )}
+              {/* Free since 2026-11-24 (it was inside PaidTools before) */}
+              {t.days.length > 0 && <TripGroupPanel trip={t} destOf={destOf} />}
+              {/* Only a trip with real content: there is nothing to publish from an empty plan */}
+              {t.days.length > 0 && <PublishTripPanel trip={t} offline={offline} />}
+            </div>
           )}
         </div>
-
-        {/* Conversation: a third column beside the map from lg upwards - the agent
-            is always to the side, never below the map, even on small laptops.
-            On mobile - a drawer at the bottom. */}
-        <ChatPanel
-          chat={chat}
-          {...chatCopy}
-          coach={coach && online && Boolean(t)}
-          onDismissCoach={dismissCoach}
-          className={`hidden lg:sticky lg:top-20 lg:col-start-3 lg:row-start-1 lg:flex lg:self-start ${
-            /* Empty, the fixed height was a tall white column with a small hint
-               floating in its middle - most trips are built in the planner, so
-               this was the usual state. It is compact until there is a conversation. */
-            chat.messages.length === 0 && !chat.loading ? '' : 'lg:h-[36rem]'
-          }`}
-        />
       </div>
-
-      {/*
-        ---------- The paid section: first, and collapsed ----------
-
-        The things that cost money used to sit at positions three and four of the
-        free stack, so a traveller scrolling their own plan met a locked panel
-        halfway down. They went to the bottom first, which fixed that and buried
-        them; a collapsed bar at the top is the placement that is neither.
-
-        The shared trip was the other paid panel here until 2026-11-24, when
-        group invites became free. It sits in the free stack now, above the
-        booking layer.
-
-        Collapsed is the part that makes the top position fair: one bar costs one
-        row, so nothing free is pushed down by it. See PaidTools for why the
-        children stay in the DOM while collapsed - a printable report lives in
-        there.
-
-        The pre-departure check sits here even though it is a one-off purchase
-        rather than a subscription: it is the same category, and leaving one paid
-        product inside the free stack would have kept the reported problem at
-        half size.
-      */}
-      {t && t.days.length > 0 && (
-        <PaidTools tripId={t.id} startDate={t.startDate} endDate={t.endDate}>
-          <PreDepartureCheck trip={t} offline={offline} />
-        </PaidTools>
-      )}
-
-      {/*
-        ---------- What is happening on your dates ----------
-        Placed first among the secondary panels, because it is the only one where
-        timing decides: a closure on a date already chosen is information that
-        affects the plan itself, not what gets bought afterwards. It renders
-        nothing when there is nothing to report - including for a trip with no
-        dates, from which there is nothing to compute.
-      */}
-      {t && t.days.length > 0 && <TripDateNotes trip={t} destinations={destinations} />}
-
-      {/*
-        ---------- Shabbat and kashrut on the trip ----------
-        Rendered only when the kashrut preference is on (opt-in, never assumed) and
-        only when it has real content - Shabbat times computed for the trip's dates,
-        or kashrut data for the trip's cities. The full rules are at the top of the
-        component.
-      */}
-      {t && t.days.length > 0 && <ShabbatKosherPanel trip={t} destOf={destOf} />}
-
-      {/*
-        ---------- Planning together ----------
-        Free since 2026-11-24 (it was inside PaidTools before). A collapsed bar,
-        like the panels around it, so it costs the plan one row until opened.
-      */}
-      {t && t.days.length > 0 && <TripGroupPanel trip={t} destOf={destOf} />}
-
-      {/* ---------- The booking layer: what the trip is still missing ---------- */}
-      {t && t.days.length > 0 && (
-        <BookingPanel trip={t} destinations={destinations} onSetPreferences={setPrefs} offline={offline} />
-      )}
-
-      {/* ---------- Before you fly: plugs per country and the gear for the trip ---------- */}
-      {t && t.days.length > 0 && <TripGear trip={t} destinations={destinations} />}
-
-      {/* ---------- Daily spend: stored figures, the arithmetic in code ---------- */}
-      {t && t.days.length > 0 && (
-        <TripCost trip={t} destinations={destinations} onSetPreferences={setPrefs} offline={offline} />
-      )}
-
-      {/*
-        ---------- Bookable activities in the current day's city ----------
-        **Partner content, which is why it sits here and not inside the plan.** It
-        is collapsed by default, loads only on click, and never enters the trip
-        itself - there is no path by which a Viator activity becomes a stop. When
-        the device is offline it has nothing to do at all.
-      */}
-      {t && day && dayDest && !offline && (
-        <ActivitiesPanel citySlug={dayDest.slug} cityName={dayDest.name} />
-      )}
-
-      {/* ---------- The traveller's pins: what they have already arranged themselves ---------- */}
-      {t && (
-        <PinsPanel
-          trip={t}
-          destinations={destinations}
-          placingPinId={placingPinId}
-          onStartPlacing={setPlacingPinId}
-          onRemovePin={removePin}
-        />
-      )}
-
-      {/*
-        ---------- Publishing this trip to /trips ----------
-        Below the pins on purpose: the pins panel is where somebody sees the hotel
-        and the private notes they have attached, which is the right moment to be
-        asked whether a stripped version of this may be public. Only for a trip
-        with real content - there is nothing to publish from an empty plan.
-      */}
-      {t && t.days.length > 0 && <PublishTripPanel trip={t} offline={offline} />}
 
       {/* ---------- Print / PDF export: branded cover + days + footer ---------- */}
       {t && (
@@ -1849,58 +1762,6 @@ export default function TripWorkspace({
   );
 }
 
-/* Action icons - line style, inheriting currentColor, lucide-like. No dependency. */
-const iconSvg = (paths: React.ReactNode) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="h-4 w-4 shrink-0"
-    aria-hidden
-  >
-    {paths}
-  </svg>
-);
-
-const ICONS = {
-  duplicate: iconSvg(
-    <>
-      <rect x="9" y="9" width="13" height="13" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </>,
-  ),
-  check: iconSvg(<path d="M20 6 9 17l-5-5" />),
-  link: iconSvg(
-    <>
-      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-    </>,
-  ),
-  whatsapp: iconSvg(
-    <>
-      <path d="M21 11.5a8.5 8.5 0 0 1-12.63 7.45L3 20l1.05-5.37A8.5 8.5 0 1 1 21 11.5Z" />
-      <path d="M9 10c.5 2.5 2.5 4.5 5 5l1.5-1.5" />
-    </>,
-  ),
-  printer: iconSvg(
-    <>
-      <path d="M6 9V3h12v6" />
-      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-      <rect x="6" y="14" width="12" height="7" rx="1" />
-    </>,
-  ),
-  trash: iconSvg(
-    <>
-      <path d="M3 6h18" />
-      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-    </>,
-  ),
-};
-
 function Btn({
   children,
   onClick,
@@ -1923,7 +1784,7 @@ function Btn({
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-shell disabled:hover:ring-night/15 ${
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-shell disabled:hover:ring-night/15 ${
         danger
           ? 'bg-shell text-sunset-deep ring-1 ring-night/10 hover:bg-sunset hover:text-cream'
           : 'bg-shell text-night ring-1 ring-night/15 hover:bg-night/5 hover:ring-night/30'
@@ -1935,140 +1796,13 @@ function Btn({
   );
 }
 
-/** The opening hint is shown once per browser */
-const COACH_KEY = 'tiyul-plus:coach:agent';
-
 /** The most recent non-empty reply from the agent, or null if it has not spoken yet. */
 function lastAssistantReply(messages: { role: string; content: string }[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
-    if (m.role === 'assistant' && m.content.trim()) return m.content.trim();
+    if (m.role === 'assistant' && m.content.trim()) return m.content.replaceAll('**', '').trim();
   }
   return null;
-}
-
-/**
- * A small menu: one button that opens a list of actions.
- *
- * Built to shrink the trip screen. The measurement that led to it: 54 clickable
- * controls on the first screen at 1440 and 32 at 390, with no ranking between
- * them - which is what made the founder describe the screen as "flying an
- * aeroplane". The menu holds the actions a first-time traveller does not need,
- * without removing them.
- *
- * A real button and not hover: hover does not exist on touch, and keyboard
- * navigation must reach every action. No new dependency - the same approach as
- * the dropdown in PromptChips.
- */
-function Menu({
-  label,
-  ariaLabel,
-  icon,
-  items,
-  compact = false,
-  chip = false,
-  chipActive = false,
-}: {
-  label: string;
-  ariaLabel: string;
-  icon?: React.ReactNode;
-  compact?: boolean;
-  /** Looks like a preference chip rather than an action button */
-  chip?: boolean;
-  chipActive?: boolean;
-  items: {
-    label: string;
-    onClick: () => void;
-    icon?: React.ReactNode;
-    danger?: boolean;
-    disabled?: boolean;
-    /** Ticked as the current value */
-    selected?: boolean;
-    /** A separator rule above it - for destructive actions */
-    separated?: boolean;
-  }[];
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const usable = items.filter((it) => !it.disabled);
-  if (usable.length === 0) return null;
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-label={ariaLabel}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        title={ariaLabel}
-        className={
-          compact
-            ? 'flex h-7 w-7 items-center justify-center rounded-full text-night/65 transition hover:bg-night/5 hover:text-night'
-            : chip
-              ? `rounded-full px-2.5 py-1 text-xs font-semibold transition ${
-                  chipActive
-                    ? 'bg-sunset text-cream'
-                    : 'bg-night/5 text-night/65 hover:bg-night/10 hover:text-night'
-                }`
-              : 'inline-flex items-center gap-1.5 rounded-xl bg-shell px-3.5 py-2 text-sm font-semibold text-night ring-1 ring-night/15 transition hover:bg-night/5 hover:ring-night/30'
-        }
-      >
-        {icon && <span className="opacity-80">{icon}</span>}
-        {label}
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute end-0 z-30 mt-1 min-w-[12rem] overflow-hidden rounded-xl bg-shell py-1 shadow-pop ring-1 ring-night/15"
-        >
-          {usable.map((it, i) => (
-            <div key={it.label}>
-              {it.separated && i > 0 && <div className="my-1 border-t border-night/10" />}
-              <button
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  it.onClick();
-                }}
-                className={`flex w-full items-center gap-2 px-3.5 py-2 text-start text-sm font-semibold transition ${
-                  it.danger
-                    ? 'text-sunset-deep hover:bg-sunset/10'
-                    : it.selected
-                      ? 'bg-sunset/10 text-sunset-deep'
-                      : 'text-night/80 hover:bg-night/5 hover:text-night'
-                }`}
-              >
-                {it.icon && <span className="opacity-70">{it.icon}</span>}
-                {it.label}
-                {it.selected && (
-                  <span aria-hidden className="ms-auto text-xs">
-                    ✓
-                  </span>
-                )}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -2114,7 +1848,7 @@ function PrefSelect<T extends string>({
 
 function PrefChip({ label }: { label: string }) {
   return (
-    <span className="rounded-full bg-night/5 px-2.5 py-1 text-xs font-semibold text-night/70">
+    <span className="px-1 text-sm font-medium text-night/70">
       {label}
     </span>
   );
@@ -2137,8 +1871,10 @@ function ToggleChip({
       disabled={disabled}
       title={disabled ? OFFLINE_HINT : undefined}
       aria-pressed={active}
-      className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${
-        active ? 'bg-sunset text-cream' : 'bg-night/5 text-night/65 hover:bg-night/10'
+      className={`min-h-10 rounded-full px-4 text-sm font-semibold ring-1 transition ${
+        active
+          ? 'bg-night text-cream ring-night'
+          : 'text-night/75 ring-night/15 hover:text-night hover:ring-night/35'
       }`}
     >
       {label}
@@ -2186,65 +1922,65 @@ function MapModeSwitch({
   );
 }
 
-/**
- * The day's note, as tall as what is written in it. It was a two-row box with its
- * own scrollbar, so a note longer than a line was cut off mid-sentence on the
- * very screen meant for reading it.
- */
-function NoteField({
+function fitToText(el: HTMLTextAreaElement) {
+  if (el.clientWidth === 0) return;
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
+
+/** A field as tall as the text in it, so nothing written in it is ever cut off */
+function GrowingField({
   label,
   value,
   onChange,
-  readOnly,
-  title,
-  autoFocus,
-}: {
+  className,
+  ...rest
+}: Omit<ComponentProps<'textarea'>, 'value' | 'onChange' | 'ref' | 'rows' | 'aria-label'> & {
+  /** Its accessible name: neither of these fields has room for a visible one */
   label: string;
   value: string;
   onChange: (v: string) => void;
-  readOnly: boolean;
-  title?: string;
-  autoFocus: boolean;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
+    if (ref.current) fitToText(ref.current);
+  }, [value]);
+  // The width decides the number of lines, and behind another tab there is no width at all
+  useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + 2}px`;
-  }, [value]);
+    let width = el.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitToText(el);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   return (
     <textarea
       ref={ref}
-      /* One field per day, so a shared id would be a duplicate and a visible label
-         would repeat the day heading right above it - this is the case aria-label
-         is actually for. */
       aria-label={label}
+      rows={1}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      readOnly={readOnly}
-      title={title}
-      placeholder="הערות ליום הזה…"
-      rows={1}
-      autoFocus={autoFocus}
-      className="mt-3 w-full resize-none overflow-hidden rounded-xl bg-night/5 px-4 py-2.5 text-base sm:text-sm text-night outline-none ring-1 ring-night/10 transition placeholder:text-night/65 focus:ring-2 focus:ring-sunset"
+      className={`resize-none overflow-hidden ${className ?? ''}`}
+      {...rest}
     />
   );
 }
 
-/** A stop's description: three lines, and the rest on a tap rather than never. */
-function ClampedText({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
+/**
+ * The day's note. One field per day, so a shared id would be a duplicate and a visible label would
+ * repeat the day heading right above it - this is the case aria-label is actually for.
+ */
+function NoteField(props: ComponentProps<typeof GrowingField>) {
   return (
-    <button
-      type="button"
-      onClick={() => setOpen((v) => !v)}
-      aria-expanded={open}
-      className={`mt-1 block w-full text-start text-sm leading-relaxed text-night/70 ${
-        open ? '' : 'line-clamp-3'
-      }`}
-    >
-      {text}
-    </button>
+    <GrowingField
+      placeholder="הערות ליום הזה…"
+      className="mt-3 w-full rounded-e-lg border-s-2 border-zest bg-transparent py-1 pe-2 ps-4 text-base leading-relaxed text-night/80 outline-none transition placeholder:text-night/65 focus:bg-shell focus:ring-2 focus:ring-sunset/50 sm:text-sm"
+      {...props}
+    />
   );
 }

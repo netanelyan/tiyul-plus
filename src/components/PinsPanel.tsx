@@ -45,7 +45,7 @@ export default function PinsPanel({
   return (
     <PanelSection
       panelKey="pins"
-      icon="📍"
+      icon="pins"
       title="הסיכות שלכם"
       className="print:hidden"
       meta="מוצגות על המפה"

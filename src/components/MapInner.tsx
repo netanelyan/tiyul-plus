@@ -2,7 +2,7 @@
 
 import { outboundAttrs, outboundTarget, placeMapUrl } from '@/lib/outbound';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L, { type Map as LeafletMap } from 'leaflet';
 import type { Place } from '@/lib/types';
@@ -281,17 +281,50 @@ function ZoomTracker({
 }
 
 /** Re-centers the map when the points change (day/destination switch, new pin) */
+function fit(map: LeafletMap, places: { lat: number; lng: number }[]) {
+  if (places.length === 0) return;
+  if (places.length === 1) {
+    map.setView([places[0].lat, places[0].lng], 14);
+    return;
+  }
+  map.fitBounds(L.latLngBounds(places.map((p) => [p.lat, p.lng] as [number, number])), {
+    padding: [40, 40],
+  });
+}
+
 function FitBounds({ places }: { places: { lat: number; lng: number }[] }) {
   const map = useMap();
+  const latest = useRef(places);
   useEffect(() => {
-    if (places.length === 0) return;
-    if (places.length === 1) {
-      map.setView([places[0].lat, places[0].lng], 14);
-      return;
-    }
-    const bounds = L.latLngBounds(places.map((p) => [p.lat, p.lng] as [number, number]));
-    map.fitBounds(bounds, { padding: [40, 40] });
+    latest.current = places;
+    fit(map, places);
   }, [map, places]);
+
+  /*
+    Leaflet measures its box once. On the trip screen the box changes: it gives way to a growing
+    conversation, and on phones it is hidden behind the other tabs - where a fit is computed for a
+    box of zero, so it is done again when the map is back.
+  */
+  useEffect(() => {
+    const box = map.getContainer();
+    let hidden = false;
+    const watch = new ResizeObserver(() => {
+      if (box.clientWidth === 0) {
+        hidden = true;
+        return;
+      }
+      map.invalidateSize({ animate: false });
+      if (hidden) fit(map, latest.current);
+      hidden = false;
+    });
+    watch.observe(box);
+    return () => {
+      watch.disconnect();
+      // Leaflet ends a zoom on a timer that outlives the map, and then reads a map that is gone.
+      // The timer does nothing once the zoom is marked as over.
+      (map as unknown as { _animatingZoom: boolean })._animatingZoom = false;
+    };
+  }, [map]);
   return null;
 }
 

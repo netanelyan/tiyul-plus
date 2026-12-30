@@ -58,7 +58,7 @@ export default function TripDateNotes({
   return (
     <PanelSection
       panelKey="dates"
-      icon="📅"
+      icon="dates"
       title="מה קורה בתאריכים שלכם"
       className="print:hidden"
       ariaLabel="מה קורה בתאריכים של הטיול"

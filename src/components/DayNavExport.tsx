@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+import { NavIcon } from '@/components/trip/icons';
 import {
   dayLegs,
   dayTravel,
@@ -58,6 +60,7 @@ export default function DayNavExport({
   stops,
   start,
   mode: statedMode,
+  children,
 }: {
   dayNumber: number;
   /** The day's stops, in order */
@@ -66,9 +69,12 @@ export default function DayNavExport({
   start?: NavPoint | null;
   /** From the traveler's car preference; the day's distances can still turn walking into driving */
   mode: TravelMode;
+  /** Whatever else can be done with the day: sits first in the same row */
+  children?: ReactNode;
 }) {
   const points: NavPoint[] = start ? [start, ...stops] : stops;
-  if (points.length === 0) return null;
+  const row = 'mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-night/10 pt-2';
+  if (points.length === 0) return children ? <div className={row}>{children}</div> : null;
 
   /*
     How many points will actually enter the navigation - `googleMapsLegs` silently
@@ -89,11 +95,15 @@ export default function DayNavExport({
       to report. A day where some stop was excluded (excluded > 0) is a real data gap
       that should be seen, not vanish exactly as the button used to vanish.
     */
-    if (excluded === 0) return null;
     return (
-      <p className="mt-3 text-center text-xs font-medium text-night/65">
-        אין עדיין מספיק עצירות עם מיקום מאומת כדי לבנות ניווט ליום הזה
-      </p>
+      <div className={row}>
+        {children}
+        {excluded > 0 && (
+          <p className="text-xs font-medium text-night/65">
+            אין עדיין מספיק עצירות עם מיקום מאומת כדי לבנות ניווט ליום הזה
+          </p>
+        )}
+      </div>
     );
   }
 
@@ -106,45 +116,31 @@ export default function DayNavExport({
       ? ` · ${excluded} ${excluded === 1 ? 'עצירה אחת לא נכללה' : 'עצירות לא נכללו'} כי אין להן מיקום מאומת`
       : '';
 
+  const link = (leg: NavLeg, label: ReactNode) => (
+    <a
+      key={leg.url}
+      href={leg.url}
+      target="_blank"
+      rel="noreferrer"
+      onClick={() => trackEvent('maps')}
+      className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-night/75 transition hover:text-sunset-deep"
+    >
+      <NavIcon /> {label}
+    </a>
+  );
+
   return (
-    <div className="mt-3">
-      {legs.length === 1 ? (
-        <a
-          href={legs[0].url}
-          target="_blank"
-          rel="noreferrer"
-          onClick={() => trackEvent('maps')}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-night/5 px-4 py-2.5 text-center text-sm font-bold text-night/75 ring-1 ring-night/10 transition hover:bg-night/10 hover:text-night"
-        >
-          <span aria-hidden>🧭</span> ניווט ליום {dayNumber} ב-Google Maps
-        </a>
-      ) : (
-        <div className="space-y-1.5">
-          {legs.map((leg, i) => (
-            <a
-              key={leg.url}
-              href={leg.url}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => trackEvent('maps')}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-night/5 px-4 py-2.5 text-center text-sm font-bold text-night/75 ring-1 ring-night/10 transition hover:bg-night/10 hover:text-night"
-            >
-              <span aria-hidden>🧭</span>
-              {isCityDay ? (
-                <span>
-                  קטע {i + 1} מתוך {legs.length} · {cityLegLabel(leg)}
-                </span>
-              ) : (
-                <>
-                  ניווט · קטע {i + 1} מתוך {legs.length}
-                  <span className="font-medium text-night/65">({leg.count} נקודות)</span>
-                </>
-              )}
-            </a>
-          ))}
-        </div>
-      )}
-      <p className="mt-1.5 text-center text-xs font-medium text-night/65">
+    <div className={row}>
+      {children}
+      {legs.length === 1
+        ? link(legs[0], `ניווט ליום ${dayNumber} ב-Google Maps`)
+        : legs.map((leg, i) =>
+            link(
+              leg,
+              isCityDay ? `ניווט ${i + 1}: ${cityLegLabel(leg)}` : `ניווט · קטע ${i + 1} מתוך ${legs.length} (${leg.count} נקודות)`,
+            ),
+          )}
+      <p className="w-full text-xs font-medium text-night/65">
         {legs.length === 1 || isCityDay
           ? `${summary}${excludedNote}`
           : `${summary} · Google Maps מגבילה ${MAX_POINTS_PER_LEG} נקודות בניווט אחד, ולכן היום מחולק לקטעים רצופים${excludedNote}`}

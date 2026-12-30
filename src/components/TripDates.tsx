@@ -114,7 +114,7 @@ export default function TripDates({
   };
 
   return (
-    <div ref={rootRef} className="relative shrink-0">
+    <div ref={rootRef} className="relative min-w-0">
       <button
         onClick={() => setOpen((v) => !v)}
         disabled={disabled}
@@ -126,13 +126,15 @@ export default function TripDates({
             ? `תאריכי הטיול: ${label}${cd && cd.kind !== 'past' ? `, ${cd.label}` : ''}`
             : 'הוספת תאריכים לטיול'
         }
-        className="badge flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-full bg-night/5 px-3 py-1 text-xs font-semibold text-night/70 transition hover:bg-night/10 hover:text-night"
+        className="flex min-h-10 flex-wrap items-center gap-x-1.5 gap-y-1 text-start transition hover:text-night"
       >
         <span>{summary}</span>
         {label ? (
           <span className="font-bold text-sunset-deep">· {label}</span>
         ) : (
-          <span className="text-night/65">· + תאריכים</span>
+          <span>
+            · <span className="font-semibold text-sunset-deep">הוספת תאריכים</span>
+          </span>
         )}
         {/*
           The countdown lives **inside the chip**, not as a layer floating

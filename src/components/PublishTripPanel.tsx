@@ -157,8 +157,9 @@ export default function PublishTripPanel({ trip, offline = false }: { trip: Trip
   return (
     <PanelSection
       panelKey="publish"
-      icon="🌍"
+      icon="publish"
       title="לפרסם את הטיול באתר"
+      meta="שמטיילים אחרים ימצאו אותו"
       badge={
         state.status === 'on' ? (
           <span className="rounded-full bg-lagoon/20 px-2 py-0.5 text-[11px] font-bold text-night">

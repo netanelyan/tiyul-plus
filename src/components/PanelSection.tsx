@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ChevronIcon, PANEL_ICONS, type PanelIcon } from '@/components/trip/icons';
 
 /**
  * The header of a block at the bottom of the trip screen - **one object, not five similar ones**.
@@ -19,8 +20,7 @@ import type { ReactNode } from 'react';
  *
  * ## What is fixed and what is not
  *
- * **The top bar is entirely fixed**: ring, background, radius, padding, icon size,
- * text weight and caret size. It is the thing the eye compares when the blocks are
+ * **The top line is entirely fixed**: padding, icon, text weight and caret size. It is the thing the eye compares when the blocks are
  * closed, and that is exactly the state in which the problem was visible.
  *
  * **The body stays each block's own**, and sits below the bar rather than inside
@@ -31,11 +31,11 @@ import type { ReactNode } from 'react';
  *
  * ## An icon is required, not optional
  *
- * `icon` is a required prop on purpose. One emoji out of five is exactly the state
+ * `icon` is a required prop on purpose. One icon out of five is exactly the state
  * Netanel photographed, and an optional field would invite it straight back.
  */
 
-/** Marked `aria-hidden` - the emoji is decoration, the accessible name is the title */
+/** Marked `aria-hidden` - the icon is decoration, the accessible name is the title */
 function Head({
   icon,
   title,
@@ -44,32 +44,35 @@ function Head({
   caret,
   open,
 }: {
-  icon: string;
+  icon: PanelIcon;
   title: string;
   meta?: ReactNode;
   badge?: ReactNode;
   caret: boolean;
   open?: boolean;
 }) {
+  const Icon = PANEL_ICONS[icon];
   return (
     <>
-      <span data-panel-icon aria-hidden className="text-base leading-none">
-        {icon}
+      <span data-panel-icon aria-hidden className="text-night/70">
+        <Icon className="h-6 w-6" />
       </span>
-      <span data-panel-label className="text-sm font-bold text-night">
-        {title}
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span data-panel-label className="font-bold text-night">
+            {title}
+          </span>
+          {badge}
+        </span>
+        {meta && <span className="mt-0.5 block text-sm text-night/70">{meta}</span>}
       </span>
-      {badge}
-      {meta && (
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-night/65">{meta}</span>
-      )}
       {caret && (
         <span
           data-panel-caret
           aria-hidden
-          className={`ms-auto text-xs text-night/65 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`text-night/65 transition-transform ${open ? 'rotate-180' : ''}`}
         >
-          ▾
+          <ChevronIcon className="h-5 w-5" />
         </span>
       )}
     </>
@@ -77,7 +80,7 @@ function Head({
 }
 
 const BAR =
-  'flex w-full items-center gap-2 rounded-2xl bg-shell px-4 py-3 text-start ring-1 ring-night/10';
+  'flex w-full items-center gap-4 py-5 text-start';
 
 export default function PanelSection({
   panelKey,
@@ -93,7 +96,7 @@ export default function PanelSection({
 }: {
   /** A stable id for tests - lets siblings be compared in a browser rather than in the source */
   panelKey: string;
-  icon: string;
+  icon: PanelIcon;
   title: string;
   /** A quiet sub-line beside the title (for example the price range) */
   meta?: ReactNode;
@@ -118,7 +121,7 @@ export default function PanelSection({
   const bodyId = `panel-${panelKey}-body`;
 
   return (
-    <section data-panel={panelKey} aria-label={ariaLabel} className={`mt-4 ${className}`}>
+    <section data-panel={panelKey} aria-label={ariaLabel} className={`border-b border-night/10 ${className}`}>
       {collapsible ? (
         <button
           type="button"
@@ -127,7 +130,7 @@ export default function PanelSection({
           onClick={onToggle}
           aria-expanded={open}
           aria-controls={bodyId}
-          className={`${BAR} transition hover:ring-night/20`}
+          className={`${BAR} transition hover:text-sunset-deep`}
         >
           <Head icon={icon} title={title} meta={meta} badge={badge} caret open={open} />
         </button>
@@ -145,7 +148,7 @@ export default function PanelSection({
       <div
         id={bodyId}
         {...(collapsible ? { role: 'region', 'aria-labelledby': headId } : {})}
-        className={collapsible && !open ? 'hidden' : 'mt-2 block'}
+        className={collapsible && !open ? 'hidden' : 'block pb-6'}
       >
         {children}
       </div>

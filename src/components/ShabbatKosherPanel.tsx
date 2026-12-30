@@ -102,7 +102,7 @@ export default function ShabbatKosherPanel({
   return (
     <PanelSection
       panelKey="shabbat-kosher"
-      icon="🕯️"
+      icon="shabbat"
       title="שבת וכשרות בטיול"
       ariaLabel="שבת וכשרות בטיול"
       badge={badge}

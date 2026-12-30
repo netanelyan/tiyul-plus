@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { inHe } from '@/lib/hebrew';
 import { OFFLINE_HINT } from '@/lib/offline/online';
+import { PlusIcon } from '@/components/trip/icons';
 import Flag from '@/components/Flag';
 import { SkeletonRows, SkeletonScreen } from '@/components/Skeleton';
 import { filterCities, type CityOption } from '@/lib/citySearch';
@@ -135,9 +136,9 @@ export default function AddDayPicker({
         aria-controls="add-day-listbox"
         aria-label="הוספת יום לטיול"
         title={disabled ? OFFLINE_HINT : 'הוספת יום'}
-        className="flex h-11 min-w-11 items-center justify-center rounded-xl bg-shell px-2 text-lg font-bold text-night/65 ring-1 ring-dashed ring-night/15 transition hover:text-night hover:ring-night/30"
+        className="flex h-10 items-center justify-center gap-1 rounded-full px-3.5 text-sm font-semibold text-night/75 ring-1 ring-night/15 transition hover:text-night hover:ring-night/35"
       >
-        +
+        <PlusIcon /> יום
       </button>
 
       {open && (
@@ -145,7 +146,7 @@ export default function AddDayPicker({
           id="add-day-listbox"
           role="listbox"
           aria-label="בחירת עיר ליום חדש"
-          className="absolute start-0 top-full z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-shell p-2 shadow-[var(--shadow-pop)] ring-1 ring-night/10"
+          className="absolute end-0 top-full z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-shell p-2 shadow-[var(--shadow-pop)] ring-1 ring-night/10"
         >
           <input
             ref={inputRef}

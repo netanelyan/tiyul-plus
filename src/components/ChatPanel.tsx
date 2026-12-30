@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Destination, Place, ReplyPhoto } from '@/lib/types';
 import type { TripChat } from '@/lib/trip/useTripChat';
 import { fileToChatImage, IMAGE_ACCEPT } from '@/lib/trip/imageAttach';
+import { ClipIcon } from '@/components/trip/icons';
 import CatalogImage from '@/components/CatalogImage';
 import { cachedCity, fetchCities } from '@/lib/trip/cityData';
 import PlacesMap from '@/components/PlacesMap';
@@ -146,7 +147,7 @@ function ActionList({ actions }: { actions: string[] }) {
 
 // Conversation starters for an existing trip - all are edit actions on the displayed plan
 const STARTERS = ['תוסיף לי יום', 'תחליף מקום ביום הזה', 'מה כשר באזור?', 'תעשה לי יום רגוע יותר'];
-const DEFAULT_EMPTY_HINT = 'אפשר לערוך את הטיול בשיחה, בלי לעבור מסך.';
+const DEFAULT_EMPTY_HINT = 'כל שינוי בטיול נעשה כאן. פשוט כותבים מה לשנות, למשל:';
 const DEFAULT_CLEAR_CONFIRM = 'לנקות את השיחה? הטיול עצמו יישאר בדיוק כמו שהוא.';
 
 export default function ChatPanel({
@@ -154,8 +155,6 @@ export default function ChatPanel({
   className = '',
   autoFocus = false,
   onClose,
-  coach = false,
-  onDismissCoach,
   starters = STARTERS,
   emptyHint = DEFAULT_EMPTY_HINT,
   clearConfirmMessage = DEFAULT_CLEAR_CONFIRM,
@@ -170,14 +169,6 @@ export default function ChatPanel({
   className?: string;
   autoFocus?: boolean;
   onClose?: () => void;
-  /**
-   * A one-time hint above the composer. The state lives in TripWorkspace
-   * and not here, because this component renders twice (desktop column +
-   * mobile drawer) - a single source of truth guarantees that dismissing on
-   * one side dismisses on the other too.
-   */
-  coach?: boolean;
-  onDismissCoach?: () => void;
   /**
    * Five replaceable texts - so the same component also serves the free
    * conversation page (`/ask`, no trip) without copying it. All optional;
@@ -274,6 +265,12 @@ export default function ChatPanel({
     list.scrollTo({ top: target, behavior: jump ? 'auto' : 'smooth' });
   }, [messages, loading, failure]);
 
+  // Opened with a request already begun: the cursor belongs after it, not before
+  useEffect(() => {
+    const el = inputRef.current;
+    if (autoFocus && el) el.setSelectionRange(el.value.length, el.value.length);
+  }, [autoFocus]);
+
   // The field grows with what is written in it, up to about five lines
   useEffect(() => {
     const el = inputRef.current;
@@ -298,7 +295,7 @@ export default function ChatPanel({
       */}
       <header className="flex shrink-0 items-center gap-2 border-b border-night/10 px-4 py-3">
         <span className="badge shrink-0 whitespace-nowrap text-base font-bold text-night">
-          <span aria-hidden>🧭</span> {headerLabel}
+          {headerLabel}
         </span>
         <span className="truncate text-xs font-medium text-night/65">{headerHint}</span>
         <div className="ms-auto flex shrink-0 items-center gap-1">
@@ -355,8 +352,8 @@ export default function ChatPanel({
         }`}
       >
         {messages.length === 0 && !loading && (
-          <div className="rounded-2xl bg-cream p-4">
-            <p className="text-sm font-semibold leading-relaxed text-night/70">{emptyHint}</p>
+          <div>
+            <p className="text-sm leading-relaxed text-night/75">{emptyHint}</p>
             {starters.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {starters.map((s) => (
@@ -507,30 +504,6 @@ export default function ChatPanel({
         }}
         className="shrink-0 border-t border-night/10 bg-shell p-3"
       >
-        {/*
-          All that remains of the "tutorial" idea: one line saying where the
-          central thing is done. A walkthrough screen was rejected because it
-          removes no control - see SIMPLIFY-PROPOSAL.md. Disappears on click
-          and never returns.
-        */}
-        {coach && (
-          <div className="mb-2 flex items-start gap-2 rounded-xl bg-sunset/10 px-3 py-2 ring-1 ring-sunset/25">
-            <span aria-hidden className="text-sm">
-              👋
-            </span>
-            <p className="flex-1 text-xs font-semibold leading-relaxed text-night/75">
-              כל שינוי בטיול נעשה כאן. פשוט תכתבו מה לשנות, למשל &quot;תוסיף יום בפראג&quot;.
-            </p>
-            <button
-              type="button"
-              onClick={onDismissCoach}
-              aria-label="הבנתי, לסגור את ההסבר"
-              className="shrink-0 rounded-full px-1.5 text-night/65 transition hover:text-night"
-            >
-              ✕
-            </button>
-          </div>
-        )}
         {/* Preview of the image waiting to be sent - with an option to remove */}
         {pending && (
           <div className="mb-2 flex items-center gap-2 rounded-xl bg-cream p-2">
@@ -588,7 +561,7 @@ export default function ChatPanel({
             title={offline ? OFFLINE_HINT : 'צירוף תמונה: אישור הזמנה, כרטיס טיסה, צילום מסך'}
             className="shrink-0 rounded-xl bg-cream px-3 py-3 text-base text-night/70 ring-1 ring-night/10 transition enabled:hover:bg-sunset/10 enabled:hover:text-night disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {reading ? '…' : '📎'}
+            {reading ? '…' : <ClipIcon className="h-5 w-5" />}
           </button>
           <textarea
             ref={inputRef}

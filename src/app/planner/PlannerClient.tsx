@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clientIdHeader } from '@/lib/clientId';
 import { trackStep } from '@/lib/events';
 import type { DestinationSummary } from '@/lib/types';
@@ -12,7 +12,8 @@ import { openTemplate } from '@/lib/trip/generate';
 import { fetchCities } from '@/lib/trip/cityData';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
 import ResumeTrips from '@/components/ResumeTrips';
-import Flag from '@/components/Flag';
+import CatalogImage from '@/components/CatalogImage';
+import { ChevronIcon } from '@/components/trip/icons';
 import TravelNotices from '@/components/TravelNotices';
 import TripWorkspace from '@/components/TripWorkspace';
 import CityCombobox from '@/components/CityCombobox';
@@ -179,6 +180,7 @@ function Onboarding({
   });
   const [party, setParty] = useState<Party | null>(null);
   const [notes, setNotes] = useState('');
+  const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusIdx, setStatusIdx] = useState(0);
@@ -258,23 +260,23 @@ function Onboarding({
         </button>
       )}
 
-      <section className="rise-in rounded-3xl bg-shell p-6 ring-1 ring-night/10 sm:p-8">
-        <h1 className="display text-3xl text-night">בונים טיול חדש</h1>
-        <p className="mt-1.5 max-w-2xl leading-relaxed text-night/70">
-          בוחרים לאן ומה חשוב, ואם רוצים, מוסיפים כמה מילים לדיוק. הכול ניתן לעריכה אחר כך.
+      {/*
+        Four questions, and the rest behind one line. The form asked nine things at the same
+        weight, so the only one that matters (where) looked no more important than shopping. What
+        is folded away keeps its answer in view, so nobody has to open it to know what they get.
+      */}
+      <section className="rise-in mx-auto max-w-2xl">
+        <h1 className="display text-4xl text-night sm:text-5xl">בונים טיול חדש</h1>
+        <p className="mt-2 leading-relaxed text-night/70">
+          עונים על כמה שאלות ומקבלים מסלול יום אחרי יום. אפשר לשנות הכול אחר כך.
         </p>
 
-        {/* ---- 1. Where to? ---- */}
-        <div className="mt-6">
-          <div className="text-sm font-bold text-night">
-            לאן? <span className="font-medium text-night/65">(אפשר כמה ערים)</span>
-          </div>
+        <div className="mt-8">
+          <p className={QUESTION}>
+            לאן? <span className="text-sm font-medium text-night/65">אפשר כמה ערים</span>
+          </p>
           <div className="mt-3">
-            <CityCombobox
-              options={cityOptions}
-              citySlugs={prefs.citySlugs}
-              onToggle={toggleCity}
-            />
+            <CityCombobox options={cityOptions} citySlugs={prefs.citySlugs} onToggle={toggleCity} />
           </div>
           <TravelNotices
             live
@@ -282,42 +284,41 @@ function Onboarding({
             notices={[...new Set(prefs.citySlugs.flatMap((s) => notices[s] ?? []))]}
           />
           {prefs.citySlugs.length > 1 && (
-            <div className="mt-2 text-xs font-medium text-night/65">
-              טיול רב-עירוני: {prefs.citySlugs.length} ערים, הימים יתחלקו ביניהן
-            </div>
+            <p className="mt-2 text-sm text-night/65">
+              {prefs.citySlugs.length} ערים, והימים יתחלקו ביניהן
+            </p>
           )}
         </div>
 
-        {/* ---- 2. Core settings - all buttons ---- */}
-        <div className="mt-7 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-          <div>
-            <div className="text-sm font-semibold text-night/70">כמה ימים?</div>
-            <div className="mt-2 flex items-center gap-2">
+        <div className="mt-8 divide-y divide-night/10 border-y border-night/10">
+          <Row label="כמה ימים?">
+            <div className="flex items-center gap-1">
               <button
+                type="button"
                 onClick={() => setPrefs((p) => ({ ...p, totalDays: Math.max(1, p.totalDays - 1) }))}
                 disabled={prefs.totalDays <= 1}
                 aria-label="פחות ימים"
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-night/5 text-lg font-bold text-night/70 transition hover:bg-night/10 disabled:opacity-30"
+                className={STEP}
               >
                 −
               </button>
-              <div className="w-12 text-center text-lg font-bold text-night" aria-live="polite">
+              <div className="w-12 text-center text-xl font-bold text-night" aria-live="polite">
                 {prefs.totalDays}
               </div>
               <button
+                type="button"
                 onClick={() => setPrefs((p) => ({ ...p, totalDays: Math.min(21, p.totalDays + 1) }))}
                 disabled={prefs.totalDays >= 21}
                 aria-label="עוד ימים"
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-night/5 text-lg font-bold text-night/70 transition hover:bg-night/10 disabled:opacity-30"
+                className={STEP}
               >
                 +
               </button>
             </div>
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-night/70">מי נוסע?</div>
+          </Row>
+          <Row label="מי נוסע?">
             <Seg
+              label="מי נוסע"
               options={[
                 { v: 'couple', l: 'זוג' },
                 { v: 'family', l: 'משפחה' },
@@ -327,66 +328,75 @@ function Onboarding({
               value={party ?? ''}
               onChange={(v) => setParty((cur) => (cur === v ? null : (v as Party)))}
             />
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-night/70">קצב</div>
+          </Row>
+          <Row label="אוכל כשר?">
             <Seg
+              label="אוכל כשר"
               options={[
-                { v: 'relaxed', l: 'רגוע' },
-                { v: 'packed', l: 'דחוס' },
+                { v: 'no', l: 'לא חובה' },
+                { v: 'yes', l: 'ארוחה כשרה בכל יום' },
               ]}
-              value={prefs.pace}
-              onChange={(v) => setPrefs((p) => ({ ...p, pace: v as WizardPrefs['pace'] }))}
+              value={prefs.kosherOnly ? 'yes' : 'no'}
+              onChange={(v) => setPrefs((p) => ({ ...p, kosherOnly: v === 'yes' }))}
             />
-          </div>
+          </Row>
 
           <div>
-            <div className="text-sm font-semibold text-night/70">סגנון</div>
-            <Seg
-              options={[
-                { v: 'city', l: 'עירוני' },
-                { v: 'nature', l: 'טבע' },
-                { v: 'combined', l: 'משולב' },
-              ]}
-              value={prefs.tripType}
-              onChange={(v) => setPrefs((p) => ({ ...p, tripType: v as WizardPrefs['tripType'] }))}
-            />
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-night/70">שופינג</div>
-            <Seg
-              options={[
-                { v: 'more', l: 'יותר' },
-                { v: 'normal', l: 'רגיל' },
-                { v: 'less', l: 'פחות' },
-              ]}
-              value={prefs.shopping}
-              onChange={(v) => setPrefs((p) => ({ ...p, shopping: v as WizardPrefs['shopping'] }))}
-            />
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-night/70">כשר</div>
             <button
-              onClick={() => setPrefs((p) => ({ ...p, kosherOnly: !p.kosherOnly }))}
-              aria-pressed={prefs.kosherOnly}
-              className={`mt-2 w-full rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                prefs.kosherOnly
-                  ? 'bg-sunset text-cream'
-                  : 'bg-night/5 text-night/70 hover:bg-night/10'
-              }`}
+              type="button"
+              onClick={() => setMore((v) => !v)}
+              aria-expanded={more}
+              aria-controls="planner-more"
+              className="flex min-h-16 w-full items-center gap-4 text-start"
             >
-              {prefs.kosherOnly ? '✓ ' : ''}ארוחה כשרה בכל יום
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-night">קצב, סגנון וקניות</span>
+                <span className="mt-0.5 block text-sm text-night/65">
+                  {[PACE, STYLE, SHOPPING]
+                    .map((list, k) => {
+                      const value = [prefs.pace, prefs.tripType, prefs.shopping][k];
+                      return list.find((o) => o.v === value)?.summary;
+                    })
+                    .join(' · ')}
+                </span>
+              </span>
+              <ChevronIcon
+                className={`h-5 w-5 text-night/65 transition-transform ${more ? 'rotate-180' : ''}`}
+              />
             </button>
+            <div id="planner-more" className={more ? 'divide-y divide-night/10 border-t border-night/10' : 'hidden'}>
+              <Row label="קצב">
+                <Seg
+                  label="קצב"
+                  options={PACE}
+                  value={prefs.pace}
+                  onChange={(v) => setPrefs((p) => ({ ...p, pace: v as WizardPrefs['pace'] }))}
+                />
+              </Row>
+              <Row label="סגנון">
+                <Seg
+                  label="סגנון"
+                  options={STYLE}
+                  value={prefs.tripType}
+                  onChange={(v) => setPrefs((p) => ({ ...p, tripType: v as WizardPrefs['tripType'] }))}
+                />
+              </Row>
+              <Row label="קניות">
+                <Seg
+                  label="קניות"
+                  options={SHOPPING}
+                  value={prefs.shopping}
+                  onChange={(v) => setPrefs((p) => ({ ...p, shopping: v as WizardPrefs['shopping'] }))}
+                />
+              </Row>
+            </div>
           </div>
         </div>
 
-        {/* ---- 3. Free text - optional ---- */}
-        <div className="mt-7">
-          <label htmlFor="refine-notes" className="text-sm font-semibold text-night/70">
-            רוצים לדייק? ספרו לנו עוד <span className="font-medium text-night/65">(לא חובה)</span>
+        <div className="mt-8">
+          <label htmlFor="refine-notes" className={QUESTION}>
+            עוד משהו שכדאי לדעת?{' '}
+            <span className="text-sm font-medium text-night/65">לא חובה</span>
           </label>
           <textarea
             id="refine-notes"
@@ -398,22 +408,21 @@ function Onboarding({
             rows={2}
             disabled={loading}
             placeholder="למשל: בלי מוזיאונים, הילדים בני 4 ו-7, אוהבים גלידה"
-            className="mt-2 w-full resize-none rounded-xl bg-night/5 px-4 py-3 text-base sm:text-sm leading-relaxed text-night outline-none ring-1 ring-night/10 transition placeholder:text-night/65 focus:bg-shell focus:ring-2 focus:ring-sunset disabled:opacity-60"
+            className="mt-3 w-full resize-none rounded-2xl bg-shell px-4 py-3 text-base leading-relaxed text-night outline-none ring-1 ring-night/15 transition placeholder:text-night/65 focus:ring-2 focus:ring-sunset disabled:opacity-60"
           />
         </div>
 
         {error && (
-          <p className="mt-3 rounded-xl bg-sunset/10 px-4 py-2.5 text-sm font-semibold text-sunset-deep">
+          <p role="alert" className="mt-3 rounded-xl bg-sunset/10 px-4 py-2.5 text-sm font-semibold text-sunset-deep">
             {error}
           </p>
         )}
 
-        {/* ---- 4. The single CTA ---- */}
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
           <button
             onClick={generate}
             disabled={!canGenerate}
-            className="w-full rounded-xl bg-sunset px-6 py-3.5 text-lg font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-40 sm:w-auto sm:min-w-72"
+            className="min-h-14 w-full rounded-full bg-sunset px-8 text-lg font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-40 sm:w-auto sm:min-w-72"
           >
             {loading ? (
               <span className="flex items-center justify-center gap-2.5">
@@ -425,21 +434,34 @@ function Onboarding({
             )}
           </button>
           {prefs.citySlugs.length === 0 && (
-            <span className="text-xs font-semibold text-night/65">בחרו לפחות עיר אחת</span>
+            <span className="text-sm font-medium text-night/65">קודם בוחרים לאן</span>
           )}
         </div>
 
         {/* A visible option to continue an existing trip - beside building, never instead of it */}
-        <ResumeTrips className="mx-auto mt-7" />
+        <ResumeTrips className="mt-10" />
       </section>
 
-      {/* ---- 3. Tertiary: ready-made templates ---- */}
-      <section className="mt-8">
-        <h2 className="text-sm font-bold text-night/65">או מתחילים ממסלול מוכן</h2>
-        <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
+      {/* ---- Ready-made routes ---- */}
+      <section className="mt-16">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 className="display text-2xl text-night">או מתחילים ממסלול מוכן</h2>
+          <button
+            type="button"
+            onClick={() => {
+              trip.createTrip('הטיול שלי');
+              onDone();
+            }}
+            className="min-h-10 text-sm font-semibold text-sunset-deep underline-offset-4 transition hover:underline"
+          >
+            מעדיפים לבנות לבד? פותחים טיול ריק
+          </button>
+        </div>
+        <div className="mt-4 flex gap-4 overflow-x-auto pb-3">
           {summaries.map((d) => (
             <button
               key={d.slug}
+              type="button"
               onClick={async () => {
                 const severe = severeAmong([d.slug]);
                 if (severe.length > 0 && !(await confirmSevere(severe))) return;
@@ -449,49 +471,87 @@ function Onboarding({
                 trip.createTripFrom(openTemplate(full, { kosher: prefs.kosherOnly }));
                 onDone();
               }}
-              className={`card-pop w-36 shrink-0 rounded-2xl bg-shell p-4 text-start ring-1 transition ${
-                d.slug === initialSlug ? 'ring-2 ring-sunset' : 'ring-night/10'
-              }`}
+              className="group w-40 shrink-0 text-start"
             >
-              <div><Flag flag={d.flag} label={d.name} size="lg" /></div>
-              <div className="mt-1 truncate font-bold text-night">{d.name}</div>
-              <div className="text-xs font-medium text-night/65">{(!prefs.kosherOnly && shorterDays[d.slug]) || d.days} ימים</div>
+              <span
+                className={`relative block h-28 overflow-hidden rounded-xl bg-night/5 ${
+                  d.slug === initialSlug ? 'ring-2 ring-sunset ring-offset-2 ring-offset-cream' : ''
+                }`}
+              >
+                {d.photo && (
+                  <CatalogImage
+                    src={d.photo}
+                    alt=""
+                    sizes="200px"
+                    className="transition duration-500 group-hover:scale-[1.03]"
+                  />
+                )}
+              </span>
+              <span className="mt-2 block truncate font-bold text-night">{d.name}</span>
+              <span className="block text-sm text-night/65">
+                {(!prefs.kosherOnly && shorterDays[d.slug]) || d.days} ימים
+              </span>
             </button>
           ))}
-          <button
-            onClick={() => {
-              trip.createTrip('הטיול שלי');
-              onDone();
-            }}
-            className="card-pop flex w-36 shrink-0 flex-col justify-center rounded-2xl bg-shell p-4 text-start ring-1 ring-night/10"
-          >
-            <div className="text-xl text-night/65">+</div>
-            <div className="mt-1 font-bold text-night/70">טיול ריק</div>
-            <div className="text-xs font-medium text-night/65">אבנה לבד</div>
-          </button>
         </div>
       </section>
     </div>
   );
 }
 
+const QUESTION = 'block text-lg font-bold text-night';
+const STEP =
+  'flex h-11 w-11 items-center justify-center rounded-full text-xl font-semibold text-night ring-1 ring-night/20 transition hover:ring-night/50 disabled:opacity-30';
+
+/** The folded questions: the option on the button, and what the closed line says about it */
+const PACE = [
+  { v: 'relaxed', l: 'רגוע', summary: 'קצב רגוע' },
+  { v: 'packed', l: 'דחוס', summary: 'קצב דחוס' },
+];
+const STYLE = [
+  { v: 'city', l: 'עירוני', summary: 'עירוני' },
+  { v: 'nature', l: 'טבע', summary: 'טבע' },
+  { v: 'combined', l: 'משולב', summary: 'עיר וטבע' },
+];
+const SHOPPING = [
+  { v: 'more', l: 'יותר', summary: 'הרבה קניות' },
+  { v: 'normal', l: 'רגיל', summary: 'קניות במידה רגילה' },
+  { v: 'less', l: 'פחות', summary: 'מעט קניות' },
+];
+
+/** One question and its answers on a line; on a phone the answers drop under it */
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
+      <span className="font-semibold text-night">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 function Seg({
+  label,
   options,
   value,
   onChange,
 }: {
+  label: string;
   options: { v: string; l: string }[];
   value: string;
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="mt-2 flex gap-1.5">
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {options.map((o) => (
         <button
           key={o.v}
+          type="button"
+          aria-pressed={value === o.v}
           onClick={() => onChange(o.v)}
-          className={`flex-1 rounded-xl px-2 py-2 text-sm font-semibold transition ${
-            value === o.v ? 'bg-sunset text-cream' : 'bg-night/5 text-night/70 hover:bg-night/10'
+          className={`min-h-11 rounded-full px-4 text-sm font-semibold ring-1 transition ${
+            value === o.v
+              ? 'bg-night text-cream ring-night'
+              : 'text-night/75 ring-night/15 hover:text-night hover:ring-night/40'
           }`}
         >
           {o.l}

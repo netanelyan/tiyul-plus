@@ -101,8 +101,9 @@ export default function BookingPanel({
   return (
     <PanelSection
       panelKey="booking"
-      icon="🧳"
+      icon="booking"
       title="מה עוד חסר לטיול"
+      meta="טיסות, לינה, ביטוח, גלישה ורכב"
       className="print:hidden"
       open={open}
       onToggle={() => setOpen((v) => !v)}
@@ -115,7 +116,7 @@ export default function BookingPanel({
       }
     >
       <>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {bookingProviders.map((p) => {
             const perCity = bookingIsPerCity(p.kind);
             const slug = perCity ? cityFor(p.kind) : undefined;

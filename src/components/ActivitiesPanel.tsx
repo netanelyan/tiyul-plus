@@ -126,9 +126,9 @@ export default function ActivitiesPanel({ citySlug, cityName }: { citySlug: stri
   return (
     <PanelSection
       panelKey="activities"
-      icon="🎟️"
+      icon="activities"
       title={`פעילויות ${hePrefix('ב', cityName)}`}
-      meta={<span className="text-[11px] font-medium text-night/65">להזמנה דרך Viator</span>}
+      meta="להזמנה דרך Viator"
       ariaLabel={`פעילויות להזמנה ${hePrefix('ב', cityName)}`}
       open={open}
       onToggle={() => setOpen((v) => !v)}

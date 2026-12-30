@@ -833,7 +833,7 @@ export const destinations: Destination[] = [
         'עיר בירה קומפקטית וזולה שאפשר לכסות ביומיים, ונוחה במיוחד כתוספת לווינה (כשעה נסיעה). חסרונות: המרכז ההיסטורי קטן ומתמצה מהר, והכשרות מסתכמת בבית חב"ד בתיאום מראש.',
     },
     photo:
-      'https://images.unsplash.com/photo-1578894381163-e72c17f2d45f?auto=format&fit=crop&w=1600&q=70',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b4/Bratislava_-_Burg_%28b%29.JPG/960px-Bratislava_-_Burg_%28b%29.JPG',
     iconicLandmark: {
       name: 'טירת ברטיסלבה',
       nameLocal: 'Bratislava Castle',

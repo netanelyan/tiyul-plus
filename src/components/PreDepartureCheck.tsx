@@ -307,7 +307,7 @@ export default function PreDepartureCheck({
     <>
     <PanelSection
       panelKey="predeparture"
-      icon="🛫"
+      icon="check"
       title="בדיקה לפני הנסיעה"
       ariaLabel="בדיקה לפני הנסיעה"
       /*

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { track } from '@/lib/analytics';
 import { requestLogin, takePendingLogin } from '@/components/LoginGate';
+import { openTripTab } from '@/lib/trip/tripTabs';
 import PanelSection from '@/components/PanelSection';
 import GroupComments from '@/components/group/GroupComments';
 import GroupDates from '@/components/group/GroupDates';
@@ -64,6 +65,7 @@ export default function TripGroupPanel({
     const t = setTimeout(() => {
       resumeRef.current = false;
       setOpen(true);
+      openTripTab('share');
     }, 0);
     return () => clearTimeout(t);
   }, [auth.user]);
@@ -140,7 +142,7 @@ export default function TripGroupPanel({
   return (
     <PanelSection
       panelKey="trip-group"
-      icon="🤝"
+      icon="group"
       title="טיול משותף"
       // Same reason as the story panel, and the same length limit - see there.
       meta="תכנון עם חברים"
