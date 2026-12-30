@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { ChatIcon } from '@/components/trip/icons';
 import { commentsFor, type GroupComment } from '@/lib/trip/groupClient';
 
 /**
@@ -30,6 +31,8 @@ export default function GroupComments({
   disabled?: boolean;
   compact?: boolean;
 }) {
+  // Several threads can be open at once, so the field cannot have a fixed id
+  const fieldId = useId();
   const mine = commentsFor(comments, placeId);
   const [open, setOpen] = useState(!compact);
   const [text, setText] = useState('');
@@ -51,24 +54,25 @@ export default function GroupComments({
     return (
       <button
         onClick={() => setOpen(true)}
-        className="mt-1.5 flex min-h-[36px] items-center gap-1.5 rounded-full px-2 text-xs font-bold text-night/70 transition hover:text-sunset-deep"
+        className="mt-1 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-night/70 transition hover:text-sunset-deep"
       >
-        💬 {mine.length > 0 ? `${mine.length} תגובות` : 'הוספת תגובה'}
+        <ChatIcon />
+        {mine.length === 0 ? 'הוספת תגובה' : mine.length === 1 ? 'תגובה אחת' : `${mine.length} תגובות`}
       </button>
     );
   }
 
   return (
-    <div className="mt-2 rounded-xl bg-cream/70 p-2.5 ring-1 ring-night/10">
+    <div className="mt-3">
       {mine.length === 0 && (
-        <p className="px-1 pb-1.5 text-xs font-medium text-night/65">
+        <p className="pb-1.5 text-sm text-night/65">
           {placeId === null ? 'עוד לא נכתב כאן כלום.' : 'אף אחד לא הגיב על העצירה הזאת עדיין.'}
         </p>
       )}
       <ul className="space-y-1.5">
         {mine.map((c) => (
-          <li key={c.id} className="rounded-lg bg-shell px-2.5 py-1.5 ring-1 ring-night/5">
-            <p className="text-[11px] font-bold text-sunset-deep">
+          <li key={c.id} className="border-s-2 border-night/15 py-1 ps-3">
+            <p className="text-sm font-bold text-night">
               {c.author}
               {c.mine && (
                 <button
@@ -86,11 +90,11 @@ export default function GroupComments({
       </ul>
 
       <div className="mt-2 flex items-end gap-2">
-        <label htmlFor="group-comment" className="sr-only">
+        <label htmlFor={fieldId} className="sr-only">
           כתיבת תגובה
         </label>
         <textarea
-          id="group-comment"
+          id={fieldId}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -110,7 +114,7 @@ export default function GroupComments({
         <button
           onClick={() => void submit()}
           disabled={disabled || sending || !text.trim()}
-          className="min-h-[44px] shrink-0 rounded-lg bg-sunset px-4 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-40"
+          className="min-h-11 shrink-0 rounded-full bg-sunset px-5 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-40"
         >
           {sending ? '…' : 'שליחה'}
         </button>
@@ -119,7 +123,7 @@ export default function GroupComments({
       {compact && (
         <button
           onClick={() => setOpen(false)}
-          className="mt-1 text-[11px] font-bold text-night/65 transition hover:text-night/70"
+          className="mt-1 min-h-10 text-sm font-semibold text-night/65 transition hover:text-night/70"
         >
           סגירה
         </button>

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useCityData } from '@/lib/trip/cityData';
+import { PlusIcon } from '@/components/trip/icons';
 import PlaceThumb from '@/components/PlaceThumb';
 import { Skeleton } from '@/components/Skeleton';
 import { categoryMeta } from '@/lib/categories';
@@ -85,9 +86,9 @@ export default function SuggestPlace({
       <button
         onClick={() => setOpen(true)}
         disabled={disabled}
-        className="min-h-[44px] w-full rounded-xl bg-shell px-4 text-sm font-bold text-night ring-1 ring-night/15 transition hover:bg-sunset/10 disabled:opacity-50"
+        className="inline-flex min-h-12 items-center gap-2 rounded-full px-5 font-bold text-night ring-1 ring-night/20 transition hover:ring-night/50 disabled:opacity-50"
       >
-        ＋ יש לכם רעיון? הציעו מקום להוסיף
+        <PlusIcon /> הצעת מקום
       </button>
     );
   }
@@ -130,7 +131,7 @@ export default function SuggestPlace({
           <button
             onClick={() => void submit()}
             disabled={sending}
-            className="mt-2 min-h-[44px] rounded-xl bg-sunset px-5 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-50"
+            className="mt-2 min-h-11 rounded-full bg-sunset px-6 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-50"
           >
             {sending ? 'שולח…' : 'שליחת ההצעה'}
           </button>

@@ -1,5 +1,6 @@
 import { decodeTripShare } from '@/lib/server/shareDecode';
 import { getSharedPayload } from '@/lib/trip/shareStore';
+import { destinations } from '@/data/destinations';
 import { sharePreview } from '@/lib/trip/sharePreview';
 import { renderTripCard, tripCardText, TRIP_CARD_SIZE, type TripCardText } from '@/lib/og/tripCard';
 
@@ -25,7 +26,7 @@ import { renderTripCard, tripCardText, TRIP_CARD_SIZE, type TripCardText } from 
 
 export const alt = 'טיול משותף בטיול+';
 export const size = TRIP_CARD_SIZE;
-export const contentType = 'image/png';
+export const contentType = 'image/jpeg';
 
 /**
  * Scrapers refetch the same link repeatedly. Rendering is the expensive part
@@ -39,13 +40,17 @@ export default async function Image({ params }: { params: Promise<{ code: string
   const { code } = await params;
 
   let text: TripCardText | null = null;
+  let photo: string | undefined;
   try {
     const payload = /^[a-zA-Z0-9]{6,12}$/.test(code) ? await getSharedPayload(code) : code;
     const shared = payload ? decodeTripShare(payload) : null;
-    if (shared) text = tripCardText(sharePreview(shared));
+    if (shared) {
+      text = tripCardText(sharePreview(shared));
+      photo = destinations.find((d) => d.slug === shared.days[0]?.citySlug)?.photo;
+    }
   } catch {
     // Same as an unknown code: the brand card, never an error page.
   }
 
-  return renderTripCard('טיול משותף', text);
+  return renderTripCard('שיתפו איתכם טיול', text, photo);
 }

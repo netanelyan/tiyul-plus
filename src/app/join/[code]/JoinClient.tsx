@@ -10,12 +10,16 @@ import ThinkingIndicator from '@/components/ThinkingIndicator';
 import JoinSkeleton from './JoinSkeleton';
 import TravelNotices from '@/components/TravelNotices';
 import { InvitePreviewView, InviteProblemView } from './InvitePreviewView';
+import PlanHero from '@/components/trip/PlanHero';
+import MoreText from '@/components/MoreText';
+import { ThumbUpIcon } from '@/components/trip/icons';
 import { ZoomablePhoto } from '@/components/PhotoLightbox';
 import GroupComments from '@/components/group/GroupComments';
 import GroupDates from '@/components/group/GroupDates';
 import GroupRsvp from '@/components/group/GroupRsvp';
 import SuggestPlace from '@/components/group/SuggestPlace';
 import { categoryMeta } from '@/lib/categories';
+import { daysHe } from '@/lib/duration';
 import type { EnrichedSnapshot, EnrichedStop } from '@/lib/server/tripSnapshot';
 import type { VoteTally } from '@/lib/server/groupTrips';
 import { applyVote, nextVote } from '@/lib/trip/voteTally';
@@ -36,6 +40,9 @@ function asPlace(s: EnrichedStop): Place {
     ...(s.photo ? { photo: s.photo } : {}),
   };
 }
+
+const VOTE =
+  'flex min-h-11 min-w-16 touch-manipulation items-center justify-center gap-2 rounded-full px-4 text-sm font-bold ring-1 transition active:scale-95';
 
 type Planning = Omit<GroupPayload, 'votes' | 'trip'>;
 
@@ -348,162 +355,157 @@ export default function JoinClient({ code }: { code: string }) {
   }
 
   return (
-    <div className="rise-in mx-auto max-w-2xl pb-16">
-      <header className="rounded-3xl bg-night px-6 py-8 text-center text-cream">
-        <p className="text-xs font-bold text-zest">טיול משותף · מתכננים ביחד</p>
-        <h1 className="display mt-2 text-3xl">{trip.name}</h1>
-        <p className="mt-2 text-sm font-semibold text-cream/70">
-          {trip.days.length} ימים · הצביעו, כתבו למה, והציעו מקומות משלכם
-        </p>
-      </header>
+    <div className="rise-in">
+      <PlanHero
+        photo={trip.photo}
+        above="מתכננים ביחד"
+        title={trip.name}
+        facts={[daysHe(trip.days.length), [...new Set(trip.days.map((d) => d.cityName).filter(Boolean))].join(' + ')]
+          .filter(Boolean)
+          .join(' · ')}
+      />
+      <TravelNotices notices={trip.notices ?? []} className="mt-6" />
 
-      <TravelNotices notices={trip.notices ?? []} className="mt-5" />
+      {/*
+        The plan has the wide column, as on every other page that shows one. Beside it is what a
+        group settles before it argues about stops: who is coming, which days, what is missing.
+      */}
+      <div className="mt-8 grid gap-10 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
+        <aside className="space-y-8 lg:sticky lg:top-20 lg:order-last lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:p-1">
+          <section>
+            <h2 className="font-bold text-night">מי בא?</h2>
+            <div className="mt-3">
+              <GroupRsvp rsvp={planning.rsvp} myId={myId} onSet={(status) => void act('rsvp', { status })} />
+            </div>
+          </section>
 
-      {/* Who is coming and which days work - the two things a group settles before
-          it argues about stops. They share one card so the screen opens with one
-          block of decisions rather than four separate sections. */}
-      <section className="mt-5 space-y-3 rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-        <div>
-          <p className="text-xs font-bold text-night/70">אתם מגיעים?</p>
-          <div className="mt-1.5">
-            <GroupRsvp rsvp={planning.rsvp} myId={myId} onSet={(status) => void act('rsvp', { status })} />
-          </div>
-        </div>
+          {planning.dateOptions.length > 0 && (
+            <section>
+              <h2 className="font-bold text-night">אילו תאריכים מתאימים לכם?</h2>
+              <div className="mt-2">
+                <GroupDates
+                  options={planning.dateOptions}
+                  votes={planning.dateVotes}
+                  memberIds={planning.memberIds}
+                  myId={myId}
+                  onMark={(day, ok) => void act('available', { day, ok })}
+                />
+              </div>
+            </section>
+          )}
 
-        {planning.dateOptions.length > 0 && (
-          <div className="border-t border-night/10 pt-3">
-            <p className="text-xs font-bold text-night/70">אילו תאריכים מתאימים לכם?</p>
-            <div className="mt-1.5">
-              <GroupDates
-                options={planning.dateOptions}
-                votes={planning.dateVotes}
-                memberIds={planning.memberIds}
-                myId={myId}
-                onMark={(day, ok) => void act('available', { day, ok })}
+          {/* Proposing a place - the difference between approving a plan and making one */}
+          <section>
+            <h2 className="font-bold text-night">חסר לכם מקום?</h2>
+            <div className="mt-3">
+              <SuggestPlace
+                citySlugs={citySlugs}
+                alreadyIn={alreadyIn}
+                onSuggest={(citySlug, placeId, note) => act('suggest', { citySlug, placeId, note })}
               />
             </div>
-          </div>
-        )}
-      </section>
+            {pendingSuggestions.length > 0 && (
+              <ul className="mt-3 border-t border-night/15">
+                {pendingSuggestions.map((s) => (
+                  <li key={s.id} className="border-b border-night/15 py-3 text-sm leading-relaxed text-night/75">
+                    <span className="font-bold text-night">{s.name}</span>
+                    {s.note && <span className="block">{s.note}</span>}
+                    <span className="block text-night/65">הצעה של {s.author}, מחכה למארגן הטיול</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </aside>
 
-      {/* Proposing a place - the difference between approving a plan and making one */}
-      <div className="mt-4">
-        <SuggestPlace
-          citySlugs={citySlugs}
-          alreadyIn={alreadyIn}
-          onSuggest={(citySlug, placeId, note) => act('suggest', { citySlug, placeId, note })}
-        />
-        {pendingSuggestions.length > 0 && (
-          <ul className="mt-2 space-y-1">
-            {pendingSuggestions.map((s) => (
-              <li
-                key={s.id}
-                className="rounded-lg bg-zest/15 px-3 py-1.5 text-xs font-semibold text-night"
-              >
-                💡 {s.author} הציע/ה: {s.name}
-                {s.note && <span className="font-medium text-night/70"> - {s.note}</span>}
-                <span className="font-medium text-night/65"> · ממתין להחלטת המארגן</span>
+        <div>
+          <ol className="space-y-10">
+            {trip.days.map((d) => (
+              <li key={d.dayNumber}>
+                <h2 className="display text-2xl leading-tight text-night">
+                  יום {d.dayNumber} · {d.cityName}
+                </h2>
+                <ul className="mt-3">
+                  {d.stops.map((s) => {
+                    const t = votes.get(s.id);
+                    return (
+                      <li key={s.id} className="flex gap-4 border-t border-night/10 py-4 first:border-t-0">
+                        <ZoomablePhoto place={asPlace(s)} className="h-16 w-16 shrink-0 sm:h-[4.5rem] sm:w-[4.5rem]" />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold leading-snug text-night">{s.name}</p>
+                          <p className="mt-0.5 text-xs font-medium text-night/65">
+                            {categoryMeta[s.category].label}
+                            {s.mustSee && ' · חובה לראות'}
+                          </p>
+                          {s.description && (
+                            <MoreText
+                              text={s.description}
+                              about={s.name}
+                              cutOnDesktop
+                              className="mt-1 text-sm leading-relaxed text-night/70"
+                            />
+                          )}
+                          {/* 44px at least: smaller ones were being missed by a thumb */}
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <button
+                              onClick={() => void vote(s.id, 1)}
+                              aria-pressed={t?.mine === 1}
+                              aria-label={`אהבתי · ${s.name}`}
+                              className={`${VOTE} ${
+                                t?.mine === 1
+                                  ? 'bg-sunset text-cream ring-sunset'
+                                  : 'text-night/75 ring-night/15 hover:text-night hover:ring-night/40'
+                              }`}
+                            >
+                              <ThumbUpIcon className="h-5 w-5" /> {t?.up ?? 0}
+                            </button>
+                            <button
+                              onClick={() => void vote(s.id, -1)}
+                              aria-pressed={t?.mine === -1}
+                              aria-label={`פחות בשבילי · ${s.name}`}
+                              className={`${VOTE} ${
+                                t?.mine === -1
+                                  ? 'bg-night text-cream ring-night'
+                                  : 'text-night/75 ring-night/15 hover:text-night hover:ring-night/40'
+                              }`}
+                            >
+                              <ThumbUpIcon className="h-5 w-5 rotate-180" /> {t?.down ?? 0}
+                            </button>
+                          </div>
+                          <GroupComments
+                            placeId={s.id}
+                            comments={planning.comments}
+                            onAdd={(body, placeId) => act('comment', { body, placeId })}
+                            onDelete={(id) => void act('uncomment', { commentId: id })}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                  {d.stops.length === 0 && <li className="text-sm text-night/65">יום חופשי</li>}
+                </ul>
               </li>
             ))}
-          </ul>
-        )}
-      </div>
+          </ol>
 
-      <ol className="mt-4 space-y-4">
-        {trip.days.map((d) => (
-          <li key={d.dayNumber} className="rounded-2xl bg-shell p-5 ring-1 ring-night/10">
-            <h2 className="text-sm font-bold text-night">
-              יום {d.dayNumber} · {d.cityName}
+          {/* The general thread - everything that does not belong to one stop */}
+          <section className="mt-12 border-t border-night/15 pt-8">
+            <h2 className="display text-2xl text-night">
+              שיחה כללית{generalCount > 0 && ` (${generalCount})`}
             </h2>
-            <ul className="mt-3 space-y-3">
-              {d.stops.map((s) => {
-                const t = votes.get(s.id);
-                return (
-                  <li key={s.id} className="flex items-start gap-3">
-                    <ZoomablePhoto place={asPlace(s)} className="h-16 w-16 shrink-0 sm:h-20 sm:w-20" />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-night">
-                        {s.name}
-                        {s.mustSee && (
-                          <span className="ms-1.5 text-sm text-zest" title="חובה לראות">
-                            ★
-                          </span>
-                        )}
-                        <span className="ms-2 whitespace-nowrap text-xs font-medium text-night/65">
-                          {categoryMeta[s.category].label}
-                        </span>
-                      </p>
-                      {s.description && (
-                        <p className="mt-0.5 line-clamp-3 text-sm leading-relaxed text-night/65">
-                          {s.description}
-                        </p>
-                      )}
-                      {/* The buttons sit under the text so a long description does not squeeze
-                          them. 44px minimum: at py-1.5/text-xs they measured about 26px tall,
-                          which is below the touch target this project uses everywhere else and
-                          is why taps were being missed on a phone. */}
-                      <div className="mt-2 flex items-center gap-2">
-                        <button
-                          onClick={() => void vote(s.id, 1)}
-                          aria-pressed={t?.mine === 1}
-                          aria-label={`אהבתי · ${s.name}`}
-                          className={`flex min-h-[44px] min-w-[64px] touch-manipulation items-center justify-center gap-1 rounded-full px-4 text-sm font-bold ring-1 transition active:scale-95 ${
-                            t?.mine === 1
-                              ? 'bg-sunset text-cream ring-sunset'
-                              : 'bg-cream text-night/70 ring-night/15 hover:bg-sunset/10'
-                          }`}
-                        >
-                          👍 {t?.up ?? 0}
-                        </button>
-                        <button
-                          onClick={() => void vote(s.id, -1)}
-                          aria-pressed={t?.mine === -1}
-                          aria-label={`פחות בשבילי · ${s.name}`}
-                          className={`flex min-h-[44px] min-w-[64px] touch-manipulation items-center justify-center gap-1 rounded-full px-4 text-sm font-bold ring-1 transition active:scale-95 ${
-                            t?.mine === -1
-                              ? 'bg-night text-cream ring-night'
-                              : 'bg-cream text-night/70 ring-night/15 hover:bg-night/5'
-                          }`}
-                        >
-                          👎 {t?.down ?? 0}
-                        </button>
-                      </div>
-                      <GroupComments
-                        placeId={s.id}
-                        comments={planning.comments}
-                        onAdd={(body, placeId) => act('comment', { body, placeId })}
-                        onDelete={(id) => void act('uncomment', { commentId: id })}
-                      />
-                    </div>
-                  </li>
-                );
-              })}
-              {d.stops.length === 0 && <li className="text-sm text-night/65">יום חופשי</li>}
-            </ul>
-          </li>
-        ))}
-      </ol>
-
-      {/* The general thread - everything that does not belong to one stop */}
-      <section className="mt-5 rounded-2xl bg-shell p-4 ring-1 ring-night/10">
-        <p className="text-sm font-bold text-night">
-          שיחה כללית
-          {generalCount > 0 && (
-            <span className="ms-1.5 text-xs font-semibold text-night/65">{generalCount}</span>
-          )}
-        </p>
-        <GroupComments
-          placeId={null}
-          comments={planning.comments}
-          compact={false}
-          onAdd={(body, placeId) => act('comment', { body, placeId })}
-          onDelete={(id) => void act('uncomment', { commentId: id })}
-        />
-      </section>
-
-      <p className="mt-6 text-center text-xs font-medium text-night/65">
-        הכול נראה למארגן הטיול · הטיול מתעדכן כשמרעננים
-      </p>
+            <GroupComments
+              placeId={null}
+              comments={planning.comments}
+              compact={false}
+              onAdd={(body, placeId) => act('comment', { body, placeId })}
+              onDelete={(id) => void act('uncomment', { commentId: id })}
+            />
+            <p className="mt-4 text-sm text-night/65">
+              מארגן הטיול רואה את הכול. כדי לראות עדכונים של אחרים צריך לרענן את הדף.
+            </p>
+          </section>
+        </div>
+      </div>
 
       {/*
         The one invitation this screen makes, and only to somebody who has
@@ -518,7 +520,7 @@ export default function JoinClient({ code }: { code: string }) {
         Before that it is not rendered at all.
       */}
       {participated && (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs font-semibold text-night/65">
+        <div className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-night/65">
           <BuiltWithTiyul surface="join" />
           <Link
             href="/planner"

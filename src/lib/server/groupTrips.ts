@@ -21,6 +21,8 @@
  */
 
 import { tripNotices } from '@/lib/server/travelNotice';
+import { destinations } from '@/data/destinations';
+import { widestThumb } from '@/lib/server/photoCredit';
 import { buildSnapshot, enrichSnapshot, type EnrichedSnapshot } from '@/lib/server/tripSnapshot';
 import { findOwnTrip } from '@/lib/server/userTrips';
 import type { InviteStatus } from '@/lib/trip/groupClient';
@@ -239,7 +241,12 @@ export async function groupTripSnapshot(invite: InviteRow): Promise<EnrichedSnap
   const trip = await findOwnTrip(invite.owner_id, invite.trip_id);
   if (!trip) return null;
   const notices = tripNotices(trip.days.map((d) => d.citySlug));
-  return { ...enrichSnapshot(buildSnapshot(trip)), ...(notices.length > 0 ? { notices } : {}) };
+  const photo = widestThumb(destinations.find((d) => d.slug === trip.days[0]?.citySlug)?.photo);
+  return {
+    ...enrichSnapshot(buildSnapshot(trip)),
+    ...(photo ? { photo } : {}),
+    ...(notices.length > 0 ? { notices } : {}),
+  };
 }
 
 /**

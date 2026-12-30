@@ -21,6 +21,7 @@ import { safeDates } from '@/lib/trip/dates';
 import type { InvitePreview } from '@/lib/trip/invitePreview';
 import type { Trip } from '@/lib/trip/types';
 import { findInvite, isGroupFull, isInviteExpired } from '@/lib/server/groupTrips';
+import { widestThumb } from '@/lib/server/photoCredit';
 import { tripNotices } from '@/lib/server/travelNotice';
 import { findOwnTrip } from '@/lib/server/userTrips';
 
@@ -39,6 +40,7 @@ export function buildInvitePreview(
         .filter((name): name is string => Boolean(name)),
     };
   });
+  const photo = widestThumb(destinations.find((d) => d.name === cities[0])?.photo);
   const notices = tripNotices(trip.days.map((d) => d.citySlug));
   const { startDate, endDate } = safeDates({ startDate: trip.startDate, endDate: trip.endDate });
   return {
@@ -46,6 +48,7 @@ export function buildInvitePreview(
     destinations: cities,
     ...(startDate ? { startDate } : {}),
     ...(endDate ? { endDate } : {}),
+    ...(photo ? { photo } : {}),
     dayCount: days.length,
     days,
     ...(notices.length > 0 ? { notices } : {}),

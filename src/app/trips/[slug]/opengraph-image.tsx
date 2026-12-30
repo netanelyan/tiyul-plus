@@ -1,4 +1,5 @@
 import { getPublicTrip } from '@/lib/server/publicTrips';
+import { destinations } from '@/data/destinations';
 import { sharePreview } from '@/lib/trip/sharePreview';
 import { renderTripCard, tripCardText, TRIP_CARD_SIZE, type TripCardText } from '@/lib/og/tripCard';
 
@@ -17,7 +18,7 @@ import { renderTripCard, tripCardText, TRIP_CARD_SIZE, type TripCardText } from 
 
 export const alt = 'מסלול טיול מוכן עם מפה בטיול+';
 export const size = TRIP_CARD_SIZE;
-export const contentType = 'image/png';
+export const contentType = 'image/jpeg';
 
 /**
  * Scrapers refetch often, so the render is cached for a day. A republish keeps
@@ -30,14 +31,17 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   const { slug } = await params;
 
   let text: TripCardText | null = null;
+  let photo: string | undefined;
   try {
     const found = await getPublicTrip(slug);
     if (found.state === 'live') {
       text = tripCardText(sharePreview({ name: '', days: found.record.snapshot.days }));
+      const first = found.record.snapshot.days[0]?.citySlug;
+      photo = destinations.find((d) => d.slug === first)?.photo;
     }
   } catch {
     // The brand card, never an error page.
   }
 
-  return renderTripCard('מסלול מוכן', text);
+  return renderTripCard('מסלול של מטייל', text, photo);
 }

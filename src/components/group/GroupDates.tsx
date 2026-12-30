@@ -39,10 +39,10 @@ export default function GroupDates({
   return (
     <div>
       {best && (
-        <p className="text-xs font-semibold text-night/70">
+        <p className="text-sm font-medium text-night/70">
           {best.everyone ? (
             <>
-              🎉 <b className="text-night">{formatHebrewDate(best.day, { weekday: true })}</b> מתאים לכולם
+              <b className="text-night">{formatHebrewDate(best.day, { weekday: true })}</b> מתאים לכולם
             </>
           ) : (
             <>
@@ -54,32 +54,34 @@ export default function GroupDates({
         </p>
       )}
 
-      <ul className="mt-2 space-y-1.5">
+      <ul className="mt-3 border-t border-night/15">
         {tallies.map((t) => {
           const my = mine.get(t.day);
           return (
             <li
               key={t.day}
-              className="flex flex-wrap items-center gap-2 rounded-xl bg-cream/70 px-3 py-2 ring-1 ring-night/10"
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-night/15 py-3"
             >
-              <span className="min-w-0 flex-1 text-sm font-semibold text-night">
-                {formatHebrewDate(t.day, { weekday: true })}
-              </span>
-              <span className="whitespace-nowrap text-xs font-bold text-night/70">
-                👍 {t.yes} · 👎 {t.no}
-                {t.pending > 0 && <span className="text-night/65"> · {t.pending} טרם ענו</span>}
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-night">
+                  {formatHebrewDate(t.day, { weekday: true })}
+                </span>
+                <span className="block text-sm text-night/70">
+                  יכולים: {t.yes} · לא: {t.no}
+                  {t.pending > 0 && ` · לא ענו: ${t.pending}`}
+                </span>
               </span>
               {onMark && (
-                <span className="flex gap-1.5">
+                <span className="flex gap-2">
                   <button
                     onClick={() => onMark(t.day, true)}
                     disabled={disabled}
                     aria-pressed={my === true}
                     aria-label={`מתאים לי · ${formatHebrewDate(t.day, { weekday: true })}`}
-                    className={`min-h-[40px] min-w-[52px] rounded-full px-3 text-xs font-bold ring-1 transition active:scale-95 ${
+                    className={`min-h-11 min-w-14 rounded-full px-4 text-sm font-bold ring-1 transition active:scale-95 ${
                       my === true
                         ? 'bg-lagoon-deep text-cream ring-lagoon-deep'
-                        : 'bg-shell text-night/70 ring-night/15 hover:bg-lagoon/10'
+                        : 'text-night/75 ring-night/15 hover:text-night hover:ring-night/40'
                     }`}
                   >
                     מתאים
@@ -89,10 +91,10 @@ export default function GroupDates({
                     disabled={disabled}
                     aria-pressed={my === false}
                     aria-label={`לא מתאים לי · ${formatHebrewDate(t.day, { weekday: true })}`}
-                    className={`min-h-[40px] min-w-[52px] rounded-full px-3 text-xs font-bold ring-1 transition active:scale-95 ${
+                    className={`min-h-11 min-w-14 rounded-full px-4 text-sm font-bold ring-1 transition active:scale-95 ${
                       my === false
                         ? 'bg-night text-cream ring-night'
-                        : 'bg-shell text-night/70 ring-night/15 hover:bg-night/5'
+                        : 'text-night/75 ring-night/15 hover:text-night hover:ring-night/40'
                     }`}
                   >
                     לא

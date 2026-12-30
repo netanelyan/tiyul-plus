@@ -19,6 +19,8 @@ export interface InvitePreview {
   destinations: string[];
   startDate?: string;
   endDate?: string;
+  /** The first city's catalog photo. */
+  photo?: string;
   dayCount: number;
   days: InvitePreviewDay[];
   /** Travel warnings of the trip's countries. Ours, not the organizer's. */

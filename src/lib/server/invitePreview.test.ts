@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { GET as previewRoute } from '@/app/api/group/preview/route';
 import { GET as groupGet, POST as groupPost } from '@/app/api/group/route';
 import { INVITE_TTL_DAYS, MAX_MEMBERS, isInviteCode, joinGroup, newInviteCode } from './groupTrips';
+import { destinations } from '@/data/destinations';
+import { widestThumb } from './photoCredit';
 import { resetLimitsForTest } from './limits';
 import { DISALLOWED_PATHS } from '@/lib/seo/site';
 
@@ -104,6 +106,7 @@ test('a signed-out visitor gets exactly the allowed fields', async () => {
     preview: {
       title: 'החברים בווינה',
       destinations: ['וינה'],
+      photo: widestThumb(destinations.find((d) => d.slug === 'vienna')?.photo),
       startDate: '2027-03-01',
       endDate: '2027-03-02',
       dayCount: 2,

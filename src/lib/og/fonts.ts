@@ -10,15 +10,15 @@
  * no stable path to reach them. Without a Hebrew font it does not fall back -
  * it draws nothing, so a share card for a Hebrew trip would come out blank.
  *
- * These are four Fontsource subsets totalling 48KB, not a dependency.
+ * Fontsource subsets, plus Frank Ruhl Libre 700 cut from the headline font in
+ * `app/fonts`. Under 100KB together, not a dependency.
  *
  * ## Four files rather than one, and why both scripts are needed
  *
  * Hebrew carries the trip name; Latin carries the digits, the `·` separators
- * and the `+` in the brand mark. Satori resolves a missing glyph by trying the
- * next font of the same family, so handing it both subsets under one family
- * name is how a stats line of the shape "8 days · 22 stops" renders whole.
- * With the Hebrew subset alone the numbers come out as tofu.
+ * and the `+` in the brand mark. Each script is a family of its own and the card
+ * names both (`OG_SANS`, `OG_SERIF`): under one shared name a bold line drew its
+ * digits in the regular weight.
  *
  * WOFF deliberately, not WOFF2: Satori cannot read WOFF2.
  *
@@ -63,14 +63,22 @@ export function ogFonts(): Promise<OgFont[]> {
     read(new URL('./fonts/heebo-latin-400.woff', import.meta.url)),
     read(new URL('./fonts/heebo-hebrew-700.woff', import.meta.url)),
     read(new URL('./fonts/heebo-latin-700.woff', import.meta.url)),
-  ]).then(([he400, la400, he700, la700]): OgFont[] => [
-    { name: 'Heebo', data: he400, weight: 400, style: 'normal' },
-    { name: 'Heebo', data: la400, weight: 400, style: 'normal' },
-    { name: 'Heebo', data: he700, weight: 700, style: 'normal' },
-    { name: 'Heebo', data: la700, weight: 700, style: 'normal' },
+    read(new URL('./fonts/frank-ruhl-hebrew-700.woff', import.meta.url)),
+    read(new URL('./fonts/frank-ruhl-latin-700.woff', import.meta.url)),
+  ]).then(([he400, la400, he700, la700, frankHe, frankLa]): OgFont[] => [
+    { name: 'HeeboHe', data: he400, weight: 400, style: 'normal' },
+    { name: 'HeeboLa', data: la400, weight: 400, style: 'normal' },
+    { name: 'HeeboHe', data: he700, weight: 700, style: 'normal' },
+    { name: 'HeeboLa', data: la700, weight: 700, style: 'normal' },
+    { name: 'FrankHe', data: frankHe, weight: 700, style: 'normal' },
+    { name: 'FrankLa', data: frankLa, weight: 700, style: 'normal' },
   ]);
   return cached;
 }
+
+export const OG_SANS = 'HeeboHe, HeeboLa';
+/** The site's headline face */
+export const OG_SERIF = 'FrankHe, FrankLa';
 
 /** The brand values the cards paint with, kept out of the JSX so both agree. */
 export const OG = {

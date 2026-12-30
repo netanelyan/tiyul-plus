@@ -41,16 +41,18 @@ const stripComments = (text: string) =>
  * The only places allowed to resolve a photo URL themselves. An allowlist rather
  * than a ban, so adding a fourth is a decision somebody writes down.
  *
- * Both exceptions are real rather than oversights. `PhotoLightbox`'s overlay
+ * The exceptions are real rather than oversights. `PhotoLightbox`'s overlay
  * sizes the photograph by its own aspect ratio, which `fill` cannot express, so
  * it renders a plain element and resolves the URL at the call site. `MapInner`
  * builds a Leaflet marker icon from an HTML string, so it cannot be a React
- * component at all.
+ * component at all. `tripCard` draws the link-preview picture on the server with
+ * Satori, where there is no browser and no `next/image`.
  */
 const RESOLVERS = [
   'components/CatalogImage.tsx',
   'components/PhotoLightbox.tsx',
   'components/MapInner.tsx',
+  'lib/og/tripCard.tsx',
 ];
 
 test('no component renders a catalog photo except CatalogImage', () => {

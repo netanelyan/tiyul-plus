@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import PlanHero from '@/components/trip/PlanHero';
 import { requestLogin } from '@/components/LoginGate';
 import TravelNotices from '@/components/TravelNotices';
 import { daysHe } from '@/lib/duration';
@@ -15,9 +16,9 @@ function signIn(code: string) {
 }
 
 const PRIMARY =
-  'inline-flex min-h-[48px] items-center justify-center rounded-xl bg-sunset px-6 py-3 font-bold text-cream transition hover:bg-sunset-deep';
+  'inline-flex min-h-12 items-center justify-center rounded-full bg-sunset px-7 font-bold text-cream transition hover:bg-sunset-deep';
 const SECONDARY =
-  'inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-bold text-night ring-1 ring-night/15 transition hover:bg-night/5';
+  'inline-flex min-h-12 items-center justify-center rounded-full px-6 font-bold text-night ring-1 ring-night/20 transition hover:ring-night/50';
 
 /**
  * What a friend sees before signing in: the outline of the trip they were
@@ -35,56 +36,53 @@ export function InvitePreviewView({
 }) {
   const dates = formatHebrewRange(preview.startDate, preview.endDate);
   return (
-    <div className="rise-in mx-auto max-w-2xl pb-16">
-      <header className="rounded-3xl bg-night px-6 py-8 text-center text-cream">
-        <p className="text-xs font-bold text-zest">הוזמנתם לטיול משותף</p>
-        <h1 className="display mt-2 break-words text-3xl">{preview.title}</h1>
-        {preview.destinations.length > 0 && (
-          <p className="mt-2 font-semibold text-cream/85">{preview.destinations.join(', ')}</p>
-        )}
-        <p className="mt-1 text-sm font-semibold text-cream/70">
-          {preview.dayCount > 0 && daysHe(preview.dayCount)}
-          {preview.dayCount > 0 && dates && ' · '}
-          {dates}
-        </p>
+    <div className="rise-in">
+      <PlanHero
+        photo={preview.photo}
+        above="הזמינו אתכם לתכנן טיול ביחד"
+        title={preview.title}
+        facts={[preview.dayCount > 0 && daysHe(preview.dayCount), dates, preview.destinations.join(' + ')]
+          .filter(Boolean)
+          .join(' · ')}
+      />
+
+      <div className="max-w-3xl">
         {canSignIn && (
-          <>
-            <button onClick={() => signIn(code)} className={`${PRIMARY} mt-5`}>
-              התחברות והצטרפות לטיול
-            </button>
-            <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-cream/70">
+          <div className="mt-6 sm:mt-8">
+            <p className="text-lg leading-relaxed text-night/85">
               אחרי שמצטרפים אפשר להצביע על העצירות, להגיב ולהציע מקומות. ההצטרפות בחינם.
             </p>
-          </>
+            <button onClick={() => signIn(code)} className={`${PRIMARY} mt-5`}>
+              הצטרפות לטיול
+            </button>
+            <p className="mt-3 text-sm text-night/70">מתחברים עם המייל וחוזרים ישר לכאן.</p>
+          </div>
         )}
-      </header>
 
-      <TravelNotices notices={preview.notices ?? []} className="mt-5" />
+        <TravelNotices notices={preview.notices ?? []} className="mt-6" />
 
-      <h2 className="mt-6 font-bold text-night">המסלול כרגע</h2>
-      {preview.days.length === 0 ? (
-        <p className="mt-2 text-sm text-night/70">עוד לא נוספו ימים לטיול הזה.</p>
-      ) : (
-        <ol className="mt-3 space-y-3">
-          {preview.days.map((d) => (
-            <li key={d.dayNumber} className="rounded-2xl bg-shell p-5 ring-1 ring-night/10">
-              <h3 className="text-sm font-bold text-night">
-                יום {d.dayNumber}
-                {d.cityName && ` · ${d.cityName}`}
-              </h3>
-              {d.stops.length > 0 ? (
-                <ul className="mt-2 list-disc space-y-1 ps-5 text-sm leading-relaxed text-night/75 marker:text-sunset">
-                  {d.stops.map((name, i) => (
-                    <li key={i}>{name}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-night/65">יום חופשי</p>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
+        <h2 className="display mt-12 text-3xl text-night">המסלול כרגע</h2>
+        {preview.days.length === 0 ? (
+          <p className="mt-3 text-night/70">עוד לא נוספו ימים לטיול הזה.</p>
+        ) : (
+          <ol className="mt-5 border-t border-night/15">
+            {preview.days.map((d) => (
+              <li
+                key={d.dayNumber}
+                className="border-b border-night/15 py-4 sm:grid sm:grid-cols-[11rem_1fr] sm:gap-6"
+              >
+                <h3 className="font-bold text-night">
+                  יום {d.dayNumber}
+                  {d.cityName && ` · ${d.cityName}`}
+                </h3>
+                <p className="mt-1 leading-relaxed text-night/75 sm:mt-0">
+                  {d.stops.length > 0 ? d.stops.join(' · ') : 'יום חופשי'}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
     </div>
   );
 }

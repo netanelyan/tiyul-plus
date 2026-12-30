@@ -89,6 +89,8 @@ export interface EnrichedSnapshotDay extends Omit<TripSnapshotDay, 'stops'> {
 }
 export interface EnrichedSnapshot extends Omit<TripSnapshot, 'days'> {
   days: EnrichedSnapshotDay[];
+  /** The first city's catalog photo, added when it is read and never stored */
+  photo?: string;
   /** Travel warnings of the trip's countries, added when it is read and never stored */
   notices?: string[];
 }
