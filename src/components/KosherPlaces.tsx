@@ -39,7 +39,7 @@ export default function KosherPlaces({
                   p.id === focusId ? 'rounded-lg ring-2 ring-sunset' : ''
                 }`}
               >
-                {p.photo && <PlaceThumb place={p} className="h-20 w-20 shrink-0" rounded="rounded-lg" />}
+                {p.photo && <PlaceThumb place={p} className="h-20 w-20 shrink-0" rounded="rounded-lg" sizePx={130} />}
                 <div className="min-w-0 flex-1">
                   <h3 className="font-bold text-night">{p.name}</h3>
                   <p className="text-xs font-medium text-night/65">{p.nameLocal}</p>

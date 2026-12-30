@@ -29,7 +29,8 @@ export default function Collections({ tiles }: { tiles: CollectionTile[] }) {
                 photo={t.photo}
                 overlay={null}
                 className="photo-bg relative aspect-[4/5] overflow-hidden rounded-lg"
-                sizes="(min-width: 1024px) 270px, 47vw"
+                // The width of the whole photo: in a tall box it is drawn wider than the box
+                sizes="(min-width: 1024px) 520px, 88vw"
               />
               <span className="display mt-3 block text-xl leading-tight text-night transition group-hover:text-sunset-deep sm:text-2xl">
                 {t.title}

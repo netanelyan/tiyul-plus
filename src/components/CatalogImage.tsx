@@ -1,6 +1,12 @@
 import Image from 'next/image';
 import { mirrorEnabled, photoSrc, thumbShrinkSrcSet } from '@/lib/photoMirror';
 
+/** The homepage's own copies come in two widths (see lib/server/homePhotos.ts). */
+const ownSrcSet = (src: string) =>
+  /^\/home\/photos\/.+-1280\.webp$/.test(src)
+    ? `${src.replace('-1280.webp', '-640.webp')} 640w, ${src} 1280w`
+    : undefined;
+
 /**
  * A catalog photograph, filling its (positioned) parent.
  *
@@ -74,7 +80,7 @@ export default function CatalogImage({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={resolved}
-      srcSet={thumbShrinkSrcSet(resolved)}
+      srcSet={ownSrcSet(resolved) ?? thumbShrinkSrcSet(resolved)}
       sizes={sizes}
       alt={alt}
       {...(alt === '' ? { 'aria-hidden': true } : {})}

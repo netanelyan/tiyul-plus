@@ -466,6 +466,15 @@ html.a11y-no-motion *::after {
   margin-inline: calc(50% - 50vw);
 }
 
+/* The photo credits end the page and start the footer, with no gap or seam between them. */
+.page-main:has(.photo-credits) {
+  padding-bottom: 0;
+}
+.page-main:has(.photo-credits) ~ footer {
+  margin-top: 0;
+  padding-top: 1.75rem;
+}
+
 /* Photo card helper: gradient always paints first = built-in fallback */
 .photo-bg {
   background-size: cover;

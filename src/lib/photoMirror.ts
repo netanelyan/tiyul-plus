@@ -67,7 +67,7 @@ const BASE = (process.env.NEXT_PUBLIC_PHOTO_MIRROR_BASE ?? '').replace(/\/+$/, '
  * small OR because the number is not on the list, and only the first of those
  * was ever written down.
  */
-export const STANDARD_THUMB_WIDTHS = [250, 330, 500, 960, 1280] as const;
+export const STANDARD_THUMB_WIDTHS = [250, 330, 500, 960, 1280, 1920] as const;
 
 /**
  * The width every mirrored file is stored at.
@@ -220,7 +220,7 @@ export function thumbShrinkSrcSet(url: string): string | undefined {
   const m = url.match(WIKI_THUMB_WIDTH);
   if (!m) return undefined;
   const current = Number(m[2]);
-  const narrower = [250, 330, 500].filter((w) => w < current);
+  const narrower = STANDARD_THUMB_WIDTHS.filter((w) => w < current);
   if (narrower.length === 0) return undefined;
   return [...narrower.map((w) => `${m[1]}${w}px-${m[3]} ${w}w`), `${url} ${current}w`].join(', ');
 }

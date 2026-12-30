@@ -16,6 +16,7 @@ import {
   samplePreview,
   sharedTripPhoto,
 } from '@/lib/server/homeSections';
+import { homePhoto } from '@/lib/server/homePhotos';
 import { creditsFor } from '@/lib/server/photoCredit';
 import JsonLd from '@/components/seo/JsonLd';
 import { organizationLd, webSiteLd } from '@/lib/seo/jsonLd';
@@ -58,17 +59,24 @@ export default function Home() {
       */}
       <JsonLd data={[organizationLd(), webSiteLd()]} />
 
-      <HomeHero preview={preview} />
+      <HomeHero
+        preview={
+          preview && {
+            ...preview,
+            photo: { ...preview.photo, url: homePhoto(preview.photo.url) ?? preview.photo.url },
+          }
+        }
+      />
 
-      <Flagships cards={flagships} />
+      <Flagships cards={flagships.map((f) => ({ ...f, photo: homePhoto(f.photo) }))} />
 
       <PopularCountries tiles={countryTiles} />
 
-      <SharedTripFeature photo={featurePhoto} />
+      <SharedTripFeature photo={homePhoto(featurePhoto)} />
 
       <CtaBand />
 
-      <Collections tiles={hubs} />
+      <Collections tiles={hubs.map((h) => ({ ...h, photo: homePhoto(h.photo) }))} />
 
       <QuickServices />
 

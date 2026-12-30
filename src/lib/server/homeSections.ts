@@ -178,6 +178,15 @@ export function sharedTripPhoto(): string | undefined {
   return destinations.find((d) => d.slug === 'rome')?.places.find((p) => p.id === 'rom-campo')?.photo;
 }
 
+/** Every catalog photo the homepage draws, except the hero, which has crops of its own. */
+export function homePagePhotos(): string[] {
+  return [
+    samplePreview()?.photo.url,
+    sharedTripPhoto(),
+    ...[...flagshipCards(), ...homeCollections()].map((c) => c.photo),
+  ].filter((p): p is string => Boolean(p));
+}
+
 /**
  * The sample trip the hero shows as a preview, and the stop whose photo leads it.
  *

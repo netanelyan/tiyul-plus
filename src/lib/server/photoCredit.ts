@@ -50,6 +50,21 @@ export function fileNameFromUrl(url: string | undefined): string | null {
   }
 }
 
+/**
+ * The widest thumbnail of a catalog photo that Commons serves, up to `ceiling`. For photos
+ * drawn large: the catalog stores most of them at 500px. The browser still picks from the
+ * narrower widths by `sizes`. PNGs and the HEAVY_FILES stop at 960, where they already
+ * weigh as much as a JPEG does at 1920.
+ */
+export function widestThumb(url: string, ceiling?: number): string;
+export function widestThumb(url: string | undefined, ceiling?: number): string | undefined;
+export function widestThumb(url: string | undefined, ceiling = 1920): string | undefined {
+  const file = fileNameFromUrl(url);
+  if (!url || !file) return url;
+  const heavy = /\.png$/i.test(file) || HEAVY_FILES.has(file);
+  return widenedThumb(url, BY_FILE[file]?.width, heavy ? 960 : ceiling).url;
+}
+
 export interface PhotoCredit {
   /** The filename, used as the React key and as the last-resort label. */
   file: string;

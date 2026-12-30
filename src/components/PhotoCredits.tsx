@@ -15,6 +15,12 @@ import type { PhotoCredit } from '@/lib/server/photoCredit';
  * JavaScript, so it is a plain `<details>` element: closed by default, in the
  * HTML the server sends, opened without a single line of script.
  *
+ * ## Where it sits
+ *
+ * In the footer, as its first line (the owner's request, 2026-12-30). Each page knows its own
+ * photos and the footer is in the layout, so this stays the last thing in the page and
+ * `.photo-credits` in globals.css joins it to the footer without a script.
+ *
  * ## What each row says, and why
  *
  * The licence requires the author and the licence name, and expects a link to
@@ -27,11 +33,11 @@ export default function PhotoCredits({ credits }: { credits: PhotoCredit[] }) {
   if (credits.length === 0) return null;
 
   return (
-    <details className="mt-10 rounded-2xl bg-night/[0.03] p-4 print:hidden">
-      <summary className="cursor-pointer text-sm font-bold text-night/70">
+    <details className="photo-credits full-bleed mt-16 bg-night pt-6 text-cream/70 print:hidden">
+      <summary className="mx-auto max-w-6xl cursor-pointer px-5 text-xs font-semibold hover:text-cream">
         קרדיטים לתמונות ({credits.length})
       </summary>
-      <p className="mt-2 text-xs leading-relaxed text-night/70">
+      <p className="mx-auto mt-2 max-w-6xl px-5 text-xs leading-relaxed">
         התמונות בעמוד הזה מגיעות מוויקישיתוף (Wikimedia Commons), ומוצגות בהתאם לרישיון של כל
         תמונה. לחיצה על שם הקובץ פותחת את עמוד המקור עם פרטי הרישיון המלאים.
       </p>
@@ -50,15 +56,15 @@ export default function PhotoCredits({ credits }: { credits: PhotoCredit[] }) {
         destination pages already in the sitemap. `break-all` rather than `break-words`
         because the latter will not break a single token that has no spaces in it.
       */}
-      <ul className="mt-3 space-y-1.5">
+      <ul className="mx-auto mt-3 max-w-6xl space-y-1.5 px-5">
         {credits.map((c) => (
-          <li key={c.file} className="text-xs leading-relaxed text-night/70">
+          <li key={c.file} className="text-xs leading-relaxed">
             <a
               href={c.descriptionUrl ?? '#'}
               target="_blank"
               rel="noopener noreferrer"
               dir="ltr"
-              className="break-all font-semibold text-night/75 underline-offset-2 hover:text-sunset-deep hover:underline"
+              className="break-all font-semibold text-cream/80 underline-offset-2 hover:text-cream hover:underline"
             >
               {c.file}
             </a>
@@ -66,7 +72,7 @@ export default function PhotoCredits({ credits }: { credits: PhotoCredit[] }) {
             {c.artist ? (
               <span dir="auto">{c.artist}</span>
             ) : (
-              <span className="text-night/65">היוצר לא מצוין בוויקישיתוף</span>
+              <span className="text-cream/65">היוצר לא מצוין בוויקישיתוף</span>
             )}
             {c.license && (
               <>
@@ -77,7 +83,7 @@ export default function PhotoCredits({ credits }: { credits: PhotoCredit[] }) {
                     target="_blank"
                     rel="noopener noreferrer license"
                     dir="ltr"
-                    className="underline-offset-2 hover:text-sunset-deep hover:underline"
+                    className="underline-offset-2 hover:text-cream hover:underline"
                   >
                     {c.license}
                   </a>

@@ -19,15 +19,16 @@ import {
   collectionTiles,
   flagshipCards,
   homeCollections,
+  homePagePhotos,
   popularCountries,
   samplePreview,
-  sharedTripPhoto,
 } from './homeSections';
 import { HUBS, hubMembers } from '@/lib/seo/hubs';
 import { promotedMembers } from '@/lib/seo/hubData';
 import { SAMPLE_TRIPS, buildSampleTrip } from '@/lib/trip/sampleTrips';
 import { getProvider } from '@/lib/providers';
 import { creditFor } from './photoCredit';
+import { homePhoto } from './homePhotos';
 import type { Destination } from '@/lib/types';
 
 test('every flagship slug exists in the catalog, so no tile silently drops out', () => {
@@ -97,16 +98,20 @@ test('each trip type on the homepage shows a photo of a destination it really co
 });
 
 test('no photo appears twice on the homepage, and each one is credited', () => {
-  const photos = [
-    HERO_PHOTO,
-    samplePreview()?.photo.url,
-    sharedTripPhoto(),
-    ...[...flagshipCards(), ...homeCollections()].map((c) => c.photo),
-  ];
-  assert.ok(photos.every(Boolean));
+  const photos = [HERO_PHOTO, ...homePagePhotos()];
+  assert.equal(photos.length, 1 + 2 + FLAGSHIP_SLUGS.length + HOME_COLLECTIONS.length);
   assert.equal(new Set(photos).size, photos.length);
   for (const p of photos) {
-    if (p!.includes('wikimedia')) assert.ok(creditFor(p), `no credit for ${p}`);
+    assert.ok(creditFor(p), `no credit for ${p}`);
+  }
+});
+
+test('the homepage has its own sharp copy of every photo it draws', () => {
+  for (const p of homePagePhotos()) {
+    const own = homePhoto(p)!;
+    for (const f of [own, own.replace('-1280', '-640')]) {
+      assert.ok(existsSync(`public${f}`), `${f} is missing - run npm run home:photos`);
+    }
   }
 });
 

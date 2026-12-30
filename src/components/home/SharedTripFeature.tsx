@@ -32,7 +32,7 @@ export default function SharedTripFeature({ photo }: { photo?: string }) {
             photo={photo}
             overlay={null}
             className="photo-bg absolute inset-0"
-            sizes="(min-width: 1024px) 50vw, 94vw"
+            sizes="(min-width: 1024px) 740px, 125vw"
           />
           <div className="absolute inset-x-5 bottom-5 rounded-2xl bg-cream p-4 shadow-[var(--shadow-pop)] sm:inset-x-8 sm:bottom-8">
             <div className="flex items-center justify-between">

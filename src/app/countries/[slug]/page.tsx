@@ -16,7 +16,7 @@ import CardPhoto, { HERO_OVERLAY } from '@/components/CardPhoto';
 import { countries } from '@/data/countries';
 import { destinations } from '@/data/destinations';
 import PhotoCredits from '@/components/PhotoCredits';
-import { creditsFor, shareImage } from '@/lib/server/photoCredit';
+import { creditsFor, shareImage, widestThumb } from '@/lib/server/photoCredit';
 
 
 export function generateStaticParams() {
@@ -122,7 +122,7 @@ export default async function CountryPage({
       */}
       <div className="photo-bg relative overflow-hidden rounded-2xl px-6 py-10 sm:px-10">
         <CardPhoto
-          photo={country.photo}
+          photo={widestThumb(country.photo)}
           priority
           className="absolute inset-0"
           sizes="(min-width: 1152px) 1120px, 100vw"
@@ -194,7 +194,7 @@ export default async function CountryPage({
               className="card-pop group overflow-hidden rounded-2xl bg-shell ring-1 ring-night/10"
             >
               <CardPhoto
-                photo={d.photo}
+                photo={widestThumb(d.photo, 1280)}
                 className="photo-bg relative h-44"
                 sizes="(min-width: 1024px) 32vw, (min-width: 640px) 48vw, 94vw"
                 overlay="linear-gradient(180deg, rgba(15,14,26,0) 40%, rgba(15,14,26,0.7) 100%)"

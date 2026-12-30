@@ -134,6 +134,7 @@ export default async function ItineraryPage({
   const listed = shown.flatMap((d) => d.options?.flatMap((o) => o.places) ?? d.places);
 
   return (
+    <>
     <main className="mx-auto w-full max-w-4xl px-4 py-8" dir="rtl">
       <JsonLd
         data={breadcrumbLd([
@@ -307,8 +308,9 @@ export default async function ItineraryPage({
       />
 
       {/* Attribution is a licence requirement, not a nicety - most catalog photos are CC BY / CC BY-SA. */}
-      <PhotoCredits credits={creditsFor([dest.photo, ...listed.map((p) => p.photo)])} />
     </main>
+      <PhotoCredits credits={creditsFor([dest.photo, ...listed.map((p) => p.photo)])} />
+    </>
   );
 }
 

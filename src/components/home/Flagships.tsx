@@ -65,7 +65,11 @@ export default function Flagships({ cards }: { cards: FlagshipCard[] }) {
                 overlay={null}
                 className="photo-bg absolute inset-0 transition-transform duration-500 group-hover:scale-105"
                 sizes={
-                  large || wide ? '(min-width: 1024px) 560px, 94vw' : '(min-width: 1024px) 275px, 47vw'
+                  large
+                    ? '(min-width: 1024px) 740px, 140vw'
+                    : wide
+                      ? '(min-width: 1024px) 560px, 94vw'
+                      : '(min-width: 1024px) 360px, 72vw'
                 }
               />
             ) : (

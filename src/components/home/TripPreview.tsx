@@ -39,7 +39,7 @@ export default function TripPreview({
           <CatalogImage
             src={preview.photo.url}
             alt={preview.photo.alt}
-            sizes="(min-width: 1024px) 290px, 47vw"
+            sizes="(min-width: 1024px) 560px, 70vw"
           />
         </div>
         {/* The map is on the right on a phone. On a short one the first screen ends inside

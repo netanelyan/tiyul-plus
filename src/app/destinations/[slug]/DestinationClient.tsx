@@ -35,6 +35,8 @@ export default function DestinationClient({
   country,
   heading,
   hasGuide,
+  heroPhoto,
+  largePhotos,
 }: {
   dest: Destination;
   country: Country;
@@ -46,6 +48,9 @@ export default function DestinationClient({
   heading: string;
   /** The guide below carries the practical facts, so they are not printed twice. */
   hasGuide: boolean;
+  /** Wider versions of the photos drawn large, by place id. Only the server knows how wide each may go. */
+  heroPhoto?: string;
+  largePhotos: Record<string, string>;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -146,7 +151,7 @@ export default function DestinationClient({
       */}
       <div className="photo-bg relative -mx-4 -mt-8 flex h-72 items-end overflow-hidden sm:mx-0 sm:mt-0 sm:h-[26rem] sm:rounded-2xl">
         <CardPhoto
-          photo={dest.photo}
+          photo={heroPhoto}
           priority
           className="absolute inset-0"
           sizes="(min-width: 1152px) 1120px, 100vw"
@@ -212,11 +217,11 @@ export default function DestinationClient({
                 className="outline-none lg:flex lg:flex-col"
               >
                 <CardPhoto
-                  photo={p.photo}
+                  photo={largePhotos[p.id]}
                   overlay={null}
                   // On a desktop it grows to the height of the four beside it
                   className="photo-bg relative aspect-[4/3] overflow-hidden rounded-lg lg:aspect-auto lg:min-h-[26rem] lg:flex-1"
-                  sizes="(min-width: 1024px) 550px, 94vw"
+                  sizes="(min-width: 1024px) 1300px, 100vw"
                 />
                 <h3 className="display mt-3 text-2xl text-night sm:text-3xl">{p.name}</h3>
                 <p className="mt-1.5 leading-relaxed text-night/75">{p.description}</p>
@@ -232,7 +237,7 @@ export default function DestinationClient({
                   className="outline-none"
                 >
                   <CardPhoto
-                    photo={p.photo}
+                    photo={largePhotos[p.id]}
                     overlay={null}
                     className="photo-bg relative h-44 overflow-hidden rounded-lg sm:h-40"
                     sizes="(min-width: 1024px) 265px, (min-width: 640px) 46vw, 94vw"
@@ -337,7 +342,7 @@ export default function DestinationClient({
                 }`}
               >
                 <div className="flex gap-3">
-                  <PlaceThumb place={place} className="h-24 w-24 shrink-0" rounded="rounded-lg" />
+                  <PlaceThumb place={place} className="h-24 w-24 shrink-0" rounded="rounded-lg" sizePx={150} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <div>

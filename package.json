@@ -10,6 +10,7 @@
     "indexnow": "node scripts/indexnow.mjs",
     "lint": "eslint",
     "test": "node --experimental-strip-types --import ./scripts/alias-loader.mjs --test \"src/**/*.test.ts\"",
+    "home:photos": "node --experimental-strip-types --import ./scripts/alias-loader.mjs scripts/home-photos.mjs",
     "seo:dates": "node --experimental-strip-types --import ./scripts/alias-loader.mjs scripts/content-dates.mjs",
     "mirror:photos": "node --experimental-strip-types --import ./scripts/alias-loader.mjs scripts/mirror-photos.mjs",
     "backup": "node --experimental-strip-types --import ./scripts/alias-loader.mjs scripts/backup-supabase.mjs",

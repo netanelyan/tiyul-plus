@@ -15,7 +15,8 @@ import DestinationClient from './DestinationClient';
 import PhotoCredits from '@/components/PhotoCredits';
 import PublicTripsForCity from '@/components/PublicTripsForCity';
 import { hePrefix } from '@/lib/hebrew';
-import { creditsFor, shareImage } from '@/lib/server/photoCredit';
+import { cityHighlights } from '@/lib/cityHighlights';
+import { creditsFor, shareImage, widestThumb } from '@/lib/server/photoCredit';
 
 export function generateStaticParams() {
   return destinations.map((d) => ({ slug: d.slug }));
@@ -126,6 +127,10 @@ export default async function DestinationPage({
         country={country}
         heading={destinationSnippet(dest, country).h1}
         hasGuide={promoted}
+        heroPhoto={widestThumb(dest.photo)}
+        largePhotos={Object.fromEntries(
+          cityHighlights(dest.places).map((p) => [p.id, widestThumb(p.photo!)]),
+        )}
       />
       {/* On every destination that has a live itinerary page, not only the promoted ones. */}
       <ItineraryLinks
