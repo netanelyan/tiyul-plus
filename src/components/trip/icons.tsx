@@ -1,5 +1,5 @@
 /** Line icons for the trip screen: one weight, inheriting the text colour. No dependency. */
-const icon = (paths: React.ReactNode) =>
+export const icon = (paths: React.ReactNode) =>
   function Icon({ className = 'h-4 w-4' }: { className?: string }) {
     return (
       <svg

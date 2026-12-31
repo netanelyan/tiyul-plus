@@ -155,6 +155,34 @@
   --chat-bar-clearance: calc(var(--chat-bar-h) + var(--chat-bar-inset) + var(--chat-bar-bottom));
 }
 
+/*
+  The admin's bottom menu on a phone: the end of the page and the accessibility button
+  both stay above it. The marketing footer has nothing to say there.
+*/
+.admin-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+body:has(.admin-shell) footer {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  body:has(.admin-shell) {
+    --a11y-lift: 4rem;
+  }
+
+  body:has(.admin-shell) .page-main {
+    padding-bottom: calc(9rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .admin-nav {
+    padding-bottom: 0;
+  }
+}
+
 /* A line that scrolls sideways and shows it by what is cut at its edge, not by a bar */
 .no-scrollbar {
   scrollbar-width: none;
