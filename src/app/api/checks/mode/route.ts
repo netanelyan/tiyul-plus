@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
-import { paypalMode } from '@/lib/server/paypal';
+import { paypalMode, paypalPublicId } from '@/lib/server/paypal';
 
 /**
- * GET → `{ mode }` only. **No secret** - which is exactly what this side
+ * GET → `{ mode, clientId }` only. The client id is public: PayPal's buttons
+ * carry it in the browser (lib/billing/paypalSdk.ts). **No secret** - which is exactly what this side
  * needs: to show the "test mode" warning bar before anyone tries to pay,
  * like `ActivitiesPanel` does for Viator. Requires no sign-in - this is not
  * private information.
@@ -15,7 +16,7 @@ export async function GET() {
   // orange bar updates within minutes - and this is a screen that reloads
   // between purchases anyway.
   return NextResponse.json(
-    { mode: paypalMode() },
+    { mode: paypalMode(), clientId: paypalPublicId() },
     { headers: { 'Cache-Control': 'public, max-age=300, s-maxage=300' } },
   );
 }

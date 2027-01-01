@@ -124,6 +124,9 @@ const CSP = [
     'https://*.analytics.google.com',
     'https://www.googletagmanager.com',
     'https://accounts.google.com/gsi/',
+    // PayPal's own pay buttons (src/lib/billing/paypalSdk.ts)
+    'https://www.paypal.com',
+    'https://api-m.paypal.com',
   ].join(' '),
   "frame-src 'self' https://www.paypal.com https://accounts.google.com/gsi/",
   // The machine-readable twin of x-frame-options, and the one modern browsers

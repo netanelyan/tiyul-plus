@@ -126,5 +126,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ url: null, error: 'db-unavailable' }, { status: 503 });
   }
 
-  return NextResponse.json({ url: created.approveUrl, purchaseId: purchase.id, mode });
+  return NextResponse.json({ url: created.approveUrl, orderId: created.orderId, purchaseId: purchase.id, mode });
 }

@@ -42,6 +42,9 @@ export function paypalMode(): PaypalMode {
 
 export const paypalConfigured = () => paypalMode() !== 'off';
 
+/** The id PayPal's buttons need in the browser. Public by design; the secret never leaves this file. */
+export const paypalPublicId = (): string | null => credentials(paypalMode())?.clientId ?? null;
+
 function credentials(mode: PaypalMode): { clientId: string; secret: string; webhookId: string } | null {
   if (mode === 'production') {
     const clientId = process.env.PAYPAL_CLIENT_ID;

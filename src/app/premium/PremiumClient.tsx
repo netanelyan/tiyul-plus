@@ -250,7 +250,7 @@ export default function PremiumClient() {
             לפתוח טיול ולקנות כרטיס
           </Link>
           <p className="mt-2 text-center text-xs text-cream/75">
-            תשלום אחד דרך PayPal. הכרטיס נגמר מעצמו
+            תשלום אחד, בכרטיס אשראי או ב-PayPal. הכרטיס נגמר מעצמו
           </p>
         </Option>
 

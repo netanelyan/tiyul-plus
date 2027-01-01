@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { authHeader } from '@/lib/auth/client';
 import { captureApproved } from '@/lib/billing/capture';
+import PayButtons, { type StartedOrder } from '@/components/PayButtons';
 import { track as gaTrack } from '@/lib/analytics';
 import PanelSection from '@/components/PanelSection';
 import ThinkingIndicator from '@/components/ThinkingIndicator';
@@ -130,6 +131,42 @@ export default function PreDepartureCheck({
 
   useEffect(() => stopPolling, []);
 
+  /** Approved at PayPal, in its window or on its page: capture, then wait for the webhook. */
+  const settle = async (purchaseId: string) => {
+    setError(null);
+    setPhase({ kind: 'processing', note: 'משלימים את התשלום מול PayPal…' });
+    const outcome = await captureApproved(purchaseId);
+    if (outcome === 'included') {
+      // The plan includes it by now. The offer below shows it with no payment.
+      setError('הבדיקה כלולה בתוכנית שלכם, ולכן לא חויבתם. אפשר לפתוח אותה מכאן.');
+      await auth.reloadProfile();
+      setPhase({ kind: 'offer' });
+      return;
+    }
+    if (outcome === 'already-purchased') {
+      setPhase({ kind: 'processing', note: 'הבדיקה כבר נקנתה לטיול הזה, ולכן לא חויבתם שוב. טוענים…' });
+      pollStatus();
+      return;
+    }
+    const stop = {
+      declined: 'PayPal לא אישר את התשלום. אפשר לרענן את הדף ולנסות שוב.',
+      retry: 'התשלום לא בוצע ולא חויבתם. אפשר לרענן את הדף ולנסות שוב.',
+      'in-progress': 'ניסיון תשלום אחר עוד פתוח, כנראה בלשונית אחרת. על הניסיון הזה לא חויבתם. רעננו את הדף בעוד כמה דקות כדי לראות אם השני הושלם.',
+      pending: 'PayPal עוד בודק את התשלום. כשהוא יאושר הבדיקה תיפתח כאן ותישלח קבלה במייל. אין צורך לשלם שוב.',
+    }[outcome as string];
+    if (stop) {
+      setPhase({ kind: 'notice', message: stop });
+      return;
+    }
+    if (outcome === 'unclear') {
+      setPhase({ kind: 'processing', note: 'מחכים לתשובה מ-PayPal אם התשלום עבר…' });
+      pollStatus('לא קיבלנו מ-PayPal תשובה ברורה אם התשלום עבר. רעננו את הדף בעוד כמה דקות. אם הבדיקה לא נפתחה, בדקו ב-PayPal אם חויבתם לפני שמשלמים שוב.');
+      return;
+    }
+    setPhase({ kind: 'processing', note: 'התשלום נשלח לאימות. זה יכול לקחת כמה שניות…' });
+    pollStatus();
+  };
+
   useEffect(() => {
     if (!auth.ready) return;
     stopPolling();
@@ -152,37 +189,7 @@ export default function PreDepartureCheck({
           window.history.replaceState(null, '', window.location.pathname + (clean ? `?${clean}` : ''));
         }
         if (checkReturn && purchaseId && auth.user) {
-          setPhase({ kind: 'processing', note: 'משלימים את התשלום מול PayPal…' });
-          const outcome = await captureApproved(purchaseId);
-          if (outcome === 'included') {
-            // The plan includes it by now. The offer below shows it with no payment.
-            setError('הבדיקה כלולה בתוכנית שלכם, ולכן לא חויבתם. אפשר לפתוח אותה מכאן.');
-            await auth.reloadProfile();
-            evaluateOffer();
-            return;
-          }
-          if (outcome === 'already-purchased') {
-            setPhase({ kind: 'processing', note: 'הבדיקה כבר נקנתה לטיול הזה, ולכן לא חויבתם שוב. טוענים…' });
-            pollStatus();
-            return;
-          }
-          const stop = {
-            declined: 'PayPal לא אישר את התשלום. אפשר לרענן את הדף ולנסות שוב.',
-            retry: 'התשלום לא בוצע ולא חויבתם. אפשר לרענן את הדף ולנסות שוב.',
-            'in-progress': 'ניסיון תשלום אחר עוד פתוח, כנראה בלשונית אחרת. על הניסיון הזה לא חויבתם. רעננו את הדף בעוד כמה דקות כדי לראות אם השני הושלם.',
-            pending: 'PayPal עוד בודק את התשלום. כשהוא יאושר הבדיקה תיפתח כאן ותישלח קבלה במייל. אין צורך לשלם שוב.',
-          }[outcome as string];
-          if (stop) {
-            setPhase({ kind: 'notice', message: stop });
-            return;
-          }
-          if (outcome === 'unclear') {
-            setPhase({ kind: 'processing', note: 'מחכים לתשובה מ-PayPal אם התשלום עבר…' });
-            pollStatus('לא קיבלנו מ-PayPal תשובה ברורה אם התשלום עבר. רעננו את הדף בעוד כמה דקות. אם הבדיקה לא נפתחה, בדקו ב-PayPal אם חויבתם לפני שמשלמים שוב.');
-            return;
-          }
-          setPhase({ kind: 'processing', note: 'התשלום נשלח לאימות. זה יכול לקחת כמה שניות…' });
-          pollStatus();
+          await settle(purchaseId);
           return;
         }
         if (checkCancel) {
@@ -247,7 +254,8 @@ export default function PreDepartureCheck({
   // Ordinal: every paid plan gets the paid tools, not only the one named 'premium'
   const isPremium = planAtLeast(auth.profile?.plan ?? 'free', 'premium');
 
-  const buy = async () => {
+  /** An order from our server, or null after saying why not (or after opening an included report). */
+  const createOrder = async (): Promise<(StartedOrder & { url: string }) | null> => {
     setBusy(true);
     setError(null);
     gaTrack('checkout_started', { product: 'predeparture-check' });
@@ -259,11 +267,10 @@ export default function PreDepartureCheck({
         body: JSON.stringify({ tripId: trip.id }),
       });
       const data = (await res.json().catch(() => null)) as
-        | { url: string | null; error?: string; mode?: string; included?: boolean }
+        | { url: string | null; orderId?: string; purchaseId?: string; error?: string; mode?: string; included?: boolean }
         | null;
-      if (data?.url) {
-        window.location.href = data.url;
-        return;
+      if (data?.url && data.orderId && data.purchaseId) {
+        return { url: data.url, orderId: data.orderId, purchaseId: data.purchaseId };
       }
       /*
         Premium: no PayPal and no redirect - the report was already written on the
@@ -286,7 +293,7 @@ export default function PreDepartureCheck({
           // Should not happen (the write is synchronous), but if it does, the ordinary poll catches it
           pollStatus();
         }
-        return;
+        return null;
       }
       if (data?.error === 'not-configured') setError('התשלום עדיין לא מוגדר באתר. ממש בקרוב.');
       else if (data?.error === 'already-purchased') setError('הבדיקה כבר נרכשה לטיול הזה.');
@@ -299,7 +306,25 @@ export default function PreDepartureCheck({
     } finally {
       setBusy(false);
     }
+    return null;
   };
+
+  /** The plain way: PayPal's own page, or the report at once when the plan includes it. */
+  const buy = async () => {
+    const order = await createOrder();
+    if (order) window.location.assign(order.url);
+  };
+
+  const buyButton = (
+    <button
+      onClick={() => void buy()}
+      disabled={busy || offline}
+      title={offline ? OFFLINE_HINT : undefined}
+      className="rounded-xl bg-sunset px-5 py-2.5 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {busy ? 'רגע…' : isPremium ? 'בדיקה לפני הנסיעה · כלול בתוכנית שלכם' : `בדיקה לפני הנסיעה · ${priceLabel()}`}
+    </button>
+  );
 
   if (phase.kind === 'hidden' || phase.kind === 'loading') return null;
 
@@ -377,19 +402,27 @@ export default function PreDepartureCheck({
                 הכשרות נקראות שוב עם הפרטים העדכניים, סגירות ואירועים מותאמים לתאריכים המדויקים
                 שלכם, וסדר הימים נבדק שהוא הגיוני. בסוף מקבלים מסמך אחד נקי לשמור.
               </p>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <button
-                  onClick={() => void buy()}
-                  disabled={busy || offline}
-                  title={offline ? OFFLINE_HINT : undefined}
-                  className="rounded-xl bg-sunset px-5 py-2.5 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {busy ? 'רגע…' : isPremium ? 'בדיקה לפני הנסיעה · כלול בתוכנית שלכם' : `בדיקה לפני הנסיעה · ${priceLabel()}`}
-                </button>
-                <span className="text-xs font-medium text-night/65">
-                  {isPremium ? 'בלי תשלום נוסף' : 'תשלום חד-פעמי, לטיול הזה בלבד'}
-                </span>
-              </div>
+              {isPremium || offline ? (
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  {buyButton}
+                  <span className="text-xs font-medium text-night/65">
+                    {isPremium ? 'בלי תשלום נוסף' : 'תשלום חד-פעמי, לטיול הזה בלבד'}
+                  </span>
+                </div>
+              ) : (
+                <div className="mt-4 max-w-sm">
+                  <p className="mb-2.5 text-sm font-bold text-night">
+                    {priceLabel()} · <span className="font-medium text-night/70">תשלום חד-פעמי, לטיול הזה בלבד</span>
+                  </p>
+                  <PayButtons
+                    createOrder={createOrder}
+                    onApproved={(id) => void settle(id)}
+                    onCancel={() => setError('התשלום בוטל ולא חויבתם. אפשר לנסות שוב בכל רגע.')}
+                    onFailed={() => setError('החלון של PayPal נסגר לפני שהתשלום הושלם ולא חויבתם. אפשר לנסות שוב.')}
+                    fallback={buyButton}
+                  />
+                </div>
+              )}
             </>
           )}
 

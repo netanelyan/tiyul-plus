@@ -35,7 +35,7 @@ const PHOTOS = `tiyul-photos-${VERSION}`; // photos already seen
 const DATA = `tiyul-data-${VERSION}`; // /api/cities only
 
 /*
- * connect-src fingerprint: 1314b5227076
+ * connect-src fingerprint: 6931f04acab9
  *
  * An installed worker keeps the Content-Security-Policy it was installed with,
  * and the browser replaces it only when the bytes of this file change. A policy

@@ -1103,3 +1103,20 @@ html.a11y-no-motion *::after {
   font-size: 11px;
   font-weight: 700;
 }
+
+/* PayPal's own buttons (components/PayButtons.tsx), at our width, height and corners */
+.pay-buttons paypal-button,
+.pay-buttons paypal-basic-card-container,
+.pay-buttons paypal-basic-card-button {
+  display: block;
+  width: 100%;
+  --paypal-button-border-radius: 0.75rem;
+}
+.pay-buttons paypal-button,
+.pay-buttons paypal-basic-card-button {
+  height: 3rem;
+}
+/* The card form opens inside the page: the floating bar would cover its fields */
+body:has(.pay-buttons[data-form]) .chat-bar-bottom {
+  display: none;
+}

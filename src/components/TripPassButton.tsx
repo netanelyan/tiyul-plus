@@ -6,6 +6,7 @@ import { requestLogin, takePendingLogin } from '@/components/LoginGate';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { authHeader } from '@/lib/auth/client';
 import { captureApproved } from '@/lib/billing/capture';
+import PayButtons, { type StartedOrder } from '@/components/PayButtons';
 import { track as gaTrack } from '@/lib/analytics';
 import { planAtLeast } from '@/lib/plans';
 import { OFFER_WINDOW_DAYS } from '@/lib/predeparture';
@@ -121,7 +122,8 @@ export default function TripPassButton({
     el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
   }, [notice]);
 
-  const buy = useCallback(async () => {
+  /** An order from our server, or null after saying why not. */
+  const createOrder = useCallback(async (): Promise<(StartedOrder & { url: string }) | null> => {
     setBusy(true);
     setNotice(null);
     setNeedsLogin(false);
@@ -134,10 +136,9 @@ export default function TripPassButton({
         headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
         body: JSON.stringify({ tripId }),
       });
-      const data = (await res.json()) as { url: string | null; error?: string };
-      if (data.url) {
-        window.location.assign(data.url);
-        return;
+      const data = (await res.json()) as { url: string | null; orderId?: string; purchaseId?: string; error?: string };
+      if (data.url && data.orderId && data.purchaseId) {
+        return { url: data.url, orderId: data.orderId, purchaseId: data.purchaseId };
       }
       if (data.error === 'auth-required') {
         setNotice('הכרטיס נשמר בחשבון, אז קודם מתחברים. זה לוקח חצי דקה, בלי סיסמה.');
@@ -162,7 +163,14 @@ export default function TripPassButton({
     } finally {
       setBusy(false);
     }
+    return null;
   }, [tripId]);
+
+  /** The plain way: PayPal's own page. Used when its buttons cannot be shown. */
+  const buy = useCallback(async () => {
+    const order = await createOrder();
+    if (order) window.location.assign(order.url);
+  }, [createOrder]);
 
   /* Resume after a login round trip. Same shape as useCheckout's, and a ref for
      the same reason: StrictMode runs the effect twice and takePendingLogin is a
@@ -175,12 +183,69 @@ export default function TripPassButton({
     onResumeRef.current?.();
     const t = setTimeout(() => {
       resumeRef.current = false;
-      void buy();
+      setNeedsLogin(false);
+      setNotice('התחברתם. עכשיו בוחרים איך לשלם.');
     }, 0);
     return () => clearTimeout(t);
-  }, [auth.user, buy]);
+  }, [auth.user]);
 
-  /* Back from PayPal: capture, then wait for the webhook to write the plan. */
+  /** Approved at PayPal, in its window or on its page: capture, then wait for the webhook to write the plan. */
+  async function finish(purchaseId: string) {
+    setNotice(null);
+    setVerifying(true);
+    const outcome = await captureApproved(purchaseId);
+    // Nothing to wait for: this order was not charged, or PayPal is still deciding.
+    const stop = {
+      'already-purchased': 'כבר קניתם כרטיס, ולכן לא חויבתם שוב.',
+      included: 'כבר יש לכם תוכנית שכוללת את זה, ולכן לא חויבתם.',
+      'in-progress': 'ניסיון תשלום אחר על כרטיס עוד פתוח, כנראה בלשונית אחרת. על הניסיון הזה לא חויבתם. רעננו את הדף בעוד כמה דקות כדי לראות אם השני הושלם.',
+      declined: 'PayPal לא אישר את התשלום. אפשר לנסות שוב.',
+      retry: 'התשלום לא בוצע ולא חויבתם. אפשר לנסות שוב.',
+      pending: 'PayPal עוד בודק את התשלום. כשהוא יאושר הכרטיס ייפתח ותישלח קבלה במייל. אין צורך לשלם שוב.',
+    }[outcome as string];
+    if (stop) {
+      setVerifying(false);
+      setNotice(stop);
+      await auth.reloadProfile();
+      return;
+    }
+    /*
+      Poll the profile, because the webhook is what grants and it is asynchronous.
+      Bounded at ~20s: a promise that resolves eventually is not a UI, and an
+      honest "it is on its way, refresh in a moment" beats a spinner that never
+      stops. The purchase is recorded either way - nothing is lost by giving up
+      on the polling.
+    */
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      await auth.reloadProfile();
+      /*
+        Read through the ref, NOT through `auth.profile`.
+
+        `auth` is the context value captured when this effect was created, so
+        `auth.profile` here is frozen at that render forever. `reloadProfile()`
+        updates React state, which produces a NEW context object on the next
+        render - one this closure will never see. Reading `auth.profile` would
+        therefore compare against the pre-purchase plan on every iteration and
+        the poll could only ever time out, on a payment that had in fact
+        succeeded. The ref is written by a sync effect, so each 2s tick sees the
+        value the re-render just produced.
+      */
+      if (planAtLeast(planRef.current, 'premium')) {
+        gaTrack('purchase_completed', { product: 'trip_pass' });
+        setVerifying(false);
+        return;
+      }
+    }
+    setVerifying(false);
+    setNotice(
+      outcome === 'captured'
+        ? 'התשלום התקבל. הכרטיס ייפתח בדקות הקרובות, רעננו את הדף.'
+        : 'לא קיבלנו מ-PayPal תשובה ברורה אם התשלום עבר. רעננו את הדף בעוד כמה דקות. אם הכרטיס לא נפתח, בדקו ב-PayPal אם חויבתם לפני שמשלמים שוב.',
+    );
+  }
+
+  /* Back from PayPal's own page. */
   const returnedRef = useRef(false);
   useEffect(() => {
     if (!auth.ready || returnedRef.current) return;
@@ -209,59 +274,7 @@ export default function TripPassButton({
     if (!returned || !purchaseId || !auth.user) return;
 
     onResumeRef.current?.();
-    const t0 = setTimeout(() => setVerifying(true), 0);
-    void (async () => {
-      const outcome = await captureApproved(purchaseId);
-      // Nothing to wait for: this order was not charged, or PayPal is still deciding.
-      const stop = {
-        'already-purchased': 'כבר קניתם כרטיס, ולכן לא חויבתם שוב.',
-        included: 'כבר יש לכם תוכנית שכוללת את זה, ולכן לא חויבתם.',
-        'in-progress': 'ניסיון תשלום אחר על כרטיס עוד פתוח, כנראה בלשונית אחרת. על הניסיון הזה לא חויבתם. רעננו את הדף בעוד כמה דקות כדי לראות אם השני הושלם.',
-        declined: 'PayPal לא אישר את התשלום. אפשר לנסות שוב.',
-        retry: 'התשלום לא בוצע ולא חויבתם. אפשר לנסות שוב.',
-        pending: 'PayPal עוד בודק את התשלום. כשהוא יאושר הכרטיס ייפתח ותישלח קבלה במייל. אין צורך לשלם שוב.',
-      }[outcome as string];
-      if (stop) {
-        setVerifying(false);
-        setNotice(stop);
-        await auth.reloadProfile();
-        return;
-      }
-      /*
-        Poll the profile, because the webhook is what grants and it is asynchronous.
-        Bounded at ~20s: a promise that resolves eventually is not a UI, and an
-        honest "it is on its way, refresh in a moment" beats a spinner that never
-        stops. The purchase is recorded either way - nothing is lost by giving up
-        on the polling.
-      */
-      for (let i = 0; i < 10; i++) {
-        await new Promise((r) => setTimeout(r, 2000));
-        await auth.reloadProfile();
-        /*
-          Read through the ref, NOT through `auth.profile`.
-
-          `auth` is the context value captured when this effect was created, so
-          `auth.profile` here is frozen at that render forever. `reloadProfile()`
-          updates React state, which produces a NEW context object on the next
-          render - one this closure will never see. Reading `auth.profile` would
-          therefore compare against the pre-purchase plan on every iteration and
-          the poll could only ever time out, on a payment that had in fact
-          succeeded. The ref is written by a sync effect, so each 2s tick sees the
-          value the re-render just produced.
-        */
-        if (planAtLeast(planRef.current, 'premium')) {
-          gaTrack('purchase_completed', { product: 'trip_pass' });
-          setVerifying(false);
-          return;
-        }
-      }
-      setVerifying(false);
-      setNotice(
-        outcome === 'captured'
-          ? 'התשלום התקבל. הכרטיס ייפתח בדקות הקרובות, רעננו את הדף.'
-          : 'לא קיבלנו מ-PayPal תשובה ברורה אם התשלום עבר. רעננו את הדף בעוד כמה דקות. אם הכרטיס לא נפתח, בדקו ב-PayPal אם חויבתם לפני שמשלמים שוב.',
-      );
-    })();
+    const t0 = setTimeout(() => void finish(purchaseId), 0);
     return () => clearTimeout(t0);
     // The poll reads planRef rather than auth.profile (see above), so profile is not a dep
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,17 +308,25 @@ export default function TripPassButton({
     );
   }
 
+  const plain = <PlainButton busy={busy} onPress={() => void buy()} />;
+
   return (
     <div className="rounded-2xl bg-shell px-3.5 py-3 ring-1 ring-night/10 print:hidden">
       <CheckTiming startDate={startDate} endDate={endDate} />
-      <button
-        type="button"
-        onClick={() => void buy()}
-        disabled={busy}
-        className="w-full rounded-xl bg-sunset px-5 py-3 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
-      >
-        {busy ? 'רגע…' : `כרטיס לכל הטיולים · ${tripPassPriceLabel()}`}
-      </button>
+      {auth.user ? (
+        <>
+          <p className="mb-2.5 text-center text-sm font-bold text-night">כרטיס לכל הטיולים · {tripPassPriceLabel()}</p>
+          <PayButtons
+            createOrder={createOrder}
+            onApproved={(id) => void finish(id)}
+            onCancel={() => setNotice('התשלום בוטל ולא חויבתם. הכרטיס עוד כאן אם תרצו.')}
+            onFailed={() => setNotice('החלון של PayPal נסגר לפני שהתשלום הושלם ולא חויבתם. אפשר לנסות שוב.')}
+            fallback={plain}
+          />
+        </>
+      ) : (
+        plain
+      )}
       {/*
         The price is on the button and the terms are under it, from the constants.
         "One-off" is the load-bearing word: this replaced a monthly subscription, so
@@ -344,5 +365,19 @@ export default function TripPassButton({
         </div>
       )}
     </div>
+  );
+}
+
+/** Signed out, the press leads to the login; it is also what is left when PayPal's buttons cannot be shown. */
+function PlainButton({ busy, onPress }: { busy: boolean; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      disabled={busy}
+      className="w-full rounded-xl bg-sunset px-5 py-3 text-sm font-bold text-cream transition hover:bg-sunset-deep disabled:opacity-60"
+    >
+      {busy ? 'רגע…' : `כרטיס לכל הטיולים · ${tripPassPriceLabel()}`}
+    </button>
   );
 }
