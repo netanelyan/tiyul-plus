@@ -78,6 +78,8 @@ const CSP = [
     // map popup and the lightbox can still reach for the original.
     'https://*.public.blob.vercel-storage.com',
     'https://upload.wikimedia.org',
+    // The covers of our posted videos (/videos)
+    'https://cards.tiyulplus.com',
     'https://images.unsplash.com',
     'https://flagcdn.com',
     'https://tile.openstreetmap.org',

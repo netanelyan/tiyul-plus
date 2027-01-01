@@ -70,6 +70,7 @@ const PAGE_LABEL: Record<string, string> = {
   '/countries': 'כל המדינות',
   '/collections': 'אוספים',
   '/gear': 'ציוד לטיול',
+  '/videos': 'המקומות מהסרטונים',
   '/kosher': 'כשרות',
   '/t': 'טיול ששותף בקישור',
   '/trips': 'טיול שפורסם באתר',

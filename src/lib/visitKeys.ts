@@ -12,7 +12,7 @@
 const PLAIN_PAGES = new Set([
   'about', 'accessibility', 'account', 'affiliate-disclosure', 'ask', 'chat', 'contact', 'cookies',
   'gear', 'join', 'kosher', 'newsletter', 'planner', 'premium', 'privacy', 'refunds', 'start', 't',
-  'terms', 'trips', 'u',
+  'terms', 'trips', 'u', 'videos',
 ]);
 
 /** Pages of the public catalogue: the name after the slash is ours, so it is kept. */
